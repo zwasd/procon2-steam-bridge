@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.28)
+# 4.5 is the oldest version checked to use /std:c++23 rather than /std:c++latest.
+cmake_minimum_required(VERSION 4.5)
 project(Switch2Windows VERSION 0.1.0 LANGUAGES CXX)
 
 option(SWITCH2_BUILD_TESTS "Build the unit tests" ON)
@@ -9,6 +10,9 @@ set(SWITCH2_CLANG_TIDY "" CACHE FILEPATH "Path to clang-tidy; empty disables it"
 if(NOT MSVC OR MSVC_VERSION LESS 1952)
     message(FATAL_ERROR "Switch2Windows needs MSVC 14.52 or later (Visual Studio 2026).")
 endif()
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "Switch2Windows supports only x64. Use an x64 build environment.")
+endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,9 +22,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # These apply to dependencies as well, because they must match across the whole program.
 add_compile_definitions(_MSVC_STL_HARDENING=1)
+add_compile_options(/guard:cf /guard:ehcont)
+add_link_options(/guard:cf /guard:ehcont /CETCOMPAT /INCREMENTAL:NO)
 if(SWITCH2_ENABLE_ASAN)
     add_compile_options(/fsanitize=address)
-    add_link_options(/INCREMENTAL:NO)
 endif()
 
 include(cmake/ProjectOptions.cmake)

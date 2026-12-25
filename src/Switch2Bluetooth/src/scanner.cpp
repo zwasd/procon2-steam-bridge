@@ -28,6 +28,7 @@ struct ScanState
 {
     std::mutex mutex;
     std::map<std::uint64_t, DiscoveredController> found;
+    bool truncated{};
 };
 
 std::expected<void, BluetoothError> CheckAdapter()
@@ -65,13 +66,19 @@ void HandleAdvertisement(ScanState& state,
     for (const auto& section : sections)
     {
         const auto buffer = section.Data();
-        const auto payload = std::as_bytes(std::span(buffer.data(), buffer.Length()));
-        const auto parsed = protocol::ParseControllerAdvertisement(section.CompanyId(), payload);
+        const auto parsed =
+            protocol::ParseControllerAdvertisement(section.CompanyId(), ToBytes(buffer));
         if (!parsed)
         {
             continue;
         }
         const std::scoped_lock lock(state.mutex);
+        if (state.found.size() >= kMaximumScanResults &&
+            !state.found.contains(arguments.BluetoothAddress()))
+        {
+            state.truncated = true;
+            continue;
+        }
         state.found.insert_or_assign(
             arguments.BluetoothAddress(),
             DiscoveredController{.address = arguments.BluetoothAddress(),
@@ -84,8 +91,8 @@ void HandleAdvertisement(ScanState& state,
 
 } // namespace
 
-std::expected<std::vector<DiscoveredController>, BluetoothError> ScanForControllers(
-    std::chrono::milliseconds duration, const std::stop_token& stopToken)
+std::expected<ScanResult, BluetoothError> ScanForControllers(std::chrono::milliseconds duration,
+                                                             const std::stop_token& stopToken)
 {
     using namespace std::chrono_literals;
     try
@@ -122,7 +129,9 @@ std::expected<std::vector<DiscoveredController>, BluetoothError> ScanForControll
         watcher.Stop();
 
         const std::scoped_lock lock(state->mutex);
-        return state->found | std::views::values | std::ranges::to<std::vector>();
+        return ScanResult{.controllers =
+                              state->found | std::views::values | std::ranges::to<std::vector>(),
+                          .truncated = state->truncated};
     }
     catch (const winrt::hresult_error& error)
     {

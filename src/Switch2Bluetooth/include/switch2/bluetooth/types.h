@@ -17,6 +17,7 @@ enum class BluetoothErrorCode : std::uint8_t
     AccessDenied,
     NotFound,
     ProtocolError,
+    Stopped,
     SystemError,
 };
 

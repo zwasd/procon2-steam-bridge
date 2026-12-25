@@ -19,7 +19,8 @@ Set-Location $root
 $steps = 'format', 'debug', 'release', 'asan', 'analyze', 'tidy'
 
 function Import-BuildEnvironment {
-    if ($env:VSCMD_VER) { return }
+    # The ordinary Developer PowerShell targets x86, so check the architecture too.
+    if ($env:VSCMD_VER -and $env:VSCMD_ARG_TGT_ARCH -eq 'x64') { return }
     # vcvars64.bat also expects to find vswhere on the path.
     $env:PATH += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
     $vs = vswhere -latest -products * -version '[18.0,19.0)' -property installationPath

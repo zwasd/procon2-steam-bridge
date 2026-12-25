@@ -1,5 +1,7 @@
+#include "capture.h"
 #include "options.h"
 #include "report_statistics.h"
+#include "selection.h"
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/scanner.h"
@@ -12,12 +14,11 @@
 #include <exception>
 #include <format>
 #include <fstream>
-#include <iterator>
 #include <memory>
-#include <mutex>
 #include <print>
 #include <stop_token>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -35,6 +36,9 @@ using bluetooth::InputReport;
 
 using Result = std::expected<void, std::string>;
 
+// Far more than a real controller sends in a day, but protects the disk from a fake one.
+constexpr std::size_t kMaximumCaptureBytes = std::size_t{1024} * 1024 * 1024;
+
 std::stop_source& StopSource()
 {
     static std::stop_source source;
@@ -47,42 +51,72 @@ BOOL WINAPI HandleConsoleEvent(DWORD event)
     {
         return FALSE;
     }
-    StopSource().request_stop();
-    return TRUE;
+    // The first press stops cleanly. After that, let Windows end the program.
+    return StopSource().request_stop() ? TRUE : FALSE;
 }
+
+// Keeps the PC from sleeping during a long capture. This changes no Windows settings.
+class KeepAwake
+{
+  public:
+    KeepAwake() : active_(SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) != 0) {}
+    ~KeepAwake()
+    {
+        if (active_)
+        {
+            SetThreadExecutionState(ES_CONTINUOUS);
+        }
+    }
+    KeepAwake(const KeepAwake&) = delete;
+    KeepAwake& operator=(const KeepAwake&) = delete;
+    KeepAwake(KeepAwake&&) = delete;
+    KeepAwake& operator=(KeepAwake&&) = delete;
+
+    [[nodiscard]] bool IsActive() const
+    {
+        return active_;
+    }
+
+  private:
+    bool active_;
+};
 
 std::string Describe(const BluetoothError& error)
 {
     return std::format("{}: {}", bluetooth::ToString(error.code), error.detail);
 }
 
-void PrintController(std::size_t position, const DiscoveredController& controller,
-                     const Options& options)
+void PrintController(const DiscoveredController& controller, const Options& options)
 {
     const auto display = options.showAddresses ? bluetooth::AddressDisplay::Full
                                                : bluetooth::AddressDisplay::Redacted;
-    std::println("  {}. {} [product {:04X}] {} {} dBm, {}", position,
-                 protocol::ToString(controller.advertisement.model),
-                 controller.advertisement.productId,
+    std::println("  {}  {} [product {:04X}], {} dBm, {}",
                  bluetooth::FormatAddress(controller.address, display),
-                 controller.signalStrengthDbm, protocol::ToString(controller.advertisement.kind));
+                 protocol::ToString(controller.advertisement.model),
+                 controller.advertisement.productId, controller.signalStrengthDbm,
+                 protocol::ToString(controller.advertisement.kind));
 }
 
 std::expected<std::vector<DiscoveredController>, std::string> FindControllers(
     std::chrono::seconds duration, const Options& options)
 {
     std::println("Scanning for {}...", duration);
-    auto found = bluetooth::ScanForControllers(duration, StopSource().get_token());
-    if (!found)
+    auto result = bluetooth::ScanForControllers(duration, StopSource().get_token());
+    if (!result)
     {
-        return std::unexpected(Describe(found.error()));
+        return std::unexpected(Describe(result.error()));
     }
-    std::println("Found {} controller(s).", found->size());
-    for (std::size_t i = 0; i < found->size(); ++i)
+    std::println("Found {} controller(s).", result->controllers.size());
+    for (const auto& controller : result->controllers)
     {
-        PrintController(i + 1, (*found)[i], options);
+        PrintController(controller, options);
     }
-    return std::move(*found);
+    if (result->truncated)
+    {
+        std::println("Warning: more were seen than can be listed. Something nearby may be sending "
+                     "fake advertisements.");
+    }
+    return std::move(result->controllers);
 }
 
 std::expected<ControllerConnection, std::string> ConnectToController(const Options& options)
@@ -96,23 +130,14 @@ std::expected<ControllerConnection, std::string> ConnectToController(const Optio
     {
         return std::unexpected("stopped");
     }
-    if (found->empty())
+    const auto chosen = ChooseController(*found, options.device);
+    if (!chosen)
     {
-        return std::unexpected(
-            "no controller found; hold its sync button until the lights sweep, then try again");
-    }
-    if (found->size() > 1 && !options.device)
-    {
-        return std::unexpected("several controllers found; choose one with --device");
-    }
-    const std::size_t position = options.device.value_or(1);
-    if (position > found->size())
-    {
-        return std::unexpected(std::format("there is no controller number {}", position));
+        return std::unexpected(chosen.error());
     }
 
     std::println("Connecting...");
-    auto connection = ControllerConnection::Open((*found)[position - 1]);
+    auto connection = ControllerConnection::Open(*chosen, StopSource().get_token());
     if (!connection)
     {
         return std::unexpected(Describe(connection.error()));
@@ -121,6 +146,10 @@ std::expected<ControllerConnection, std::string> ConnectToController(const Optio
     {
         std::println("Warning: this controller is paired in Windows Settings. Remove it there if "
                      "the connection is unreliable.");
+    }
+    if (!connection->FasterLinkAccepted())
+    {
+        std::println("Warning: Windows refused the faster connection setting.");
     }
     return std::move(*connection);
 }
@@ -152,6 +181,33 @@ std::string JoinProperties(const std::vector<std::string>& properties)
     return result;
 }
 
+// Returns false if part of the service could not be listed.
+bool PrintService(const bluetooth::GattServiceInfo& service)
+{
+    bool complete = true;
+    std::println("\nService {:#06x} {}", service.handle, service.uuid);
+    for (const auto& characteristic : service.characteristics)
+    {
+        std::println("  Characteristic {:#06x} {} ({})", characteristic.handle, characteristic.uuid,
+                     JoinProperties(characteristic.properties));
+        for (const auto& descriptor : characteristic.descriptors)
+        {
+            std::println("    Descriptor {:#06x} {}", descriptor.handle, descriptor.uuid);
+        }
+        if (characteristic.error)
+        {
+            std::println("    could not be listed: {}", Describe(*characteristic.error));
+            complete = false;
+        }
+    }
+    if (service.error)
+    {
+        std::println("  could not be listed: {}", Describe(*service.error));
+        complete = false;
+    }
+    return complete;
+}
+
 Result Scan(const Options& options)
 {
     return FindControllers(options.duration, options).transform([](const auto& /*found*/) {});
@@ -174,95 +230,74 @@ Result Inspect(const Options& options)
     bool complete = true;
     for (const auto& service : *services)
     {
-        std::println("\nService {:#06x} {}", service.handle, service.uuid);
-        if (service.error)
-        {
-            std::println("  could not be listed: {}", Describe(*service.error));
-            complete = false;
-        }
-        for (const auto& characteristic : service.characteristics)
-        {
-            std::println("  Characteristic {:#06x} {} ({})", characteristic.handle,
-                         characteristic.uuid, JoinProperties(characteristic.properties));
-            for (const auto& descriptor : characteristic.descriptors)
-            {
-                std::println("    Descriptor {:#06x} {}", descriptor.handle, descriptor.uuid);
-            }
-        }
+        complete = PrintService(service) && complete;
+    }
+    if (connection->WasDisconnected())
+    {
+        return std::unexpected("the controller disconnected, so the listing may be incomplete");
     }
     if (!complete)
     {
-        std::println("\nThis listing is incomplete.");
+        return std::unexpected("the listing is incomplete");
     }
     return {};
 }
 
-// Hands reports from the Bluetooth thread to the thread that writes the file.
-class ReportQueue
+struct CaptureFile
 {
-  public:
-    void Push(InputReport report)
+    std::filesystem::path path;
+    std::ofstream stream;
+    std::size_t bytesWritten{};
+
+    void Write(const std::string& text)
     {
-        const std::scoped_lock lock(mutex_);
-        if (reports_.size() >= kCapacity)
+        stream << text;
+        bytesWritten += text.size();
+    }
+
+    // Removes a file that holds no reports, so that the same command can be run again.
+    void Discard()
+    {
+        stream.close();
+        std::error_code error;
+        if (!std::filesystem::remove(path, error))
         {
-            ++dropped_;
-            return;
+            std::println("Warning: could not delete the empty file {}", path.string());
         }
-        reports_.push_back(std::move(report));
     }
-
-    [[nodiscard]] std::vector<InputReport> TakeAll()
-    {
-        const std::scoped_lock lock(mutex_);
-        return std::exchange(reports_, {});
-    }
-
-    [[nodiscard]] std::size_t Dropped() const
-    {
-        const std::scoped_lock lock(mutex_);
-        return dropped_;
-    }
-
-  private:
-    static constexpr std::size_t kCapacity = 10'000;
-    mutable std::mutex mutex_;
-    std::vector<InputReport> reports_;
-    std::size_t dropped_{};
 };
 
-void WriteReport(std::ofstream& file, const InputReport& report,
-                 std::chrono::steady_clock::time_point start)
+std::expected<std::unique_ptr<CaptureFile>, std::string> CreateCaptureFile(const Options& options)
 {
-    const auto elapsed =
-        std::chrono::duration_cast<std::chrono::microseconds>(report.receivedAt - start);
-    std::string line = std::format("{},{},", elapsed.count(), report.data.size());
-    for (const std::byte value : report.data)
-    {
-        std::format_to(std::back_inserter(line), "{:02x}", std::to_integer<unsigned>(value));
-    }
-    line += '\n';
-    file << line;
-}
-
-std::expected<std::ofstream, std::string> CreateCaptureFile(const Options& options)
-{
-    auto path = options.output;
-    if (path.empty())
+    auto file = std::make_unique<CaptureFile>();
+    file->path = options.output;
+    if (file->path.empty())
     {
         const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-        path = std::format("{:%Y%m%d-%H%M%S}.capture.csv", now);
+        file->path = std::format("{:%Y%m%d-%H%M%S}.capture.csv", now);
     }
-    std::ofstream file(path, std::ios::out | std::ios::binary | std::ios::noreplace);
-    if (!file)
+    file->stream.open(file->path, std::ios::out | std::ios::binary | std::ios::noreplace);
+    if (!file->stream)
     {
         return std::unexpected(
-            std::format("could not create '{}'; it may already exist", path.string()));
+            std::format("could not create '{}'; it may already exist", file->path.string()));
     }
-    file << std::format("# switch2-capture 1, report {:02x}\nelapsed_us,length,data\n",
-                        std::to_underlying(options.report));
-    std::println("Writing to {}", path.string());
+    file->Write(std::format("# switch2-capture 1, report {:02x}\nelapsed_us,length,data\n",
+                            std::to_underlying(options.report)));
+    std::println("Writing to {}", file->path.string());
     return file;
+}
+
+void PrintSummary(const ReportStatistics& statistics, std::size_t dropped)
+{
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    std::println("{} reports, {:.1f} per second, {} dropped", statistics.Count(),
+                 statistics.ReportsPerSecond(), dropped);
+    std::println("First report after {:.1f} ms, longest interval {:.1f} ms, {} gap(s) of {} or "
+                 "more, {:.1f} ms of silence at the end",
+                 Milliseconds(statistics.DelayBeforeFirst()).count(),
+                 Milliseconds(statistics.LongestInterval()).count(), statistics.Gaps(),
+                 ReportStatistics::kGapThreshold, Milliseconds(statistics.SilenceAtEnd()).count());
 }
 
 Result Capture(const Options& options)
@@ -272,67 +307,85 @@ Result Capture(const Options& options)
     {
         return std::unexpected(connection.error());
     }
-    auto file = CreateCaptureFile(options);
-    if (!file)
+    const auto created = CreateCaptureFile(options);
+    if (!created)
     {
-        return std::unexpected(file.error());
+        return std::unexpected(created.error());
+    }
+    CaptureFile& file = **created;
+    const KeepAwake keepAwake;
+    if (!keepAwake.IsActive())
+    {
+        std::println("Warning: the PC may go to sleep during the capture.");
     }
 
     // Shared, because the callback may outlive this function by a moment.
     const auto queue = std::make_shared<ReportQueue>();
-    const auto start = std::chrono::steady_clock::now();
+    // Reports can arrive before StartInput returns, so times in the file count from here.
+    const auto fileStart = std::chrono::steady_clock::now();
     const auto started = connection->StartInput(
         options.report, [queue](InputReport report) { queue->Push(std::move(report)); });
     if (!started)
     {
+        file.Discard();
         return std::unexpected(Describe(started.error()));
     }
+    const auto captureStart = std::chrono::steady_clock::now();
     std::println("Capturing for {}. Press Ctrl+C to stop early.", options.duration);
 
-    ReportStatistics statistics;
+    ReportStatistics statistics(fileStart);
     const auto drain = [&] {
         for (const auto& report : queue->TakeAll())
         {
             statistics.Add(report.receivedAt);
-            WriteReport(*file, report, start);
+            file.Write(FormatReport(report, fileStart));
         }
     };
-    while (!StopSource().stop_requested() && !connection->WasDisconnected() && *file &&
-           std::chrono::steady_clock::now() - start < options.duration)
+    auto end = CaptureEnd::Completed;
+    while (std::chrono::steady_clock::now() - captureStart < options.duration)
     {
         std::this_thread::sleep_for(50ms);
         drain();
+        if (connection->WasDisconnected())
+        {
+            end = CaptureEnd::Disconnected;
+            break;
+        }
+        if (StopSource().stop_requested())
+        {
+            end = CaptureEnd::Stopped;
+            break;
+        }
+        if (file.bytesWritten >= kMaximumCaptureBytes)
+        {
+            end = CaptureEnd::FileFull;
+            break;
+        }
+        if (!file.stream)
+        {
+            break;
+        }
     }
-    const bool disconnected = connection->WasDisconnected();
-    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
-    if (!disconnected)
+    const auto captureEnd = std::chrono::steady_clock::now();
+    if (end != CaptureEnd::Disconnected)
     {
         PrintLinkParameters(*connection);
     }
     connection->StopInput();
     drain();
-    file->flush();
+    statistics.Finish(captureEnd);
+    file.stream.flush();
+    if (!file.stream)
+    {
+        end = CaptureEnd::FileError;
+    }
 
-    const std::chrono::duration<double, std::milli> longest = statistics.LongestInterval();
-    std::println("{} reports in {:.1f} s: {:.1f} per second, longest interval {:.1f} ms, "
-                 "{} gap(s) of {} or more, {} dropped",
-                 statistics.Count(), elapsed.count(), statistics.ReportsPerSecond(),
-                 longest.count(), statistics.Gaps(), ReportStatistics::kGapThreshold,
-                 queue->Dropped());
-    if (!*file)
-    {
-        return std::unexpected("the capture file could not be written completely");
-    }
-    if (disconnected)
-    {
-        return std::unexpected("the controller disconnected");
-    }
+    PrintSummary(statistics, queue->Dropped());
     if (statistics.Count() == 0)
     {
-        return std::unexpected("connected, but no input reports arrived; the controller may need "
-                               "a setup command first");
+        file.Discard();
     }
-    return {};
+    return CheckCapture(end, statistics, queue->Dropped());
 }
 
 Result Execute(const Options& options)

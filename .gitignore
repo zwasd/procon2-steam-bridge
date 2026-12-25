@@ -7,6 +7,13 @@ CMakeUserPresets.json
 
 # Controller captures can be large and are specific to one device
 *.capture.csv
+/captures/
+
+# Bluetooth traces and crash dumps can contain addresses and pairing keys
+*.pcap
+*.pcapng
+*.etl
+*.dmp
 
 # Signing material must never be committed
 *.pfx

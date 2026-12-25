@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,7 @@ struct GattCharacteristicInfo
     std::uint16_t handle{};
     std::vector<std::string> properties;
     std::vector<GattDescriptorInfo> descriptors;
+    std::optional<BluetoothError> error; // Set if Windows would not list the descriptors.
 };
 
 struct GattServiceInfo
@@ -62,11 +64,12 @@ using InputCallback = std::function<void(InputReport)>;
 // A direct GATT connection. It never pairs, because these controllers disconnect when a host
 // starts standard Bluetooth pairing. The only value it writes to the controller is the standard
 // notification setting for the chosen input report.
+// A stop request ends any operation that is waiting for the controller.
 class ControllerConnection
 {
   public:
     [[nodiscard]] static std::expected<ControllerConnection, BluetoothError> Open(
-        const DiscoveredController& controller);
+        const DiscoveredController& controller, std::stop_token stopToken);
 
     ~ControllerConnection();
     ControllerConnection(ControllerConnection&& other) noexcept;
@@ -74,8 +77,11 @@ class ControllerConnection
     ControllerConnection(const ControllerConnection&) = delete;
     ControllerConnection& operator=(const ControllerConnection&) = delete;
 
+    // Failures inside one service or characteristic are recorded there. Stops after a minute.
     [[nodiscard]] std::expected<std::vector<GattServiceInfo>, BluetoothError> ListServices() const;
     [[nodiscard]] std::expected<LinkParameters, BluetoothError> CurrentLinkParameters() const;
+    // False if Windows refused the request for a shorter connection interval.
+    [[nodiscard]] bool FasterLinkAccepted() const;
     [[nodiscard]] bool IsPairedInWindows() const;
     // True once the link has dropped, even if Windows has since reconnected.
     [[nodiscard]] bool WasDisconnected() const;

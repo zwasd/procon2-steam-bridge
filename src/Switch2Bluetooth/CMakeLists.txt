@@ -1,8 +1,10 @@
 add_library(Switch2Bluetooth STATIC
     include/switch2/bluetooth/connection.h
+    include/switch2/bluetooth/link_monitor.h
     include/switch2/bluetooth/scanner.h
     include/switch2/bluetooth/types.h
     src/connection.cpp
+    src/link_monitor.cpp
     src/scanner.cpp
     src/types.cpp
     src/winrt_support.h)

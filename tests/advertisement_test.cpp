@@ -71,6 +71,21 @@ TEST(AdvertisementTest, ParsesWakeRequest)
     EXPECT_EQ(result->kind, AdvertisementKind::WakeConsole);
 }
 
+TEST(AdvertisementTest, RecognisesEveryModel)
+{
+    const auto modelFor = [](std::uint8_t productIdLow) {
+        Payload payload = StandardPayload();
+        payload[5] = std::byte{productIdLow};
+        return ParseControllerAdvertisement(kNintendoCompanyId, payload)
+            .transform([](const auto& advertisement) { return advertisement.model; });
+    };
+
+    EXPECT_EQ(modelFor(0x66), ControllerModel::JoyCon2Right);
+    EXPECT_EQ(modelFor(0x67), ControllerModel::JoyCon2Left);
+    EXPECT_EQ(modelFor(0x69), ControllerModel::ProController2);
+    EXPECT_EQ(modelFor(0x73), ControllerModel::GameCubeController);
+}
+
 TEST(AdvertisementTest, KeepsUnknownProductId)
 {
     Payload payload = StandardPayload();

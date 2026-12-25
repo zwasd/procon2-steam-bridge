@@ -1,9 +1,9 @@
 #pragma once
 
+#include "selection.h"
 #include "switch2/bluetooth/connection.h"
 
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -26,8 +26,8 @@ enum class Command : std::uint8_t
 struct Options
 {
     Command command{Command::Help};
-    std::chrono::seconds duration{};   // How long to scan or capture.
-    std::optional<std::size_t> device; // Position in the scan list, starting at 1.
+    std::chrono::seconds duration{}; // How long to scan or capture.
+    std::optional<DeviceSelector> device;
     bluetooth::InputReportKind report{bluetooth::InputReportKind::Common};
     std::filesystem::path output; // Empty: choose a name from the current time.
     bool showAddresses{};
@@ -42,13 +42,15 @@ inline constexpr std::string_view kUsage =
 
 Options:
   --seconds N        How long to scan (default 10) or capture (default 30)
-  --device N         Which controller to use, if a scan finds several
-  --report 05|09     Input report: 05 common (default), 09 Pro Controller 2
-  --output FILE      Capture file; an existing file is never overwritten
+  --device XX        Controller to use: the last two characters of its address,
+                     or the full address (inspect, capture)
+  --report 05|09     Input report: 05 common (default), 09 Pro Controller 2 (capture)
+  --output FILE      Capture file; an existing file is never overwritten (capture)
   --show-addresses   Print full Bluetooth addresses instead of redacting them
 
 Do not pair the controller in Windows Settings. Hold its sync button until the
-lights sweep, then run a command. Press Ctrl+C to stop early.
+lights sweep, then run a command. Press Ctrl+C to stop early, or
+twice to stop at once.
 )";
 
 // `arguments` excludes the program name. The error is a message for the user.

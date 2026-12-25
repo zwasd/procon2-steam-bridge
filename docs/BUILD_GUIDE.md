@@ -34,7 +34,8 @@ The repository can live in any folder. Commands in this guide run from its root.
 
 ## 3. Environment verification
 
-Open a Visual Studio Developer PowerShell terminal.
+Open "x64 Native Tools Command Prompt for VS 2026". The ordinary Developer PowerShell targets x86.
+`tools\check.ps1` loads the right environment itself, so it runs from any PowerShell window.
 
 Run:
 

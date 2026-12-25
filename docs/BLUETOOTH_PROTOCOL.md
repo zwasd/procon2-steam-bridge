@@ -19,7 +19,8 @@ We use its facts, not its text or code, because we found no licence for it.
 - Published: Nintendo's own pairing is optional for receiving input, and writes the host address and
   key to the controller's storage.
 - Unknown: whether that pairing displaces an existing Switch 2 pairing. We do not perform it.
-- Unknown: whether automatic reconnection works without it.
+- Published: the controller needs that pairing to reconnect to a console automatically.
+- Unknown: whether it can reconnect to Windows without it.
 - Published: the console uses a 5 ms connection interval.
 - Observed (2026-12-25, Windows 11 build 26300): the fastest preset Windows offers,
   `ThroughputOptimized`, requests exactly 15 ms. That allows about 67 reports per second.
@@ -50,6 +51,7 @@ Service `ab7de9be-89fe-49ad-828f-118f09df7fd0`. All published.
 
 Do not pair the controller in Windows Settings. Close other controller bridge apps, turn Bluetooth
 on, and hold the sync button until the lights sweep before each command.
+If several controllers are listed, add `--device` and the last two characters of the address.
 
 ```powershell
 $tool = '.\build\release\tools\Switch2BluetoothDiagnostic\Switch2BluetoothDiagnostic.exe'
@@ -60,6 +62,9 @@ $tool = '.\build\release\tools\Switch2BluetoothDiagnostic\Switch2BluetoothDiagno
 
 The tool writes one thing to the controller: the standard setting that turns notifications on or
 off for the chosen report. It sends no controller commands.
+
+`capture` keeps the PC awake while it runs. It fails if the link drops, reports stop arriving or the
+PC cannot keep up, so an exit code of 0 means the recording is complete.
 
 Record here: date, Windows build, Bluetooth adapter and driver, controller firmware if known,
 report rate, connection interval, and any disconnects.

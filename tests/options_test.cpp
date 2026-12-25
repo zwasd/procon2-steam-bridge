@@ -36,15 +36,31 @@ TEST(OptionsTest, UsesSafeDefaults)
 TEST(OptionsTest, ReadsEveryOption)
 {
     const auto options =
-        ParseOptions(Arguments{"capture", "--seconds", "600", "--device", "2", "--report", "09",
+        ParseOptions(Arguments{"capture", "--seconds", "600", "--device", "5F", "--report", "09",
                                "--output", "a.csv", "--show-addresses"});
 
     ASSERT_TRUE(options.has_value());
     EXPECT_EQ(options->duration, 600s);
-    EXPECT_EQ(options->device, 2U);
+    ASSERT_TRUE(options->device.has_value());
+    EXPECT_EQ(options->device->address, 0x5FU);
     EXPECT_EQ(options->report, bluetooth::InputReportKind::ProController);
     EXPECT_EQ(options->output, "a.csv");
     EXPECT_TRUE(options->showAddresses);
+}
+
+TEST(OptionsTest, AcceptsBoundariesAndExplicitDefaults)
+{
+    const auto scan = ParseOptions(Arguments{"scan"});
+    const auto longest = ParseOptions(Arguments{"capture", "--seconds", "86400", "--report", "05"});
+    const auto help = ParseOptions(Arguments{"--help"});
+
+    ASSERT_TRUE(scan.has_value());
+    ASSERT_TRUE(longest.has_value());
+    ASSERT_TRUE(help.has_value());
+    EXPECT_EQ(scan->duration, 10s);
+    EXPECT_EQ(longest->duration, 86400s);
+    EXPECT_EQ(longest->report, bluetooth::InputReportKind::Common);
+    EXPECT_EQ(help->command, Command::Help);
 }
 
 class InvalidOptionsTest : public testing::TestWithParam<Arguments>
@@ -65,7 +81,9 @@ INSTANTIATE_TEST_SUITE_P(
                     Arguments{"scan", "--seconds", "0"}, Arguments{"scan", "--seconds", "-1"},
                     Arguments{"scan", "--seconds", "5x"}, Arguments{"scan", "--seconds", ""},
                     Arguments{"scan", "--seconds", "99999999999"},
-                    Arguments{"inspect", "--device", "0"}, Arguments{"capture", "--report", "07"},
+                    Arguments{"inspect", "--device", "0"}, Arguments{"scan", "--device", "5F"},
+                    Arguments{"inspect", "--seconds", "5"}, Arguments{"scan", "--report", "05"},
+                    Arguments{"scan", "--seconds", "86401"}, Arguments{"capture", "--report", "07"},
                     Arguments{"capture", "--output", ""}, Arguments{"scan", "--unknown", "1"}));
 
 } // namespace

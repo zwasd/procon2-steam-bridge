@@ -3,10 +3,9 @@
 function(switch2_configure_target target)
     target_compile_definitions(${target} PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_compile_options(${target} PRIVATE
-        /W4 /WX /permissive- /sdl /utf-8 /EHsc /guard:cf
+        /W4 /WX /permissive- /sdl /utf-8 /EHsc
         /Zc:__cplusplus /Zc:preprocessor
         /external:anglebrackets /external:W0)
-    target_link_options(${target} PRIVATE /guard:cf)
 
     if(SWITCH2_ENABLE_ANALYZE)
         target_compile_options(${target} PRIVATE /analyze /analyze:external-)
@@ -17,5 +16,14 @@ function(switch2_configure_target target)
         # It also loses the exception setting from the command line unless /EHsc is repeated.
         set_target_properties(${target} PROPERTIES CXX_CLANG_TIDY
             "${SWITCH2_CLANG_TIDY};--quiet;--extra-arg=/clang:-std=c++23;--extra-arg=/EHsc")
+
+        # Check a file again when the rules change, not only when the code does.
+        file(GLOB_RECURSE rules CONFIGURE_DEPENDS
+            "${PROJECT_SOURCE_DIR}/src/.clang-tidy"
+            "${PROJECT_SOURCE_DIR}/tests/.clang-tidy"
+            "${PROJECT_SOURCE_DIR}/tools/.clang-tidy")
+        get_target_property(sources ${target} SOURCES)
+        set_property(SOURCE ${sources} APPEND PROPERTY
+            OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/.clang-tidy;${rules}")
     endif()
 endfunction()

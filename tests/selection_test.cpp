@@ -1,0 +1,102 @@
+#include "selection.h"
+
+#include <array>
+#include <string_view>
+
+#include <gtest/gtest.h>
+
+namespace switch2::diagnostic
+{
+namespace
+{
+
+using bluetooth::DiscoveredController;
+using protocol::AdvertisementKind;
+
+DiscoveredController MakeController(std::uint64_t address,
+                                    AdvertisementKind kind = AdvertisementKind::Standard)
+{
+    DiscoveredController controller;
+    controller.address = address;
+    controller.advertisement.kind = kind;
+    return controller;
+}
+
+TEST(SelectionTest, ParsesLastByte)
+{
+    const auto selector = ParseDeviceSelector("5f");
+
+    ASSERT_TRUE(selector.has_value());
+    EXPECT_EQ(selector->address, 0x5FU);
+    EXPECT_TRUE(selector->lastByteOnly);
+}
+
+TEST(SelectionTest, ParsesFullAddress)
+{
+    const auto selector = ParseDeviceSelector("01:02:03:04:0A:0B");
+
+    ASSERT_TRUE(selector.has_value());
+    EXPECT_EQ(selector->address, 0x010203040A0BULL);
+    EXPECT_FALSE(selector->lastByteOnly);
+}
+
+class InvalidSelectorTest : public testing::TestWithParam<std::string_view>
+{
+};
+
+TEST_P(InvalidSelectorTest, IsRejected)
+{
+    EXPECT_FALSE(ParseDeviceSelector(GetParam()).has_value());
+}
+
+INSTANTIATE_TEST_SUITE_P(BadInput, InvalidSelectorTest,
+                         testing::Values("", "1", "G1", "-1", "123", "01-02-03-04-0A-0B",
+                                         "01:02:03:04:0A:0G", "01:02:03:04:0A:0B:"));
+
+TEST(SelectionTest, UsesSingleControllerInPairingMode)
+{
+    const std::array found{MakeController(0x10)};
+
+    const auto chosen = ChooseController(found, std::nullopt);
+
+    ASSERT_TRUE(chosen.has_value());
+    EXPECT_EQ(chosen->address, 0x10U);
+}
+
+TEST(SelectionTest, RefusesToGuess)
+{
+    const std::array two{MakeController(0x10), MakeController(0x20)};
+    const std::array reconnecting{MakeController(0x10, AdvertisementKind::Reconnection)};
+    const std::array waking{MakeController(0x10, AdvertisementKind::WakeConsole)};
+
+    EXPECT_FALSE(ChooseController({}, std::nullopt).has_value());
+    EXPECT_FALSE(ChooseController(two, std::nullopt).has_value());
+    EXPECT_FALSE(ChooseController(reconnecting, std::nullopt).has_value());
+    EXPECT_FALSE(ChooseController(waking, std::nullopt).has_value());
+}
+
+TEST(SelectionTest, FindsRequestedControllerOrNothing)
+{
+    const std::array found{MakeController(0x0110),
+                           MakeController(0x0120, AdvertisementKind::Reconnection)};
+
+    const auto chosen =
+        ChooseController(found, DeviceSelector{.address = 0x20, .lastByteOnly = true});
+    ASSERT_TRUE(chosen.has_value());
+    EXPECT_EQ(chosen->address, 0x0120U);
+
+    EXPECT_FALSE(ChooseController(found, DeviceSelector{.address = 0x30, .lastByteOnly = true}));
+    // A full address must match completely.
+    EXPECT_FALSE(ChooseController(found, DeviceSelector{.address = 0x20, .lastByteOnly = false}));
+}
+
+TEST(SelectionTest, NeedsFullAddressWhenLastByteIsShared)
+{
+    const std::array found{MakeController(0x0110), MakeController(0x0210)};
+
+    EXPECT_FALSE(ChooseController(found, DeviceSelector{.address = 0x10, .lastByteOnly = true}));
+    EXPECT_TRUE(ChooseController(found, DeviceSelector{.address = 0x0210, .lastByteOnly = false}));
+}
+
+} // namespace
+} // namespace switch2::diagnostic

@@ -12,7 +12,6 @@ namespace
 using namespace std::chrono_literals;
 
 constexpr unsigned kMaximumSeconds = 24 * 60 * 60;
-constexpr unsigned kMaximumDevices = 99;
 
 std::expected<unsigned, std::string> ParseNumber(std::string_view name, std::string_view text,
                                                  unsigned maximum)
@@ -48,6 +47,23 @@ std::expected<Command, std::string> ParseCommand(std::string_view text)
     return std::unexpected(std::format("unknown command '{}'", text));
 }
 
+bool AppliesTo(std::string_view name, Command command)
+{
+    if (name == "--seconds")
+    {
+        return command == Command::Scan || command == Command::Capture;
+    }
+    if (name == "--device")
+    {
+        return command == Command::Inspect || command == Command::Capture;
+    }
+    if (name == "--report" || name == "--output")
+    {
+        return command == Command::Capture;
+    }
+    return name == "--show-addresses";
+}
+
 std::expected<void, std::string> ApplyOption(Options& options, std::string_view name,
                                              std::string_view value)
 {
@@ -59,9 +75,8 @@ std::expected<void, std::string> ApplyOption(Options& options, std::string_view 
     }
     if (name == "--device")
     {
-        return ParseNumber(name, value, kMaximumDevices).transform([&options](unsigned device) {
-            options.device = device;
-        });
+        return ParseDeviceSelector(value).transform(
+            [&options](const DeviceSelector& device) { options.device = device; });
     }
     if (name == "--output")
     {
@@ -106,6 +121,11 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
     {
         const std::string_view name = rest.front();
         rest = rest.subspan(1);
+        if (!AppliesTo(name, options.command))
+        {
+            return std::unexpected(
+                std::format("option '{}' is unknown or does not apply to this command", name));
+        }
         if (name == "--show-addresses")
         {
             options.showAddresses = true;
@@ -113,7 +133,7 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         }
         if (rest.empty())
         {
-            return std::unexpected(std::format("'{}' is unknown or needs a value", name));
+            return std::unexpected(std::format("'{}' needs a value", name));
         }
         if (const auto applied = ApplyOption(options, name, rest.front()); !applied)
         {
