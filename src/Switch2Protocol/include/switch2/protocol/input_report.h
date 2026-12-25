@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -47,6 +48,17 @@ struct StickPosition
     std::uint16_t y{};
 };
 
+// Raw sensor values. All zero until the controller is asked for motion.
+struct MotionSample
+{
+    std::uint32_t timestampMicroseconds{};
+    std::int16_t temperature{};
+    std::array<std::int16_t, 3> acceleration{}; // X, Y, Z.
+    std::array<std::int16_t, 3> rotation{};     // X, Y, Z.
+
+    [[nodiscard]] bool IsPresent() const;
+};
+
 struct CommonInputReport
 {
     std::uint32_t timestampMilliseconds{}; // The controller's own clock.
@@ -54,6 +66,7 @@ struct CommonInputReport
     StickPosition leftStick;
     StickPosition rightStick;
     std::uint16_t batteryMillivolts{};
+    MotionSample motion;
 
     [[nodiscard]] bool IsPressed(Button button) const;
 };

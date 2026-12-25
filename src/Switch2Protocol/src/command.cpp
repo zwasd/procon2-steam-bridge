@@ -1,0 +1,59 @@
+#include "switch2/protocol/command.h"
+
+namespace switch2::protocol
+{
+namespace
+{
+
+// Published by github.com/ndeadly/switch2_controller_research.
+constexpr std::size_t kHeaderSize = 8;
+constexpr std::size_t kCommandOffset = 0;
+constexpr std::size_t kDirectionOffset = 1;
+constexpr std::size_t kSubcommandOffset = 3;
+constexpr std::size_t kAcknowledgementOffset = 5;
+
+constexpr std::byte kFeatureSelect{0x0C};
+constexpr std::byte kSetMask{0x02};
+constexpr std::byte kEnable{0x04};
+constexpr std::byte kRequest{0x91};
+constexpr std::byte kReply{0x01};
+constexpr std::byte kBluetooth{0x01};
+constexpr std::byte kAccepted{0x78}; // Seen in every published Bluetooth reply.
+
+FeatureCommand MakeFeatureCommand(std::byte subcommand, std::uint8_t features)
+{
+    constexpr std::byte kZero{};
+    constexpr std::byte kDataLength{4};
+    return {kFeatureSelect, kRequest, kBluetooth,          subcommand, kZero, kDataLength,
+            kZero,          kZero,    std::byte{features}, kZero,      kZero, kZero};
+}
+
+} // namespace
+
+FeatureCommand MakeSetFeatureMask(std::uint8_t features)
+{
+    return MakeFeatureCommand(kSetMask, features);
+}
+
+FeatureCommand MakeEnableFeatures(std::uint8_t features)
+{
+    return MakeFeatureCommand(kEnable, features);
+}
+
+std::expected<void, ReplyError> CheckReply(std::span<const std::byte> command,
+                                           std::span<const std::byte> reply)
+{
+    if (command.size() < kHeaderSize || reply.size() < kHeaderSize ||
+        reply[kCommandOffset] != command[kCommandOffset] ||
+        reply[kSubcommandOffset] != command[kSubcommandOffset] || reply[kDirectionOffset] != kReply)
+    {
+        return std::unexpected(ReplyError::Unrelated);
+    }
+    if (reply[kAcknowledgementOffset] != kAccepted)
+    {
+        return std::unexpected(ReplyError::Rejected);
+    }
+    return {};
+}
+
+} // namespace switch2::protocol

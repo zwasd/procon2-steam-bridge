@@ -63,6 +63,18 @@ TEST(OptionsTest, AcceptsBoundariesAndExplicitDefaults)
     EXPECT_EQ(help->command, Command::Help);
 }
 
+TEST(OptionsTest, SendsCommandsOnlyWhenAsked)
+{
+    const auto plain = ParseOptions(Arguments{"capture"});
+    const auto motion = ParseOptions(Arguments{"capture", "--motion", "--seconds", "5"});
+
+    ASSERT_TRUE(plain.has_value());
+    ASSERT_TRUE(motion.has_value());
+    EXPECT_FALSE(plain->motion);
+    EXPECT_TRUE(motion->motion);
+    EXPECT_EQ(motion->duration, 5s);
+}
+
 class InvalidOptionsTest : public testing::TestWithParam<Arguments>
 {
 };
@@ -84,7 +96,9 @@ INSTANTIATE_TEST_SUITE_P(
                     Arguments{"inspect", "--device", "0"}, Arguments{"scan", "--device", "5F"},
                     Arguments{"inspect", "--seconds", "5"}, Arguments{"scan", "--report", "05"},
                     Arguments{"scan", "--seconds", "86401"}, Arguments{"capture", "--report", "07"},
-                    Arguments{"capture", "--output", ""}, Arguments{"scan", "--unknown", "1"}));
+                    Arguments{"capture", "--output", ""}, Arguments{"scan", "--unknown", "1"},
+                    Arguments{"inspect", "--motion"},
+                    Arguments{"capture", "--motion", "--report", "09"}));
 
 } // namespace
 } // namespace switch2::diagnostic

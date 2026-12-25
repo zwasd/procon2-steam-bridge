@@ -32,6 +32,8 @@ std::string_view ToString(BluetoothErrorCode code)
         return "not found";
     case BluetoothErrorCode::ProtocolError:
         return "GATT protocol error";
+    case BluetoothErrorCode::CommandRejected:
+        return "command rejected";
     case BluetoothErrorCode::Stopped:
         return "stopped";
     case BluetoothErrorCode::SystemError:

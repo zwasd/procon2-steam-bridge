@@ -355,17 +355,12 @@ void PrintSummary(const ReportStatistics& statistics, std::size_t dropped)
                  ReportStatistics::kGapThreshold, Milliseconds(statistics.SilenceAtEnd()).count());
 }
 
-void PrintPresses(PressTracker& presses, const InputReport& report,
-                  std::chrono::steady_clock::time_point start)
+void PrintPresses(PressTracker& presses, const protocol::CommonInputReport& parsed,
+                  std::chrono::steady_clock::duration sinceStart)
 {
-    const auto parsed = protocol::ParseCommonInputReport(report.data);
-    if (!parsed)
+    if (const auto names = presses.Update(parsed); !names.empty())
     {
-        return;
-    }
-    if (const auto names = presses.Update(*parsed); !names.empty())
-    {
-        const std::chrono::duration<double> elapsed = report.receivedAt - start;
+        const std::chrono::duration<double> elapsed = sinceStart;
         std::println("  {:5.1f} s  {}", elapsed.count(), names);
     }
 }
@@ -376,6 +371,15 @@ Result Capture(const Options& options)
     if (!connection)
     {
         return std::unexpected(connection.error());
+    }
+    if (options.motion)
+    {
+        std::println("Turning on motion data...");
+        if (const auto enabled = connection->EnableMotion(); !enabled)
+        {
+            return std::unexpected(Describe(enabled.error()));
+        }
+        std::println("The controller accepted both commands.");
     }
     const auto created = CreateCaptureFile(options);
     if (!created)
@@ -405,14 +409,20 @@ Result Capture(const Options& options)
 
     ReportStatistics statistics(fileStart);
     PressTracker presses;
+    std::size_t motionReports = 0;
     const auto drain = [&] {
         for (const auto& report : queue->TakeAll())
         {
             statistics.Add(report.receivedAt);
             file.Write(FormatReport(report, fileStart));
-            if (options.report == bluetooth::InputReportKind::Common)
+            if (options.report != bluetooth::InputReportKind::Common)
             {
-                PrintPresses(presses, report, fileStart);
+                continue;
+            }
+            if (const auto parsed = protocol::ParseCommonInputReport(report.data); parsed)
+            {
+                PrintPresses(presses, *parsed, report.receivedAt - fileStart);
+                motionReports += parsed->motion.IsPresent() ? 1U : 0U;
             }
         }
     };
@@ -462,6 +472,10 @@ Result Capture(const Options& options)
                  std::chrono::duration<double>(captureEnd - captureStart).count(),
                  options.duration);
     PrintSummary(statistics, queue->Dropped());
+    if (options.motion)
+    {
+        std::println("Motion data in {} of {} reports", motionReports, statistics.Count());
+    }
     if (statistics.Count() == 0)
     {
         file.Discard();

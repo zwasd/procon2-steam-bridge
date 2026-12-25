@@ -57,14 +57,22 @@ Service `ab7de9be-89fe-49ad-828f-118f09df7fd0`. All published.
   `input_report.h`.
 - Observed (2026-12-25): on a real Pro Controller 2, all 21 buttons, including both stick clicks, match
   the published bits. On the left stick, higher X is right and higher Y is up.
-- Unknown: the right stick's directions. Its values cover a similar range, but were not checked push by
-  push.
+- Observed (2026-12-25): the right stick's directions are the same as the left one's.
 - Observed (2026-12-25): bytes 0–3 are a millisecond clock, not the published report counter. They
   matched the PC clock to within 0.1% in two captures.
 - Reports match the USB ones, without the leading report ID.
 - Observed (2026-12-25): report 0x05 is 63 bytes and starts without a setup command.
 - Observed (2026-12-25): bytes 16 to 62 of report 0x05, except byte 31, never changed in two captures.
-  Motion data may therefore need a setup command.
+  Motion data stays off until requested.
+- Observed (2026-12-25): the controller accepted the two commands listed below, and motion data was in
+  every report after the first. Its clock counts microseconds.
+- Observed (2026-12-25): with the controller flat, X points right, Y towards the USB-C edge and Z up. At
+  rest the axis pointing up reads about +1 g. Rotation follows the right-hand rule. Quarter turns match
+  the published scales (8 g and 2000 degrees per second at 32767), but only roughly.
+- Observed (2026-12-25): at rest, rotation read up to 1.2 degrees per second, so it needs calibration.
+- Observed (2026-12-25, one capture): report 0x05 averaged 121 per second with motion on, against 226 to
+  301 with it off. Unknown: whether motion is the cause.
+- Unknown: the temperature scale. The raw value stayed near 1.
 - Unknown: whether report 0x09 starts without a setup command.
 - Unknown: the packed motion format in report 0x09.
 
@@ -82,7 +90,13 @@ $tool = '.\build\release\tools\Switch2BluetoothDiagnostic\Switch2BluetoothDiagno
 ```
 
 The tool writes one thing to the controller: the standard setting that turns notifications on or
-off for the chosen report. It sends no controller commands.
+off for the chosen report. It sends no controller commands unless `capture --motion` is used.
+That turns on the reply channel (`c765a961-…`) and sends two to the command channel (`649d4ac9-…`):
+
+- `0c 91 01 02 00 04 00 00 07 00 00 00`: allow buttons, sticks and motion
+- `0c 91 01 04 00 04 00 00 07 00 00 00`: turn those on
+
+The format is published. Unknown: whether the setting outlasts the connection.
 
 `capture` keeps the PC awake while it runs. It fails if the link drops, reports stop arriving or the
 PC cannot keep up. Stopping with Ctrl+C is not a failure; the output says how the capture ended.

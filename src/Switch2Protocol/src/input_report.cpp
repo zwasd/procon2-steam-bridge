@@ -17,6 +17,7 @@ constexpr std::size_t kButtonsOffset = 4;
 constexpr std::size_t kLeftStickOffset = 10;
 constexpr std::size_t kRightStickOffset = 13;
 constexpr std::size_t kBatteryOffset = 31;
+constexpr std::size_t kMotionOffset = 42;
 
 // Two 12-bit values packed into three bytes.
 StickPosition ReadStick(std::span<const std::byte> data, std::size_t offset)
@@ -27,7 +28,28 @@ StickPosition ReadStick(std::span<const std::byte> data, std::size_t offset)
             .y = static_cast<std::uint16_t>(high >> 4U)};
 }
 
+std::int16_t ReadInt16LittleEndian(std::span<const std::byte> data, std::size_t offset)
+{
+    return static_cast<std::int16_t>(ReadUint16LittleEndian(data, offset));
+}
+
+MotionSample ReadMotion(std::span<const std::byte> data)
+{
+    return {.timestampMicroseconds = ReadUint32LittleEndian(data, 0),
+            .temperature = ReadInt16LittleEndian(data, 4),
+            .acceleration = {ReadInt16LittleEndian(data, 6), ReadInt16LittleEndian(data, 8),
+                             ReadInt16LittleEndian(data, 10)},
+            .rotation = {ReadInt16LittleEndian(data, 12), ReadInt16LittleEndian(data, 14),
+                         ReadInt16LittleEndian(data, 16)}};
+}
+
 } // namespace
+
+bool MotionSample::IsPresent() const
+{
+    // Gravity means that a working accelerometer never reads zero on every axis for long.
+    return acceleration != std::array<std::int16_t, 3>{};
+}
 
 bool CommonInputReport::IsPressed(Button button) const
 {
@@ -46,7 +68,8 @@ std::expected<CommonInputReport, InputReportError> ParseCommonInputReport(
                              .buttons = ReadUint32LittleEndian(data, kButtonsOffset),
                              .leftStick = ReadStick(data, kLeftStickOffset),
                              .rightStick = ReadStick(data, kRightStickOffset),
-                             .batteryMillivolts = ReadUint16LittleEndian(data, kBatteryOffset)};
+                             .batteryMillivolts = ReadUint16LittleEndian(data, kBatteryOffset),
+                             .motion = ReadMotion(data.subspan(kMotionOffset))};
 }
 
 std::string_view ToString(Button button)

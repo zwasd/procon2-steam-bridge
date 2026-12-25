@@ -30,6 +30,7 @@ struct Options
     std::optional<DeviceSelector> device;
     bluetooth::InputReportKind report{bluetooth::InputReportKind::Common};
     std::filesystem::path output; // Empty: choose a name from the current time.
+    bool motion{};
     bool showAddresses{};
 };
 
@@ -45,6 +46,8 @@ Options:
   --device XX        Controller to use: the last two characters of its address,
                      or the full address (inspect, capture)
   --report 05|09     Input report: 05 common (default), 09 Pro Controller 2 (capture)
+  --motion           Turn on motion data first. This sends the controller two commands;
+                     nothing else in this tool sends any (capture, report 05 only)
   --output FILE      Capture file; an existing file is never overwritten (capture)
   --show-addresses   Print full Bluetooth addresses instead of redacting them
 

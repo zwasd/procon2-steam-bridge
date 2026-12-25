@@ -40,6 +40,37 @@ TEST(InputReportTest, ReadsEveryField)
     EXPECT_EQ(report->batteryMillivolts, 3564U);
 }
 
+TEST(InputReportTest, ReadsMotion)
+{
+    Report data{};
+    data[42] = std::byte{0x10};
+    data[46] = std::byte{0x20};
+    data[48] = std::byte{0xFF}; // Acceleration X = -1.
+    data[49] = std::byte{0xFF};
+    data[50] = std::byte{0x02};
+    data[53] = std::byte{0x10};
+    data[54] = std::byte{0x04};
+    data[56] = std::byte{0x05};
+    data[59] = std::byte{0x80};
+
+    const auto report = ParseCommonInputReport(data);
+
+    ASSERT_TRUE(report.has_value());
+    EXPECT_TRUE(report->motion.IsPresent());
+    EXPECT_EQ(report->motion.timestampMicroseconds, 0x10U);
+    EXPECT_EQ(report->motion.temperature, 0x20);
+    EXPECT_EQ(report->motion.acceleration, (std::array<std::int16_t, 3>{-1, 2, 4096}));
+    EXPECT_EQ(report->motion.rotation, (std::array<std::int16_t, 3>{4, 5, -32768}));
+}
+
+TEST(InputReportTest, KnowsWhenMotionIsOff)
+{
+    const auto report = ParseCommonInputReport(Report{});
+
+    ASSERT_TRUE(report.has_value());
+    EXPECT_FALSE(report->motion.IsPresent());
+}
+
 TEST(InputReportTest, RejectsShortReports)
 {
     const Report data{};

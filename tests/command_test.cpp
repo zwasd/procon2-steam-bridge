@@ -1,0 +1,59 @@
+#include "switch2/protocol/command.h"
+
+#include <algorithm>
+#include <iterator>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+namespace switch2::protocol
+{
+namespace
+{
+
+std::vector<std::byte> Bytes(std::initializer_list<unsigned> values)
+{
+    std::vector<std::byte> bytes;
+    std::ranges::transform(values, std::back_inserter(bytes),
+                           [](unsigned value) { return static_cast<std::byte>(value); });
+    return bytes;
+}
+
+TEST(CommandTest, BuildsExactlyTheApprovedBytes)
+{
+    const auto mask = MakeSetFeatureMask(0x07);
+    const auto enable = MakeEnableFeatures(0x07);
+
+    EXPECT_TRUE(std::ranges::equal(
+        mask, Bytes({0x0C, 0x91, 0x01, 0x02, 0x00, 0x04, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00})));
+    EXPECT_TRUE(std::ranges::equal(
+        enable, Bytes({0x0C, 0x91, 0x01, 0x04, 0x00, 0x04, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00})));
+}
+
+TEST(CommandTest, AcceptsPublishedReply)
+{
+    const auto reply = Bytes({0x0C, 0x01, 0x01, 0x02, 0x10, 0x78, 0x00, 0x00, 0, 0, 0, 0});
+
+    EXPECT_TRUE(CheckReply(MakeSetFeatureMask(0x07), reply).has_value());
+}
+
+TEST(CommandTest, IgnoresRepliesToOtherCommands)
+{
+    const auto command = MakeSetFeatureMask(0x07);
+    const auto unrelated = std::unexpected(ReplyError::Unrelated);
+
+    EXPECT_EQ(CheckReply(command, Bytes({0x0C, 0x01, 0x01, 0x04, 0x10, 0x78, 0, 0})), unrelated);
+    EXPECT_EQ(CheckReply(command, Bytes({0x0A, 0x01, 0x01, 0x02, 0x10, 0x78, 0, 0})), unrelated);
+    EXPECT_EQ(CheckReply(command, command), unrelated);
+    EXPECT_EQ(CheckReply(command, Bytes({0x0C, 0x01, 0x01, 0x02, 0x10, 0x78, 0})), unrelated);
+    EXPECT_EQ(CheckReply(command, {}), unrelated);
+}
+
+TEST(CommandTest, TreatsAnyOtherAcknowledgementAsRejection)
+{
+    EXPECT_EQ(CheckReply(MakeSetFeatureMask(0x07), Bytes({0x0C, 0x01, 0x01, 0x02, 0x10, 0, 0, 0})),
+              std::unexpected(ReplyError::Rejected));
+}
+
+} // namespace
+} // namespace switch2::protocol

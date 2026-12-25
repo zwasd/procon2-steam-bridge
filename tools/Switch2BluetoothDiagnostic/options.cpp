@@ -57,7 +57,7 @@ bool AppliesTo(std::string_view name, Command command)
     {
         return command == Command::Inspect || command == Command::Capture;
     }
-    if (name == "--report" || name == "--output")
+    if (name == "--report" || name == "--output" || name == "--motion")
     {
         return command == Command::Capture;
     }
@@ -131,6 +131,11 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             options.showAddresses = true;
             continue;
         }
+        if (name == "--motion")
+        {
+            options.motion = true;
+            continue;
+        }
         if (rest.empty())
         {
             return std::unexpected(std::format("'{}' needs a value", name));
@@ -140,6 +145,10 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             return std::unexpected(applied.error());
         }
         rest = rest.subspan(1);
+    }
+    if (options.motion && options.report != bluetooth::InputReportKind::Common)
+    {
+        return std::unexpected("--motion works only with report 05");
     }
     return options;
 }

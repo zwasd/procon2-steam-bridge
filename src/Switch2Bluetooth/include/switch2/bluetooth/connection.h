@@ -62,8 +62,8 @@ struct InputReport
 using InputCallback = std::function<void(InputReport)>;
 
 // A direct GATT connection. It never pairs, because these controllers disconnect when a host
-// starts standard Bluetooth pairing. The only value it writes to the controller is the standard
-// notification setting for the chosen input report.
+// starts standard Bluetooth pairing. It writes only standard notification
+// settings and, if EnableMotion is called, the two commands that turn on motion data.
 // A stop request ends any operation that is waiting for the controller.
 class ControllerConnection
 {
@@ -89,6 +89,10 @@ class ControllerConnection
     [[nodiscard]] std::expected<void, BluetoothError> StartInput(InputReportKind kind,
                                                                  InputCallback callback);
     void StopInput() noexcept;
+
+    // Asks for buttons, sticks and motion in input reports. Fails if the controller rejects a
+    // command or does not reply; the second command is sent only if the first is accepted.
+    [[nodiscard]] std::expected<void, BluetoothError> EnableMotion();
 
   private:
     struct Impl;
