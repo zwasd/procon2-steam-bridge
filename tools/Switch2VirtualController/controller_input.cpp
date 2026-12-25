@@ -1,6 +1,8 @@
 #include "controller_input.h"
 
 #include "console.h"
+#include "host_requests.h"
+
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/scanner.h"
 #include "switch2/core/motion_tracker.h"
@@ -13,13 +15,12 @@
 #include <algorithm>
 #include <chrono>
 #include <exception>
-#include <expected>
 #include <format>
 #include <numbers>
 #include <print>
-#include <string>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace switch2::emulation
@@ -33,43 +34,6 @@ using bluetooth::ControllerConnection;
 using tools::Describe;
 
 constexpr auto kRetryDelay = 2s;
-
-void Wait(const std::stop_token& stopToken, std::chrono::milliseconds duration)
-{
-    const auto end = std::chrono::steady_clock::now() + duration;
-    while (!stopToken.stop_requested() && std::chrono::steady_clock::now() < end)
-    {
-        std::this_thread::sleep_for(50ms);
-    }
-}
-
-// Empty if no controller was ready during this scan.
-std::expected<std::optional<bluetooth::DiscoveredController>, std::string> FindController(
-    const std::stop_token& stopToken, const std::optional<tools::DeviceSelector>& device,
-    std::uint64_t ownAddress)
-{
-    const auto found = bluetooth::ScanForControllers(
-        tools::ScanUntilReady(tools::IsProControllerReady, device, ownAddress), stopToken);
-    if (!found)
-    {
-        return std::unexpected(Describe(found.error()));
-    }
-    std::vector<bluetooth::DiscoveredController> ready;
-    for (const auto& controller : found->controllers)
-    {
-        if (tools::IsProControllerReady(controller, device, ownAddress))
-        {
-            ready.push_back(controller);
-        }
-    }
-    if (ready.empty())
-    {
-        return std::nullopt;
-    }
-    return tools::ChooseController(ready, device, ownAddress).transform([](const auto& chosen) {
-        return std::optional(chosen);
-    });
-}
 
 std::string Describe(const protocol::StickCalibration& calibration)
 {
@@ -95,13 +59,22 @@ std::optional<bluetooth::StickCalibrations> ReadCalibration(ControllerConnection
 }
 
 // Buttons and sticks still work if this fails.
+bool EnableMotion(ControllerConnection& connection)
+{
+    const auto motion = connection.EnableMotion();
+    if (!motion)
+    {
+        std::println("Warning: motion is unavailable ({}).", Describe(motion.error()));
+    }
+    return motion.has_value();
+}
+
 void StartMotion(ControllerConnection& connection, core::MotionTracker& tracker)
 {
     tracker.Restart();
     tracker.SetRotationOffset({});
-    if (const auto motion = connection.EnableMotion(); !motion)
+    if (!EnableMotion(connection))
     {
-        std::println("Warning: motion is unavailable ({}).", Describe(motion.error()));
         return;
     }
     const auto offset = connection.ReadRotationOffset();
@@ -116,30 +89,82 @@ void StartMotion(ControllerConnection& connection, core::MotionTracker& tracker)
     tracker.SetRotationOffset(*offset);
 }
 
-std::expected<void, BluetoothError> StartNativeInput(ControllerConnection& connection,
-                                                     protocol::InputReportKind kind,
-                                                     const std::shared_ptr<ControllerLink>& link)
+// Finds a controller, passes on its input, and finds it again whenever the connection is lost.
+class ControllerInput
 {
-    // Shared, because the callback may outlive this function by a moment.
-    const auto started = connection.StartInput(kind, [link, kind](bluetooth::InputReport report) {
-        link->reports.Push({.kind = kind, .body = std::move(report.data)}, report.receivedAt);
-    });
-    if (started && !connection.ReportRateAccepted())
+  public:
+    ControllerInput(std::stop_token stopToken, const std::optional<tools::DeviceSelector>& device,
+                    InputMode mode, std::shared_ptr<ControllerLink> link)
+        : stopToken_(std::move(stopToken)), device_(device), mode_(mode), link_(std::move(link))
     {
-        std::println("Warning: the controller refused the full report rate.");
     }
-    return started;
+
+    // Returns once a stop is requested.
+    void Run();
+
+  private:
+    // Empty if no controller was ready during this scan.
+    [[nodiscard]] std::expected<std::optional<bluetooth::DiscoveredController>, std::string> Find()
+        const;
+    // Returns when a stop is requested. The error says why it ended before that.
+    [[nodiscard]] std::expected<void, std::string> Use(
+        const bluetooth::DiscoveredController& controller);
+
+    [[nodiscard]] std::expected<void, BluetoothError> StartRebuilt(
+        ControllerConnection& connection) const;
+    [[nodiscard]] std::expected<void, BluetoothError> StartNative(
+        ControllerConnection& connection, protocol::InputReportKind kind) const;
+    [[nodiscard]] std::expected<void, BluetoothError> ForwardReports(
+        ControllerConnection& connection, protocol::InputReportKind kind) const;
+    [[nodiscard]] std::expected<void, BluetoothError> FollowHost(
+        ControllerConnection& connection, protocol::InputReportKind kind) const;
+    void WaitBeforeRetry() const;
+
+    std::stop_token stopToken_;
+    std::optional<tools::DeviceSelector> device_;
+    InputMode mode_;
+    std::shared_ptr<ControllerLink> link_;
+    // Kept between connections, so that the orientation does not jump.
+    std::shared_ptr<core::MotionTracker> tracker_ = std::make_shared<core::MotionTracker>();
+};
+
+std::expected<std::optional<bluetooth::DiscoveredController>, std::string> ControllerInput::Find()
+    const
+{
+    // Asked each time, because the user can turn Bluetooth on or change the adapter.
+    const std::uint64_t ownAddress = bluetooth::AdapterAddress().value_or(0);
+    const auto found = bluetooth::ScanForControllers(
+        tools::ScanUntilReady(tools::IsProControllerReady, device_, ownAddress), stopToken_);
+    if (!found)
+    {
+        return std::unexpected(Describe(found.error()));
+    }
+    std::vector<bluetooth::DiscoveredController> ready;
+    for (const auto& controller : found->controllers)
+    {
+        if (tools::IsProControllerReady(controller, device_, ownAddress))
+        {
+            ready.push_back(controller);
+        }
+    }
+    if (ready.empty())
+    {
+        return std::nullopt;
+    }
+    return tools::ChooseController(ready, device_, ownAddress).transform([](const auto& chosen) {
+        return std::optional(chosen);
+    });
 }
 
-std::expected<void, BluetoothError> StartRebuiltInput(
-    ControllerConnection& connection, const std::shared_ptr<ControllerLink>& link,
-    const std::shared_ptr<core::MotionTracker>& tracker)
+std::expected<void, BluetoothError> ControllerInput::StartRebuilt(
+    ControllerConnection& connection) const
 {
     const auto calibration = ReadCalibration(connection);
-    StartMotion(connection, *tracker);
+    StartMotion(connection, *tracker_);
+    // Shared, because the callback may outlive this object by a moment.
     return connection.StartInput(
         protocol::InputReportKind::Common,
-        [link, tracker, calibration](const bluetooth::InputReport& report) {
+        [link = link_, tracker = tracker_, calibration](const bluetooth::InputReport& report) {
             if (auto state = protocol::ParseCommonInputReport(report.data); state)
             {
                 if (calibration)
@@ -155,66 +180,13 @@ std::expected<void, BluetoothError> StartRebuiltInput(
         });
 }
 
-// Passes on what the host asks for, until a stop is requested or the connection is lost, and then
-// ends any vibration.
-std::expected<void, BluetoothError> FollowHost(const std::stop_token& stopToken,
-                                               ControllerConnection& connection, InputMode mode,
-                                               protocol::InputReportKind kind,
-                                               const std::shared_ptr<ControllerLink>& link)
-{
-    core::RumbleSequence sequence;
-    bool warned = false;
-    std::optional<std::uint8_t> shownLights;
-    // Each stop is sent several times, so carry on until there is nothing left to send.
-    for (bool finished = false; !finished && !connection.WasDisconnected();)
-    {
-        const auto now = std::chrono::steady_clock::now();
-        const bool stopping = stopToken.stop_requested();
-        const auto report =
-            sequence.Next(stopping ? protocol::MakeRumble(0) : link->rumble.Get(now));
-        finished = stopping && !report;
-        if (report)
-        {
-            const auto sent = connection.SendRumble(*report);
-            if (!sent && !std::exchange(warned, true) && !connection.WasDisconnected())
-            {
-                std::println("Warning: rumble failed ({}).", Describe(sent.error()));
-            }
-        }
-        else if (stopping)
-        {
-            // Nothing more to do.
-        }
-        // These two wait for the controller, so do them only while it is not vibrating.
-        else if (const std::uint8_t lights = link->playerLights; shownLights != lights)
-        {
-            shownLights = lights; // Not tried again if it fails, because it is not important.
-            if (const auto set = connection.SetPlayerLights(lights); !set)
-            {
-                std::println("Warning: player lights failed ({}).", Describe(set.error()));
-            }
-        }
-        else if (mode == InputMode::Native && link->selectedReport.load() != kind)
-        {
-            kind = link->selectedReport.load();
-            if (const auto started = StartNativeInput(connection, kind, link); !started)
-            {
-                return started;
-            }
-        }
-        std::this_thread::sleep_until(now + core::RumbleSequence::kInterval);
-    }
-    return {};
-}
-
 // The first time, also reads what the host will ask for. Later connections are to the same
 // controller, so its data is still right.
-std::expected<void, BluetoothError> PrepareNativeInput(ControllerConnection& connection,
-                                                       protocol::InputReportKind kind,
-                                                       const std::shared_ptr<ControllerLink>& link)
+std::expected<void, BluetoothError> ControllerInput::StartNative(
+    ControllerConnection& connection, protocol::InputReportKind kind) const
 {
     std::shared_ptr<const protocol::ControllerData> newData;
-    if (link->data.load() == nullptr)
+    if (link_->data.load() == nullptr)
     {
         auto data = connection.ReadControllerData();
         if (!data)
@@ -227,47 +199,96 @@ std::expected<void, BluetoothError> PrepareNativeInput(ControllerConnection& con
                      data->memory.size());
         newData = std::make_shared<const protocol::ControllerData>(std::move(*data));
     }
-    if (const auto motion = connection.EnableMotion(); !motion)
-    {
-        std::println("Warning: motion is unavailable ({}).", Describe(motion.error()));
-    }
-    const auto started = StartNativeInput(connection, kind, link);
+    EnableMotion(connection);
+    const auto started = ForwardReports(connection, kind);
     if (started && newData)
     {
         // Only now, because until a connection succeeds the next one may be to another controller.
-        link->data = std::move(newData);
+        link_->data = std::move(newData);
     }
     return started;
 }
 
-std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
-                                           const bluetooth::DiscoveredController& controller,
-                                           std::optional<tools::DeviceSelector>& device,
-                                           InputMode mode,
-                                           const std::shared_ptr<ControllerLink>& link,
-                                           const std::shared_ptr<core::MotionTracker>& tracker)
+std::expected<void, BluetoothError> ControllerInput::ForwardReports(
+    ControllerConnection& connection, protocol::InputReportKind kind) const
 {
-    auto connection = ControllerConnection::Open(controller, stopToken);
+    const auto started =
+        connection.StartInput(kind, [link = link_, kind](bluetooth::InputReport report) {
+            link->reports.Push({.kind = kind, .body = std::move(report.data)}, report.receivedAt);
+        });
+    if (started && !connection.ReportRateAccepted())
+    {
+        std::println("Warning: the controller refused the full report rate.");
+    }
+    return started;
+}
+
+// Passes on what the host asks for, until a stop is requested or the connection is lost, and then
+// ends any vibration. `kind` is the report that the controller already sends.
+std::expected<void, BluetoothError> ControllerInput::FollowHost(
+    ControllerConnection& connection, protocol::InputReportKind kind) const
+{
+    HostRequests requests(mode_, kind);
+    bool warned = false;
+    while (!connection.WasDisconnected())
+    {
+        const auto now = std::chrono::steady_clock::now();
+        const auto request = requests.Next(*link_, now, stopToken_.stop_requested());
+        if (std::holds_alternative<Finished>(request))
+        {
+            break;
+        }
+        if (const auto* const rumble = std::get_if<protocol::RumbleReport>(&request))
+        {
+            const auto sent = connection.SendRumble(*rumble);
+            if (!sent && !std::exchange(warned, true) && !connection.WasDisconnected())
+            {
+                std::println("Warning: rumble failed ({}).", Describe(sent.error()));
+            }
+        }
+        else if (const auto* const set = std::get_if<SetLights>(&request))
+        {
+            if (const auto shown = connection.SetPlayerLights(set->lights); !shown)
+            {
+                std::println("Warning: player lights failed ({}).", Describe(shown.error()));
+            }
+        }
+        else if (const auto* const selected = std::get_if<SelectReport>(&request))
+        {
+            if (const auto started = ForwardReports(connection, selected->kind); !started)
+            {
+                return started;
+            }
+        }
+        std::this_thread::sleep_until(now + core::RumbleSequence::kInterval);
+    }
+    return {};
+}
+
+std::expected<void, std::string> ControllerInput::Use(
+    const bluetooth::DiscoveredController& controller)
+{
+    auto connection = ControllerConnection::Open(controller, stopToken_);
     if (!connection)
     {
         return std::unexpected(Describe(connection.error()));
     }
     // The host can change this at any time, so choose once. FollowHost notices a later change.
-    const auto kind = link->selectedReport.load();
-    const auto started = mode == InputMode::Native ? PrepareNativeInput(*connection, kind, link)
-                                                   : StartRebuiltInput(*connection, link, tracker);
+    const auto kind = link_->selectedReport.load();
+    const auto started =
+        mode_ == InputMode::Native ? StartNative(*connection, kind) : StartRebuilt(*connection);
     if (!started)
     {
         return std::unexpected(Describe(started.error()));
     }
     std::println("Controller connected.");
     // From now on accept only this one. Another nearby must not take over if the link is lost.
-    device = tools::DeviceSelector{.address = controller.address, .lastByteOnly = false};
-    const auto followed = FollowHost(stopToken, *connection, mode, kind, link);
+    device_ = tools::DeviceSelector{.address = controller.address, .lastByteOnly = false};
+    const auto followed = FollowHost(*connection, kind);
     const bool lost = connection->WasDisconnected();
     connection->StopInput();
-    link->input.Clear();
-    link->reports.Clear();
+    link_->input.Clear();
+    link_->reports.Clear();
     if (lost)
     {
         return std::unexpected("the controller disconnected");
@@ -275,36 +296,37 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
     return followed.transform_error([](const BluetoothError& error) { return Describe(error); });
 }
 
-void ConnectRepeatedly(const std::stop_token& stopToken,
-                       std::optional<tools::DeviceSelector> device, InputMode mode,
-                       const std::shared_ptr<ControllerLink>& link)
+void ControllerInput::WaitBeforeRetry() const
 {
-    // Kept between connections, so that the orientation does not jump.
-    const auto tracker = std::make_shared<core::MotionTracker>();
-    bool prompt = true;
-    while (!stopToken.stop_requested())
+    const auto end = std::chrono::steady_clock::now() + kRetryDelay;
+    while (!stopToken_.stop_requested() && std::chrono::steady_clock::now() < end)
     {
-        if (prompt)
+        std::this_thread::sleep_for(50ms);
+    }
+}
+
+void ControllerInput::Run()
+{
+    bool prompt = true;
+    while (!stopToken_.stop_requested())
+    {
+        if (std::exchange(prompt, false))
         {
             std::println("Hold the controller's sync button until the lights sweep. If it is "
                          "paired with this PC, press any button instead.");
-            prompt = false;
         }
-        // Asked each time, because the user can turn Bluetooth on or change the adapter.
-        const std::uint64_t ownAddress = bluetooth::AdapterAddress().value_or(0);
-        const auto found = FindController(stopToken, device, ownAddress);
+        const auto found = Find();
         if (found && !*found)
         {
             continue; // Keep waiting quietly.
         }
-        const auto result = found
-                                ? CopyInput(stopToken, **found, device, mode, link, tracker)
-                                : std::expected<void, std::string>(std::unexpected(found.error()));
-        if (!result && !stopToken.stop_requested())
+        const auto result =
+            found ? Use(**found) : std::expected<void, std::string>(std::unexpected(found.error()));
+        if (!result && !stopToken_.stop_requested())
         {
             std::println("Controller: {}.", result.error());
             prompt = true;
-            Wait(stopToken, kRetryDelay);
+            WaitBeforeRetry();
         }
     }
 }
@@ -320,7 +342,7 @@ std::expected<void, std::string> RunControllerInput(
     try
     {
         winrt::init_apartment();
-        ConnectRepeatedly(stopToken, device, mode, link);
+        ControllerInput(stopToken, device, mode, link).Run();
     }
     catch (const winrt::hresult_error& error)
     {

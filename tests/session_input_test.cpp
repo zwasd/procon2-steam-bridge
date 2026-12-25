@@ -1,0 +1,131 @@
+#include "host_requests.h"
+#include "session_input.h"
+
+#include "switch2/emulation/descriptors.h"
+
+#include <cstddef>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+namespace switch2::emulation
+{
+namespace
+{
+
+using namespace std::chrono_literals;
+using protocol::InputReportKind;
+
+constexpr std::chrono::steady_clock::time_point kStart{10s};
+constexpr std::size_t kFirstButtons = 3; // In report 0x09, after the ID, counter and power.
+
+struct Session
+{
+    Session()
+    {
+        // The host starts input, so that reports are produced.
+        std::vector<std::byte> command(16);
+        command[0] = std::byte{0x03};
+        command[1] = std::byte{0x91};
+        command[3] = std::byte{0x0D};
+        command[5] = std::byte{8};
+        started = controller.HandleOut(kCommandEndpoint, command);
+    }
+
+    // The next report, or an empty one if the host should wait.
+    std::vector<std::byte> Report(const Options& options,
+                                  std::chrono::steady_clock::time_point now = kStart)
+    {
+        EXPECT_TRUE(started);
+        return PrepareReport(controller, options, link, kStart, now)
+                   ? controller.NextInputReport().value_or(std::vector<std::byte>{})
+                   : std::vector<std::byte>{};
+    }
+
+    VirtualController controller;
+    ControllerLink link;
+    bool started{};
+};
+
+TEST(SessionInputTest, DemoPressesAndReleases)
+{
+    Session session;
+    const Options demo{.demo = true};
+    EXPECT_NE(session.Report(demo, kStart).at(kFirstButtons), std::byte{});
+    EXPECT_EQ(session.Report(demo, kStart + 300ms).at(kFirstButtons), std::byte{});
+}
+
+TEST(SessionInputTest, RebuiltInputReleasesButtonsWhenTheControllerGoesQuiet)
+{
+    Session session;
+    const Options options{.bluetooth = true};
+    core::ControllerState state;
+    state.input.buttons = static_cast<std::uint32_t>(protocol::Button::B);
+    session.link.input.Update(state, kStart);
+
+    EXPECT_EQ(session.Report(options).at(kFirstButtons), std::byte{0x01});
+    EXPECT_EQ(session.Report(options, kStart + 1s).at(kFirstButtons), std::byte{});
+}
+
+TEST(SessionInputTest, NativeInputWaitsBetweenReportsAndRestsAfterSilence)
+{
+    Session session;
+    const Options options{.bluetooth = true, .mode = InputMode::Native};
+    session.link.reports.Push(
+        {.kind = InputReportKind::ProController, .body = std::vector(63, std::byte{0x5A})}, kStart);
+
+    EXPECT_EQ(session.Report(options).at(kFirstButtons), std::byte{0x5A});
+    EXPECT_TRUE(session.Report(options, kStart + 10ms).empty());
+    EXPECT_EQ(session.Report(options, kStart + 1s).at(kFirstButtons), std::byte{});
+}
+
+TEST(HostRequestsTest, SendsStopsThenLightsThenNothing)
+{
+    const ControllerLink link;
+    HostRequests requests(InputMode::Rebuilt, InputReportKind::Common);
+    for (int i = 0; i < core::RumbleSequence::kStopReports; ++i)
+    {
+        EXPECT_TRUE(
+            std::holds_alternative<protocol::RumbleReport>(requests.Next(link, kStart, false)));
+    }
+    EXPECT_TRUE(std::holds_alternative<SetLights>(requests.Next(link, kStart, false)));
+    // Rebuilt input always uses the common report, whatever the host selects.
+    EXPECT_TRUE(std::holds_alternative<NothingToSend>(requests.Next(link, kStart, false)));
+}
+
+TEST(HostRequestsTest, EndsVibrationBeforeFinishing)
+{
+    ControllerLink link;
+    link.rumble.Set(protocol::MakeRumble(1000), kStart);
+    HostRequests requests(InputMode::Rebuilt, InputReportKind::Common);
+    EXPECT_TRUE(std::holds_alternative<protocol::RumbleReport>(requests.Next(link, kStart, false)));
+
+    int stops = 0;
+    while (std::holds_alternative<protocol::RumbleReport>(requests.Next(link, kStart, true)))
+    {
+        ASSERT_LT(++stops, 100);
+    }
+    EXPECT_EQ(stops, core::RumbleSequence::kStopReports);
+    EXPECT_TRUE(std::holds_alternative<Finished>(requests.Next(link, kStart, true)));
+}
+
+TEST(HostRequestsTest, SwitchesReportOnceInNativeMode)
+{
+    ControllerLink link;
+    link.selectedReport = InputReportKind::Common;
+    HostRequests requests(InputMode::Native, InputReportKind::ProController);
+    int switches = 0;
+    for (int i = 0; i < 20; ++i)
+    {
+        const auto request = requests.Next(link, kStart, false);
+        if (const auto* const selected = std::get_if<SelectReport>(&request))
+        {
+            EXPECT_EQ(selected->kind, InputReportKind::Common);
+            ++switches;
+        }
+    }
+    EXPECT_EQ(switches, 1);
+}
+
+} // namespace
+} // namespace switch2::emulation

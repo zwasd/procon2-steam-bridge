@@ -15,6 +15,8 @@ add_executable(Switch2Tests
     report_statistics_test.cpp
     rumble_test.cpp
     selection_test.cpp
+    server_options_test.cpp
+    session_input_test.cpp
     stick_calibration_test.cpp
     usbip_client_test.cpp
     usbip_session_test.cpp
