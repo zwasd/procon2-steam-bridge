@@ -4,7 +4,15 @@ add_library(Switch2Bluetooth STATIC
     include/switch2/bluetooth/pairing_crypto.h
     include/switch2/bluetooth/scanner.h
     include/switch2/bluetooth/types.h
+    src/command_channel.cpp
+    src/command_channel.h
     src/connection.cpp
+    src/controller_commands.cpp
+    src/controller_commands.h
+    src/gatt_listing.cpp
+    src/gatt_listing.h
+    src/gatt_support.cpp
+    src/gatt_support.h
     src/link_monitor.cpp
     src/pairing_crypto.cpp
     src/scanner.cpp
