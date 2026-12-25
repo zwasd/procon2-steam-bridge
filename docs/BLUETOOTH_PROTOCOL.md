@@ -6,8 +6,6 @@ Each fact is marked:
 - **Observed**: confirmed by us, with the date and conditions.
 - **Unknown**: still to be investigated.
 
-Nothing about the controller itself is marked *observed* yet: we have not tested with hardware.
-
 Main source: [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research).
 We use its facts, not its text or code, because we found no licence for it.
 
@@ -18,12 +16,21 @@ We use its facts, not its text or code, because we found no licence for it.
   pairing API for it.
 - Published: Nintendo's own pairing is optional for receiving input, and writes the host address and
   key to the controller's storage.
+- Observed (2026-12-25): product ID `0x2069` and the standard and reconnection advertisements match the
+  published format on a real Pro Controller 2.
+- Observed (2026-12-25, one attempt): a controller sending reconnection advertisements did not answer
+  a connection from Windows.
+- Observed (2026-12-25): in pairing mode, a real Pro Controller 2 accepts a connection from Windows
+  without pairing, and lists its services over a 15 ms link.
 - Unknown: whether that pairing displaces an existing Switch 2 pairing. We do not perform it.
 - Published: the controller needs that pairing to reconnect to a console automatically.
 - Unknown: whether it can reconnect to Windows without it.
 - Published: the console uses a 5 ms connection interval.
 - Observed (2026-12-25, Windows 11 build 26300): the fastest preset Windows offers,
-  `ThroughputOptimized`, requests exactly 15 ms. That allows about 67 reports per second.
+  `ThroughputOptimized`, requests exactly 15 ms.
+- Observed (2026-12-25): input is not limited to one report per interval. Report 0x05 averaged 226 to
+  301 per second while Windows gave the interval as 15 ms.
+- Unknown: why the rate varies; it fell to about 100 per second in the last 35 s of one capture.
 
 ## Advertisement
 
@@ -43,28 +50,39 @@ Service `ab7de9be-89fe-49ad-828f-118f09df7fd0`. All published.
 
 - Report 0x05, every controller: `ab7de9be-89fe-49ad-828f-118f09df7fd2`
 - Report 0x09, Pro Controller 2: `7492866c-ec3e-4619-8258-32755ffcc0f8`
+- Observed (2026-12-25): a real Pro Controller 2 has this service and both characteristics, which offer
+  read and notify.
 - Reports match the USB ones, without the leading report ID.
-- Unknown: whether reports start without a setup command.
+- Observed (2026-12-25): report 0x05 is 63 bytes and starts without a setup command.
+- Observed (2026-12-25): bytes 16 to 62 of report 0x05, except byte 31, never changed in two captures.
+  Motion data may therefore need a setup command.
+- Unknown: whether report 0x09 starts without a setup command.
 - Unknown: the packed motion format in report 0x09.
 
 ## Hardware test
 
-Do not pair the controller in Windows Settings. Close other controller bridge apps, turn Bluetooth
-on, and hold the sync button until the lights sweep before each command.
+Do not pair the controller in Windows Settings. Close other controller bridge apps, and turn Bluetooth
+on. Start `inspect` or `capture` first, then hold the sync button until the lights sweep.
 If several controllers are listed, add `--device` and the last two characters of the address.
 
 ```powershell
 $tool = '.\build\release\tools\Switch2BluetoothDiagnostic\Switch2BluetoothDiagnostic.exe'
 & $tool scan
 & $tool inspect
-& $tool capture --seconds 600
+& $tool capture --seconds 60
 ```
 
 The tool writes one thing to the controller: the standard setting that turns notifications on or
 off for the chosen report. It sends no controller commands.
 
 `capture` keeps the PC awake while it runs. It fails if the link drops, reports stop arriving or the
-PC cannot keep up, so an exit code of 0 means the recording is complete.
+PC cannot keep up. Stopping with Ctrl+C is not a failure; the output says how the capture ended.
+
+Observed (2026-12-25): captures of 20 s and 124.5 s, the second stopped by hand, had no disconnects,
+dropped reports or gaps of 50 ms or more.
+
+Unknown: whether the link stays up for longer sessions. Test this once the service can run in the
+background.
 
 Record here: date, Windows build, Bluetooth adapter and driver, controller firmware if known,
 report rate, connection interval, and any disconnects.

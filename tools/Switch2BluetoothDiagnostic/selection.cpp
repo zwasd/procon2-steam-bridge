@@ -66,6 +66,13 @@ std::expected<DeviceSelector, std::string> ParseDeviceSelector(std::string_view 
     return DeviceSelector{.address = address, .lastByteOnly = false};
 }
 
+bool IsReadyToConnect(const DiscoveredController& controller,
+                      const std::optional<DeviceSelector>& selector)
+{
+    return controller.advertisement.kind == protocol::AdvertisementKind::Standard &&
+           (!selector || Matches(controller, *selector));
+}
+
 std::expected<DiscoveredController, std::string> ChooseController(
     std::span<const DiscoveredController> found, const std::optional<DeviceSelector>& selector)
 {

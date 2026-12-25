@@ -63,6 +63,18 @@ TEST(SelectionTest, UsesSingleControllerInPairingMode)
     EXPECT_EQ(chosen->address, 0x10U);
 }
 
+TEST(SelectionTest, IsReadyOnlyInPairingModeAndWhenSelected)
+{
+    const DeviceSelector selected{.address = 0x10, .lastByteOnly = true};
+    const auto reconnecting = MakeController(0x10, AdvertisementKind::Reconnection);
+
+    EXPECT_TRUE(IsReadyToConnect(MakeController(0x10), std::nullopt));
+    EXPECT_TRUE(IsReadyToConnect(MakeController(0x10), selected));
+    EXPECT_FALSE(IsReadyToConnect(MakeController(0x20), selected));
+    EXPECT_FALSE(IsReadyToConnect(reconnecting, std::nullopt));
+    EXPECT_FALSE(IsReadyToConnect(reconnecting, selected));
+}
+
 TEST(SelectionTest, RefusesToGuess)
 {
     const std::array two{MakeController(0x10), MakeController(0x20)};

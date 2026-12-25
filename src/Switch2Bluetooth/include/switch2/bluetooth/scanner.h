@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <stop_token>
 #include <vector>
 
@@ -20,9 +21,18 @@ struct ScanResult
     bool truncated{}; // More controllers were seen than the limit allows.
 };
 
-// Listens for Switch 2 controllers without transmitting anything. Blocks until `duration` has
-// passed or a stop is requested. The caller must have initialised a multithreaded apartment.
+struct ScanOptions
+{
+    std::chrono::milliseconds duration{};
+    // Called for every advertisement, one at a time, on a Windows thread-pool thread. Returning
+    // true ends the scan after `settleTime`, which leaves time to notice other controllers.
+    std::function<bool(const DiscoveredController&)> onAdvertisement;
+    std::chrono::milliseconds settleTime{};
+};
+
+// Listens for Switch 2 controllers without transmitting anything. Blocks until the scan ends or a
+// stop is requested. The caller must have initialised a multithreaded apartment.
 [[nodiscard]] std::expected<ScanResult, BluetoothError> ScanForControllers(
-    std::chrono::milliseconds duration, const std::stop_token& stopToken);
+    ScanOptions options, const std::stop_token& stopToken);
 
 } // namespace switch2::bluetooth

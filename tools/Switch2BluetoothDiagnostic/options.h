@@ -48,8 +48,8 @@ Options:
   --output FILE      Capture file; an existing file is never overwritten (capture)
   --show-addresses   Print full Bluetooth addresses instead of redacting them
 
-Do not pair the controller in Windows Settings. Hold its sync button until the
-lights sweep, then run a command. Press Ctrl+C to stop early, or
+Do not pair the controller in Windows Settings. inspect and capture wait for you
+to hold its sync button until the lights sweep. Press Ctrl+C to stop early, or
 twice to stop at once.
 )";
 

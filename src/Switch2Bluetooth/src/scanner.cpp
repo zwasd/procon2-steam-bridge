@@ -9,12 +9,15 @@
 #include <winrt/Windows.Storage.Streams.h>
 
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <thread>
+#include <utility>
 
 namespace switch2::bluetooth
 {
@@ -29,6 +32,8 @@ struct ScanState
     std::mutex mutex;
     std::map<std::uint64_t, DiscoveredController> found;
     bool truncated{};
+    ScanOptions options;
+    std::optional<std::chrono::steady_clock::time_point> readySince;
 };
 
 std::expected<void, BluetoothError> CheckAdapter()
@@ -79,19 +84,31 @@ void HandleAdvertisement(ScanState& state,
             state.truncated = true;
             continue;
         }
-        state.found.insert_or_assign(
-            arguments.BluetoothAddress(),
-            DiscoveredController{.address = arguments.BluetoothAddress(),
-                                 .isRandomAddress = arguments.BluetoothAddressType() ==
-                                                    wdb::BluetoothAddressType::Random,
-                                 .signalStrengthDbm = arguments.RawSignalStrengthInDBm(),
-                                 .advertisement = *parsed});
+        const DiscoveredController controller{.address = arguments.BluetoothAddress(),
+                                              .isRandomAddress = arguments.BluetoothAddressType() ==
+                                                                 wdb::BluetoothAddressType::Random,
+                                              .signalStrengthDbm =
+                                                  arguments.RawSignalStrengthInDBm(),
+                                              .advertisement = *parsed};
+        state.found.insert_or_assign(controller.address, controller);
+        if (state.options.onAdvertisement && state.options.onAdvertisement(controller) &&
+            !state.readySince)
+        {
+            state.readySince = std::chrono::steady_clock::now();
+        }
     }
+}
+
+bool IsFinished(ScanState& state)
+{
+    const std::scoped_lock lock(state.mutex);
+    return state.readySince &&
+           std::chrono::steady_clock::now() - *state.readySince >= state.options.settleTime;
 }
 
 } // namespace
 
-std::expected<ScanResult, BluetoothError> ScanForControllers(std::chrono::milliseconds duration,
+std::expected<ScanResult, BluetoothError> ScanForControllers(ScanOptions options,
                                                              const std::stop_token& stopToken)
 {
     using namespace std::chrono_literals;
@@ -104,6 +121,7 @@ std::expected<ScanResult, BluetoothError> ScanForControllers(std::chrono::millis
 
         // Shared, because a callback may still be running after it is unregistered.
         const auto state = std::make_shared<ScanState>();
+        state->options = std::move(options);
         const wda::BluetoothLEAdvertisementWatcher watcher;
         watcher.ScanningMode(wda::BluetoothLEScanningMode::Passive);
         const auto token = watcher.Received([state](const auto& /*sender*/, const auto& arguments) {
@@ -111,11 +129,12 @@ std::expected<ScanResult, BluetoothError> ScanForControllers(std::chrono::millis
         });
         watcher.Start();
 
-        const auto deadline = std::chrono::steady_clock::now() + duration;
-        while (!stopToken.stop_requested() && std::chrono::steady_clock::now() < deadline &&
+        const auto deadline = std::chrono::steady_clock::now() + state->options.duration;
+        while (!stopToken.stop_requested() && !IsFinished(*state) &&
+               std::chrono::steady_clock::now() < deadline &&
                watcher.Status() != wda::BluetoothLEAdvertisementWatcherStatus::Aborted)
         {
-            std::this_thread::sleep_for(50ms);
+            std::this_thread::sleep_for(10ms);
         }
 
         const bool aborted =

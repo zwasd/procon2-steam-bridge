@@ -14,6 +14,7 @@
 #include <exception>
 #include <format>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <print>
 #include <stop_token>
@@ -38,6 +39,8 @@ using Result = std::expected<void, std::string>;
 
 // Far more than a real controller sends in a day, but protects the disk from a fake one.
 constexpr std::size_t kMaximumCaptureBytes = std::size_t{1024} * 1024 * 1024;
+
+constexpr auto kPairingModeWait = 30s;
 
 std::stop_source& StopSource()
 {
@@ -86,22 +89,57 @@ std::string Describe(const BluetoothError& error)
     return std::format("{}: {}", bluetooth::ToString(error.code), error.detail);
 }
 
+// Prints a line whenever a controller appears or changes state, because pairing mode can be brief.
+class StatePrinter
+{
+  public:
+    explicit StatePrinter(bluetooth::AddressDisplay display) : display_(display) {}
+
+    void Update(const DiscoveredController& controller)
+    {
+        const auto kind = controller.advertisement.kind;
+        const auto [entry, isNew] = kinds_.try_emplace(controller.address, kind);
+        if (!isNew && std::exchange(entry->second, kind) == kind)
+        {
+            return;
+        }
+        const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start_;
+        std::println("  {:5.1f} s  {}  {}", elapsed.count(),
+                     bluetooth::FormatAddress(controller.address, display_),
+                     protocol::ToString(kind));
+    }
+
+  private:
+    bluetooth::AddressDisplay display_;
+    std::chrono::steady_clock::time_point start_ = std::chrono::steady_clock::now();
+    std::map<std::uint64_t, protocol::AdvertisementKind> kinds_;
+};
+
+bluetooth::AddressDisplay AddressDisplayFor(const Options& options)
+{
+    return options.showAddresses ? bluetooth::AddressDisplay::Full
+                                 : bluetooth::AddressDisplay::Redacted;
+}
+
 void PrintController(const DiscoveredController& controller, const Options& options)
 {
-    const auto display = options.showAddresses ? bluetooth::AddressDisplay::Full
-                                               : bluetooth::AddressDisplay::Redacted;
     std::println("  {}  {} [product {:04X}], {} dBm, {}",
-                 bluetooth::FormatAddress(controller.address, display),
+                 bluetooth::FormatAddress(controller.address, AddressDisplayFor(options)),
                  protocol::ToString(controller.advertisement.model),
                  controller.advertisement.productId, controller.signalStrengthDbm,
                  protocol::ToString(controller.advertisement.kind));
 }
 
 std::expected<std::vector<DiscoveredController>, std::string> FindControllers(
-    std::chrono::seconds duration, const Options& options)
+    bluetooth::ScanOptions scan, const Options& options)
 {
-    std::println("Scanning for {}...", duration);
-    auto result = bluetooth::ScanForControllers(duration, StopSource().get_token());
+    scan.onAdvertisement =
+        [printer = std::make_shared<StatePrinter>(AddressDisplayFor(options)),
+         isReady = std::move(scan.onAdvertisement)](const DiscoveredController& controller) {
+            printer->Update(controller);
+            return isReady && isReady(controller);
+        };
+    auto result = bluetooth::ScanForControllers(std::move(scan), StopSource().get_token());
     if (!result)
     {
         return std::unexpected(Describe(result.error()));
@@ -121,7 +159,17 @@ std::expected<std::vector<DiscoveredController>, std::string> FindControllers(
 
 std::expected<ControllerConnection, std::string> ConnectToController(const Options& options)
 {
-    const auto found = FindControllers(10s, options);
+    std::println("Hold the controller's sync button until the lights sweep. Waiting up to {}...",
+                 kPairingModeWait);
+    const auto found =
+        FindControllers({.duration = kPairingModeWait,
+                         .onAdvertisement =
+                             [device = options.device](const auto& candidate) {
+                                 return IsReadyToConnect(candidate, device);
+                             },
+                         // With no device named, check that there is only one to choose from.
+                         .settleTime = options.device ? 0ms : 1000ms},
+                        options);
     if (!found)
     {
         return std::unexpected(found.error());
@@ -136,6 +184,10 @@ std::expected<ControllerConnection, std::string> ConnectToController(const Optio
         return std::unexpected(chosen.error());
     }
 
+    if (!IsReadyToConnect(*chosen, options.device))
+    {
+        std::println("Warning: this controller is not in pairing mode, so it may not answer.");
+    }
     std::println("Connecting...");
     auto connection = ControllerConnection::Open(*chosen, StopSource().get_token());
     if (!connection)
@@ -210,7 +262,10 @@ bool PrintService(const bluetooth::GattServiceInfo& service)
 
 Result Scan(const Options& options)
 {
-    return FindControllers(options.duration, options).transform([](const auto& /*found*/) {});
+    std::println("Scanning for {}...", options.duration);
+    return FindControllers({.duration = options.duration, .onAdvertisement = {}, .settleTime = {}},
+                           options)
+        .transform([](const auto& /*found*/) {});
 }
 
 Result Inspect(const Options& options)
@@ -380,6 +435,12 @@ Result Capture(const Options& options)
         end = CaptureEnd::FileError;
     }
 
+    std::println("{} after {:.1f} s of {}",
+                 end == CaptureEnd::Completed ? "Finished"
+                 : end == CaptureEnd::Stopped ? "Stopped early by Ctrl+C"
+                                              : "Ended early",
+                 std::chrono::duration<double>(captureEnd - captureStart).count(),
+                 options.duration);
     PrintSummary(statistics, queue->Dropped());
     if (statistics.Count() == 0)
     {
