@@ -329,10 +329,11 @@ void ConnectRepeatedly(const std::stop_token& stopToken,
 
 } // namespace
 
-void RunControllerInput(const std::stop_token& stopToken,
-                        const std::optional<diagnostic::DeviceSelector>& device, InputMode mode,
-                        const std::shared_ptr<ControllerLink>& link)
+std::expected<void, std::string> RunControllerInput(
+    const std::stop_token& stopToken, const std::optional<diagnostic::DeviceSelector>& device,
+    InputMode mode, const std::shared_ptr<ControllerLink>& link)
 {
+    std::expected<void, std::string> result;
     // An exception must not leave this thread, because that would end the program.
     try
     {
@@ -341,14 +342,15 @@ void RunControllerInput(const std::stop_token& stopToken,
     }
     catch (const winrt::hresult_error& error)
     {
-        std::println(stderr, "Bluetooth stopped: {}", winrt::to_string(error.message()));
+        result = std::unexpected("Bluetooth stopped: " + winrt::to_string(error.message()));
     }
     catch (const std::exception& error)
     {
-        std::println(stderr, "Bluetooth stopped: {}", error.what());
+        result = std::unexpected(std::string("Bluetooth stopped: ") + error.what());
     }
     link->input.Clear();
     link->reports.Clear();
+    return result;
 }
 
 } // namespace switch2::emulation

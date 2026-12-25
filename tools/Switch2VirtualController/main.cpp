@@ -491,11 +491,15 @@ std::expected<void, std::string> Run(const Options& options)
     std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
                  kBusId);
     const auto link = std::make_shared<ControllerLink>();
+    std::expected<void, std::string> bluetoothResult; // Read only after the thread has ended.
     std::jthread bluetoothThread;
     if (options.bluetooth)
     {
-        bluetoothThread = std::jthread([&options, link] {
-            RunControllerInput(StopSource().get_token(), options.device, options.mode, link);
+        bluetoothThread = std::jthread([&options, &bluetoothResult, link] {
+            bluetoothResult =
+                RunControllerInput(StopSource().get_token(), options.device, options.mode, link);
+            // Without a controller there is nothing to serve, so do not carry on.
+            StopSource().request_stop();
         });
     }
     const StopOnExit stopOnExit; // Destroyed before the thread, which waits for this.
@@ -533,8 +537,12 @@ std::expected<void, std::string> Run(const Options& options)
             Serve(client, options, *link);
         }
     }
+    if (bluetoothThread.joinable())
+    {
+        bluetoothThread.join();
+    }
     std::println("Stopped.");
-    return {};
+    return bluetoothResult;
 }
 
 int RunFromArguments(std::span<const std::string_view> arguments)
