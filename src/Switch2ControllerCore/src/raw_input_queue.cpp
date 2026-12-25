@@ -1,5 +1,7 @@
 #include "switch2/core/raw_input_queue.h"
 
+#include <mutex>
+#include <optional>
 #include <utility>
 
 namespace switch2::core

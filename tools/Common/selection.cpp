@@ -1,8 +1,21 @@
 #include "selection.h"
 
+#include "switch2/bluetooth/scanner.h"
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/advertisement.h"
+
 #include <algorithm>
 #include <charconv>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <iterator>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 

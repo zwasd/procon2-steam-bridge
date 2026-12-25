@@ -1,8 +1,12 @@
 #include "switch2/core/motion_tracker.h"
 
+#include "switch2/protocol/input_report.h"
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 
 namespace switch2::core

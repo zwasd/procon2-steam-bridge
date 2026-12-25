@@ -3,6 +3,9 @@
 #include "switch2/protocol/motion_calibration.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <expected>
+#include <initializer_list>
 #include <iterator>
 #include <vector>
 

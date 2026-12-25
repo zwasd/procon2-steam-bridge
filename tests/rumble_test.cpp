@@ -3,6 +3,9 @@
 #include "switch2/core/latest_rumble.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <span>
 #include <vector>

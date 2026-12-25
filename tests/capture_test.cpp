@@ -1,4 +1,10 @@
 #include "capture.h"
+#include "report_statistics.h"
+
+#include "switch2/protocol/input_report.h"
+
+#include <chrono>
+#include <cstddef>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>

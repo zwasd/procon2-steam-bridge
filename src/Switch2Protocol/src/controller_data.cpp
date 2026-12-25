@@ -2,7 +2,14 @@
 
 #include "memory_read.h"
 
+#include "switch2/protocol/command.h"
+
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
 
 namespace switch2::protocol
 {

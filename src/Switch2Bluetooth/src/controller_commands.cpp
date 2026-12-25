@@ -1,14 +1,23 @@
 #include "switch2/bluetooth/controller_commands.h"
 
 #include "command_channel.h"
-#include "switch2/bluetooth/pairing_crypto.h"
-#include "switch2/protocol/command.h"
-#include "switch2/protocol/memory_map.h"
-#include "switch2/protocol/pairing.h"
 
+#include "switch2/bluetooth/pairing_crypto.h"
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/command.h"
+#include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/memory_map.h"
+#include "switch2/protocol/motion_calibration.h"
+#include "switch2/protocol/pairing.h"
+#include "switch2/protocol/stick_calibration.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <format>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace switch2::bluetooth
 {

@@ -3,7 +3,11 @@
 #include "byte_writer.h"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string_view>
+#include <vector>
 
 namespace switch2::emulation
 {

@@ -1,16 +1,28 @@
 #include "switch2/emulation/virtual_controller.h"
 
 #include "byte_writer.h"
+
 #include "switch2/emulation/descriptors.h"
 #include "switch2/emulation/motion_packet.h"
 #include "switch2/emulation/pro_input_report.h"
 #include "switch2/protocol/command.h"
+#include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/memory_map.h"
+#include "switch2/protocol/rumble.h"
 #include "switch2/protocol/stick_calibration.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <format>
 #include <iterator>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace switch2::emulation
 {

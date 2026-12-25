@@ -1,7 +1,15 @@
 #include "server_options.h"
 
+#include "controller_link.h"
+#include "selection.h"
+
 #include <charconv>
+#include <cstddef>
+#include <expected>
 #include <memory>
+#include <span>
+#include <string>
+#include <string_view>
 #include <system_error>
 
 namespace switch2::emulation

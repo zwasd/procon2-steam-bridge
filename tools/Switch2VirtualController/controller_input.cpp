@@ -1,12 +1,21 @@
 #include "controller_input.h"
 
 #include "console.h"
+#include "controller_link.h"
 #include "host_requests.h"
+#include "selection.h"
 
 #include "switch2/bluetooth/connection.h"
+#include "switch2/bluetooth/controller_commands.h"
 #include "switch2/bluetooth/scanner.h"
+#include "switch2/bluetooth/types.h"
+#include "switch2/core/latest_rumble.h"
 #include "switch2/core/motion_tracker.h"
 #include "switch2/emulation/stick_scaling.h"
+#include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/rumble.h"
+#include "switch2/protocol/stick_calibration.h"
 
 #include <windows.h>
 
@@ -14,10 +23,16 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <exception>
+#include <expected>
 #include <format>
+#include <memory>
 #include <numbers>
+#include <optional>
 #include <print>
+#include <stop_token>
+#include <string>
 #include <thread>
 #include <utility>
 #include <variant>

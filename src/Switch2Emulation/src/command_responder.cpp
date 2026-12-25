@@ -1,11 +1,22 @@
 #include "switch2/emulation/command_responder.h"
 
 #include "byte_writer.h"
+
 #include "switch2/emulation/descriptors.h"
 #include "switch2/emulation/stick_scaling.h"
+#include "switch2/protocol/command.h"
+#include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/memory_map.h"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace switch2::emulation
 {

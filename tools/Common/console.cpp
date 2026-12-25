@@ -1,12 +1,16 @@
 #include "console.h"
 
+#include "switch2/bluetooth/types.h"
+
 #include <windows.h>
 
-#include <cstddef>
 #include <cstdio>
 #include <exception>
 #include <format>
 #include <print>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace switch2::tools

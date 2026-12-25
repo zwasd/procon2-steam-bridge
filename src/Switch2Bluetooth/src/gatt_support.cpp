@@ -1,7 +1,15 @@
 #include "gatt_support.h"
 
+#include "switch2/bluetooth/types.h"
+
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <span>
+#include <stop_token>
+#include <string>
+#include <string_view>
 
 namespace switch2::bluetooth
 {

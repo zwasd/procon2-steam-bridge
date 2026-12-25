@@ -1,6 +1,10 @@
 #include "switch2/protocol/command.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
 
 namespace switch2::protocol
 {

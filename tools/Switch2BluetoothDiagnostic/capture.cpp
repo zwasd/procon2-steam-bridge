@@ -1,8 +1,20 @@
 #include "capture.h"
 
+#include "report_statistics.h"
+
+#include "switch2/bluetooth/connection.h"
+#include "switch2/protocol/input_report.h"
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <format>
 #include <iterator>
+#include <mutex>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace switch2::diagnostic
 {

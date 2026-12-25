@@ -1,5 +1,7 @@
 #include "switch2/bluetooth/types.h"
 
+#include <cstdint>
+
 #include <gtest/gtest.h>
 
 namespace switch2::bluetooth

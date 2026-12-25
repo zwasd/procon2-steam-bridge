@@ -1,6 +1,11 @@
 #include "switch2/protocol/rumble.h"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
 
 namespace switch2::protocol
 {

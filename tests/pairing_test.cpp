@@ -3,6 +3,8 @@
 #include "switch2/bluetooth/pairing_crypto.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <iterator>
 #include <vector>

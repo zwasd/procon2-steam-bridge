@@ -1,11 +1,17 @@
 #include "switch2/emulation/pro_input_report.h"
 
 #include "byte_writer.h"
+
 #include "switch2/emulation/descriptors.h"
 #include "switch2/protocol/command.h"
+#include "switch2/protocol/input_report.h"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace switch2::emulation
 {

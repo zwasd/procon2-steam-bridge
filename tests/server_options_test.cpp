@@ -1,3 +1,4 @@
+#include "controller_link.h"
 #include "server_options.h"
 
 #include <string_view>

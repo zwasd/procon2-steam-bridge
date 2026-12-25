@@ -1,5 +1,7 @@
 #include "switch2/bluetooth/link_monitor.h"
 
+#include <mutex>
+
 namespace switch2::bluetooth
 {
 

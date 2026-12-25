@@ -2,7 +2,14 @@
 
 #include "byte_reader.h"
 #include "memory_read.h"
+
+#include "switch2/protocol/command.h"
 #include "switch2/protocol/memory_map.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
 
 namespace switch2::protocol
 {

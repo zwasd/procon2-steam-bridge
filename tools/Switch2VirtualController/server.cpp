@@ -1,6 +1,9 @@
 #include "server.h"
 
 #include "console.h"
+#include "controller_link.h"
+#include "network.h"
+#include "server_options.h"
 #include "session_input.h"
 
 #include "switch2/emulation/usbip_session.h"
@@ -12,7 +15,6 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cstddef>
 #include <print>
 #include <span>
 

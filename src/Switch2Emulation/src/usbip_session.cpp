@@ -1,12 +1,19 @@
 #include "switch2/emulation/usbip_session.h"
 
 #include "byte_writer.h"
+
 #include "switch2/emulation/descriptors.h"
+#include "switch2/emulation/virtual_controller.h"
 
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace switch2::emulation
 {

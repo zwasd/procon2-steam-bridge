@@ -1,7 +1,17 @@
 #include "options.h"
 
+#include "selection.h"
+
+#include "switch2/protocol/input_report.h"
+
 #include <charconv>
+#include <chrono>
+#include <expected>
 #include <format>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
 #include <system_error>
 
 namespace switch2::diagnostic

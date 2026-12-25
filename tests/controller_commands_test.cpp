@@ -1,4 +1,6 @@
 #include "switch2/bluetooth/controller_commands.h"
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/controller_data.h"
 
 #include "switch2/bluetooth/pairing_crypto.h"
 #include "switch2/protocol/pairing.h"
@@ -7,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
 #include <span>
 #include <vector>

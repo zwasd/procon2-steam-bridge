@@ -5,6 +5,7 @@ Checks:
   - cert-*
   - clang-analyzer-*
   - cppcoreguidelines-*
+  - misc-include-cleaner
   - modernize-*
   - performance-*
   - readability-container-*
@@ -27,6 +28,8 @@ Checks:
 WarningsAsErrors: '*'
 HeaderFilterRegex: '[/\\](src|tools|tests|fuzz)[/\\]'
 CheckOptions:
+  # Windows headers are split into internal parts that must not be included directly.
+  misc-include-cleaner.IgnoreHeaders: 'Windows Kits[/\\].*'
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase

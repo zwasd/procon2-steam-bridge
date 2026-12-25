@@ -2,22 +2,28 @@
 
 #include "winrt_support.h"
 
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/advertisement.h"
+
 #include <winrt/Windows.Devices.Bluetooth.Advertisement.h>
 #include <winrt/Windows.Devices.Bluetooth.h>
 #include <winrt/Windows.Devices.Radios.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.Streams.h>
 
-#include <cstddef>
+#include <chrono>
+#include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <ranges>
-#include <span>
+#include <stop_token>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace switch2::bluetooth
 {

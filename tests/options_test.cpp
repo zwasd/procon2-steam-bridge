@@ -1,5 +1,8 @@
 #include "options.h"
 
+#include "switch2/protocol/input_report.h"
+
+#include <chrono>
 #include <string_view>
 #include <vector>
 

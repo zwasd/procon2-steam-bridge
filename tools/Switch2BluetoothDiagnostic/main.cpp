@@ -5,8 +5,12 @@
 #include "selection.h"
 
 #include "switch2/bluetooth/connection.h"
+#include "switch2/bluetooth/gatt_info.h"
 #include "switch2/bluetooth/scanner.h"
+#include "switch2/bluetooth/types.h"
 #include "switch2/core/latest_rumble.h"
+#include "switch2/protocol/advertisement.h"
+#include "switch2/protocol/input_report.h"
 #include "switch2/protocol/rumble.h"
 
 #include <windows.h>
@@ -14,13 +18,22 @@
 #include <winrt/base.h>
 
 #include <algorithm>
-#include <exception>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <expected>
+#include <filesystem>
 #include <format>
 #include <fstream>
+#include <ios>
 #include <map>
 #include <memory>
 #include <print>
+#include <ratio>
+#include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <utility>

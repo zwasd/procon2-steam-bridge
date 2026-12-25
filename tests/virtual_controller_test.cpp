@@ -1,15 +1,22 @@
+#include "switch2/core/raw_input_queue.h"
 #include "switch2/emulation/virtual_controller.h"
+#include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/rumble.h"
 
 #include "switch2/emulation/descriptors.h"
 #include "switch2/emulation/pro_input_report.h"
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>

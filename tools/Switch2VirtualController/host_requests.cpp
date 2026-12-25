@@ -1,5 +1,12 @@
 #include "host_requests.h"
 
+#include "controller_link.h"
+
+#include "switch2/protocol/rumble.h"
+
+#include <chrono>
+#include <cstdint>
+
 namespace switch2::emulation
 {
 

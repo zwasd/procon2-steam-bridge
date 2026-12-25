@@ -1,5 +1,10 @@
 #include "switch2/core/latest_rumble.h"
 
+#include "switch2/protocol/rumble.h"
+
+#include <mutex>
+#include <optional>
+
 namespace switch2::core
 {
 

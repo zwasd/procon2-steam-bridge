@@ -2,6 +2,13 @@
 
 #include "byte_reader.h"
 
+#include "switch2/protocol/command.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+
 namespace switch2::protocol
 {
 namespace

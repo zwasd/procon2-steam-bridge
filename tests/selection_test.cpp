@@ -1,6 +1,12 @@
 #include "selection.h"
 
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/advertisement.h"
+
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 
 #include <gtest/gtest.h>

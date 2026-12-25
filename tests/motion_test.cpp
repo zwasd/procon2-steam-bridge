@@ -2,10 +2,13 @@
 #include "switch2/emulation/descriptors.h"
 #include "switch2/emulation/motion_packet.h"
 #include "switch2/emulation/virtual_controller.h"
+#include "switch2/protocol/input_report.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <iterator>
 #include <numbers>

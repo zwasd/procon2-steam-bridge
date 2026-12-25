@@ -2,6 +2,12 @@
 
 #include <ws2tcpip.h>
 
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
+#include <string>
 #include <string_view>
 #include <system_error>
 

@@ -1,6 +1,7 @@
 #include "switch2/protocol/controller_data.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <initializer_list>
 #include <iterator>
 #include <vector>

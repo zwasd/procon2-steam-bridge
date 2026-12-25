@@ -1,4 +1,8 @@
 #include "switch2/core/raw_input_queue.h"
+#include "switch2/protocol/input_report.h"
+
+#include <chrono>
+#include <cstddef>
 
 #include <gtest/gtest.h>
 

@@ -1,9 +1,18 @@
 #include "session_input.h"
 
+#include "controller_link.h"
+#include "server_options.h"
+
+#include "switch2/core/controller_state.h"
 #include "switch2/emulation/stick_scaling.h"
+#include "switch2/emulation/virtual_controller.h"
+#include "switch2/protocol/input_report.h"
 
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <utility>
 

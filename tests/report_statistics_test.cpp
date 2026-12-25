@@ -1,5 +1,7 @@
 #include "report_statistics.h"
 
+#include <chrono>
+
 #include <gtest/gtest.h>
 
 namespace switch2::diagnostic

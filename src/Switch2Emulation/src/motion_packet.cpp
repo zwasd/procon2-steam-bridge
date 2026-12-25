@@ -2,10 +2,14 @@
 
 #include "byte_writer.h"
 
+#include "switch2/core/motion_tracker.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <utility>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
 
 namespace switch2::emulation
 {

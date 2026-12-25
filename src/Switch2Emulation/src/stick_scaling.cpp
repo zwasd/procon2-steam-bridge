@@ -1,6 +1,10 @@
 #include "switch2/emulation/stick_scaling.h"
 
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/stick_calibration.h"
+
 #include <algorithm>
+#include <cstdint>
 
 namespace switch2::emulation
 {

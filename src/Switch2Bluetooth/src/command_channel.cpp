@@ -1,12 +1,23 @@
 #include "command_channel.h"
 
+#include "gatt_support.h"
+#include "winrt_support.h"
+
+#include "switch2/bluetooth/types.h"
 #include "switch2/protocol/command.h"
 
+#include <chrono>
 #include <condition_variable>
+#include <cstddef>
+#include <expected>
 #include <format>
 #include <iterator>
+#include <memory>
 #include <mutex>
+#include <span>
+#include <stop_token>
 #include <utility>
+#include <vector>
 
 namespace switch2::bluetooth
 {

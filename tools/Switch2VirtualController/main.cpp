@@ -1,5 +1,6 @@
 #include "console.h"
 #include "controller_input.h"
+#include "controller_link.h"
 #include "network.h"
 #include "server.h"
 #include "server_options.h"

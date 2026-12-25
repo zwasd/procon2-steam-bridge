@@ -4,6 +4,7 @@
 #include "switch2/emulation/stick_scaling.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <initializer_list>
 #include <iterator>
 #include <vector>

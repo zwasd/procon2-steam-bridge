@@ -3,14 +3,29 @@
 #include "command_channel.h"
 #include "gatt_listing.h"
 #include "gatt_support.h"
+#include "winrt_support.h"
+
+#include "switch2/bluetooth/controller_commands.h"
+#include "switch2/bluetooth/gatt_info.h"
 #include "switch2/bluetooth/link_monitor.h"
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/rumble.h"
 
 #include <winrt/Windows.Devices.Enumeration.h>
 
 #include <array>
+#include <chrono>
+#include <cstddef>
+#include <expected>
+#include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
+#include <stop_token>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace switch2::bluetooth
 {

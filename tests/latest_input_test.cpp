@@ -1,4 +1,6 @@
+#include "switch2/core/controller_state.h"
 #include "switch2/core/latest_input.h"
+#include "switch2/protocol/input_report.h"
 
 #include <chrono>
 #include <utility>

@@ -3,6 +3,11 @@
 #include "byte_reader.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
+#include <string_view>
 
 namespace switch2::protocol
 {

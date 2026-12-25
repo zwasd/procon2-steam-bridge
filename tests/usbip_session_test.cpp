@@ -3,6 +3,7 @@
 #include "switch2/emulation/descriptors.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <utility>

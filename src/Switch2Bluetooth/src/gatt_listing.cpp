@@ -1,9 +1,20 @@
 #include "gatt_listing.h"
 
+#include "gatt_support.h"
+#include "winrt_support.h"
+
+#include "switch2/bluetooth/gatt_info.h"
+#include "switch2/bluetooth/types.h"
+
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <expected>
+#include <span>
+#include <stop_token>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace switch2::bluetooth
 {

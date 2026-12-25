@@ -4,8 +4,13 @@
 
 #include <shlobj_core.h>
 
+#include <cstdint>
+#include <expected>
+#include <filesystem>
 #include <format>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 

@@ -1,12 +1,15 @@
 #include "switch2/bluetooth/pairing_crypto.h"
 
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/pairing.h"
+
 #include <windows.h>
 
 #include <bcrypt.h>
 
-#include <array>
+#include <cstdint>
+#include <expected>
 #include <format>
-#include <span>
 #include <string_view>
 
 namespace switch2::bluetooth
