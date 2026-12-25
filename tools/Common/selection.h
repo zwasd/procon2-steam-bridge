@@ -1,6 +1,6 @@
 #pragma once
 
-#include "switch2/bluetooth/types.h"
+#include "switch2/bluetooth/scanner.h"
 
 #include <cstdint>
 #include <expected>
@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::diagnostic
+namespace switch2::tools
 {
 
 // Identifies a controller by address, because its position in a scan can change.
@@ -33,10 +33,17 @@ struct DeviceSelector
                                         const std::optional<DeviceSelector>& selector,
                                         std::uint64_t ownAddress = 0);
 
+// Scans until `isReady` accepts a controller, or for half a minute. It is one of the two above.
+using ReadyCheck = bool (*)(const bluetooth::DiscoveredController&,
+                            const std::optional<DeviceSelector>&, std::uint64_t);
+[[nodiscard]] bluetooth::ScanOptions ScanUntilReady(ReadyCheck isReady,
+                                                    const std::optional<DeviceSelector>& selector,
+                                                    std::uint64_t ownAddress);
+
 // Without a selector, accepts only a single controller that is ready in the same sense, so that a
 // neighbour's controller looking for its own console is never used by accident.
 [[nodiscard]] std::expected<bluetooth::DiscoveredController, std::string> ChooseController(
     std::span<const bluetooth::DiscoveredController> found,
     const std::optional<DeviceSelector>& selector, std::uint64_t ownAddress = 0);
 
-} // namespace switch2::diagnostic
+} // namespace switch2::tools

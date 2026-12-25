@@ -1,10 +1,12 @@
 #include "capture.h"
+#include "console.h"
 #include "options.h"
 #include "report_statistics.h"
 #include "selection.h"
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/scanner.h"
+#include "switch2/core/latest_rumble.h"
 #include "switch2/protocol/rumble.h"
 
 #include <windows.h>
@@ -12,14 +14,12 @@
 #include <winrt/base.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <exception>
 #include <format>
 #include <fstream>
 #include <map>
 #include <memory>
 #include <print>
-#include <stop_token>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -32,38 +32,21 @@ namespace
 {
 
 using namespace std::chrono_literals;
-using bluetooth::BluetoothError;
 using bluetooth::ControllerConnection;
 using bluetooth::DiscoveredController;
 using bluetooth::InputReport;
+using tools::Describe;
+using tools::HandleCtrlC;
+using tools::StopRequested;
+using tools::StopSource;
 
 using Result = std::expected<void, std::string>;
 
 // Far more than a real controller sends in a day, but protects the disk from a fake one.
 constexpr std::size_t kMaximumCaptureBytes = std::size_t{1024} * 1024 * 1024;
 
-constexpr auto kPairingModeWait = 30s;
-
 constexpr std::uint16_t kTestAmplitude = protocol::kMaximumRumbleAmplitude / 10 - 1;
 constexpr auto kTestDuration = 500ms;
-constexpr auto kRumbleInterval = 15ms;
-constexpr int kStopReports = 5;
-
-std::stop_source& StopSource()
-{
-    static std::stop_source source;
-    return source;
-}
-
-BOOL WINAPI HandleConsoleEvent(DWORD event)
-{
-    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT)
-    {
-        return FALSE;
-    }
-    // The first press stops cleanly. After that, let Windows end the program.
-    return StopSource().request_stop() ? TRUE : FALSE;
-}
 
 // Keeps the PC from sleeping during a long capture. This changes no Windows settings.
 class KeepAwake
@@ -90,11 +73,6 @@ class KeepAwake
   private:
     bool active_;
 };
-
-std::string Describe(const BluetoothError& error)
-{
-    return std::format("{}: {}", bluetooth::ToString(error.code), error.detail);
-}
 
 // Prints a line whenever a controller appears or changes state, because pairing mode can be brief.
 class StatePrinter
@@ -168,33 +146,26 @@ std::expected<ControllerConnection, std::string> ConnectToController(const Optio
 {
     // Only a paired controller looks for this address, so without it pairing mode still works.
     const std::uint64_t ownAddress = bluetooth::AdapterAddress().value_or(0);
+    auto scan = tools::ScanUntilReady(tools::IsReadyToConnect, options.device, ownAddress);
     std::println("Hold the controller's sync button until the lights sweep. If it is paired with "
                  "this PC, press any button instead. Waiting up to {}...",
-                 kPairingModeWait);
-    const auto found =
-        FindControllers({.duration = kPairingModeWait,
-                         .onAdvertisement =
-                             [device = options.device, ownAddress](const auto& candidate) {
-                                 return IsReadyToConnect(candidate, device, ownAddress);
-                             },
-                         // With no device named, check that there is only one to choose from.
-                         .settleTime = options.device ? 0ms : 1000ms},
-                        options);
+                 std::chrono::duration_cast<std::chrono::seconds>(scan.duration));
+    const auto found = FindControllers(std::move(scan), options);
     if (!found)
     {
         return std::unexpected(found.error());
     }
-    if (StopSource().stop_requested())
+    if (StopRequested())
     {
         return std::unexpected("stopped");
     }
-    const auto chosen = ChooseController(*found, options.device, ownAddress);
+    const auto chosen = tools::ChooseController(*found, options.device, ownAddress);
     if (!chosen)
     {
         return std::unexpected(chosen.error());
     }
 
-    if (!IsReadyToConnect(*chosen, options.device, ownAddress))
+    if (!tools::IsReadyToConnect(*chosen, options.device, ownAddress))
     {
         std::println("Warning: this controller is not in pairing mode, so it may not answer.");
     }
@@ -451,7 +422,7 @@ Result Capture(const Options& options)
             end = CaptureEnd::Disconnected;
             break;
         }
-        if (StopSource().stop_requested())
+        if (StopRequested())
         {
             end = CaptureEnd::Stopped;
             break;
@@ -505,35 +476,38 @@ Result Rumble(const Options& options)
     {
         return std::unexpected(connection.error());
     }
-    std::uint8_t sequence = 0;
-    const auto send = [&](std::uint16_t amplitude) {
-        const auto next = std::chrono::steady_clock::now() + kRumbleInterval;
-        auto sent = connection->SendRumble(
-            protocol::MakeRumbleReport(sequence++, protocol::MakeRumble(amplitude)));
+    using Reports = core::RumbleSequence;
+    Reports sequence;
+    const auto send = [&](const protocol::RumbleReport& report) {
+        const auto next = std::chrono::steady_clock::now() + Reports::kInterval;
+        auto sent = connection->SendRumble(report);
         std::this_thread::sleep_until(next);
         return sent;
+    };
+    const auto vibrate = [&] {
+        const auto report = sequence.Next(protocol::MakeRumble(kTestAmplitude));
+        return report ? send(*report) : std::expected<void, bluetooth::BluetoothError>{};
     };
 
     std::println("Vibrating weakly for {}...", kTestDuration);
     // The first report also looks up the characteristic, which can take half a second.
-    auto vibrated = send(kTestAmplitude);
+    auto vibrated = vibrate();
     int reports = 1;
     const auto start = std::chrono::steady_clock::now();
-    while (vibrated && !StopSource().stop_requested() &&
-           std::chrono::steady_clock::now() - start < kTestDuration)
+    while (vibrated && !StopRequested() && std::chrono::steady_clock::now() - start < kTestDuration)
     {
-        vibrated = send(kTestAmplitude);
+        vibrated = vibrate();
         ++reports;
     }
     // Sent even after an error, and repeated because the controller does not confirm them.
     int stops = 0;
-    for (int i = 0; i < kStopReports; ++i)
+    while (const auto report = sequence.Next(protocol::MakeRumble(0)))
     {
-        stops += send(0) ? 1 : 0;
+        stops += send(*report) ? 1 : 0;
     }
     const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
     std::println("Sent {} rumble and {} of {} stop reports in {:.2f} s.", reports, stops,
-                 kStopReports, elapsed.count());
+                 Reports::kStopReports, elapsed.count());
     // Lets the last reports leave before the link closes.
     std::this_thread::sleep_for(200ms);
     if (!vibrated)
@@ -579,7 +553,7 @@ Result Pair(const Options& options)
         std::println("Nothing was changed. Add --replace-console to pair it with this PC.");
         return {};
     }
-    if (StopSource().stop_requested())
+    if (StopRequested())
     {
         return std::unexpected("stopped before pairing");
     }
@@ -628,7 +602,7 @@ Result Execute(const Options& options)
     }
 }
 
-int Run(std::span<const std::string_view> arguments)
+int RunFromArguments(std::span<const std::string_view> arguments)
 {
     const auto options = ParseOptions(arguments);
     if (!options)
@@ -643,10 +617,7 @@ int Run(std::span<const std::string_view> arguments)
     }
 
     winrt::init_apartment();
-    if (SetConsoleCtrlHandler(HandleConsoleEvent, TRUE) == FALSE)
-    {
-        std::println(stderr, "Warning: Ctrl+C will not stop cleanly.");
-    }
+    HandleCtrlC();
     const Result result = Execute(*options);
     if (!result)
     {
@@ -661,20 +632,6 @@ int Run(std::span<const std::string_view> arguments)
 
 int main(int argc, char* argv[])
 {
-    try
-    {
-        const std::span programArguments(argv, static_cast<std::size_t>(argc));
-        const std::vector<std::string_view> arguments(programArguments.begin() + 1,
-                                                      programArguments.end());
-        return switch2::diagnostic::Run(arguments);
-    }
-    catch (const std::exception& error)
-    {
-        static_cast<void>(std::fputs(error.what(), stderr));
-    }
-    catch (...)
-    {
-        static_cast<void>(std::fputs("Unexpected error", stderr));
-    }
-    return 1;
+    return switch2::tools::RunMain(std::span(argv, static_cast<std::size_t>(argc)),
+                                   switch2::diagnostic::RunFromArguments);
 }

@@ -39,5 +39,5 @@ jobs:
           --std=c++23 --enable=warning,performance,portability
           --inline-suppr --suppress=missingIncludeSystem --error-exitcode=1
           -I src/Switch2Protocol/include -I src/Switch2Bluetooth/include
-          -I tools/Switch2BluetoothDiagnostic
+          -I tools/Common -I tools/Switch2BluetoothDiagnostic
           src tools

@@ -47,7 +47,7 @@ struct ControllerLink
 // connection is lost, waits for the same controller to come back.
 // The error says why it had to give up before that.
 [[nodiscard]] std::expected<void, std::string> RunControllerInput(
-    const std::stop_token& stopToken, const std::optional<diagnostic::DeviceSelector>& device,
+    const std::stop_token& stopToken, const std::optional<tools::DeviceSelector>& device,
     InputMode mode, const std::shared_ptr<ControllerLink>& link);
 
 } // namespace switch2::emulation

@@ -1,5 +1,6 @@
 #include "controller_input.h"
 
+#include "console.h"
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/scanner.h"
 #include "switch2/core/motion_tracker.h"
@@ -29,15 +30,9 @@ namespace
 using namespace std::chrono_literals;
 using bluetooth::BluetoothError;
 using bluetooth::ControllerConnection;
+using tools::Describe;
 
-constexpr auto kScanDuration = 30s;
 constexpr auto kRetryDelay = 2s;
-constexpr auto kRumbleInterval = 15ms; // About one per Bluetooth connection interval.
-
-std::string Describe(const BluetoothError& error)
-{
-    return std::string(bluetooth::ToString(error.code)) + ": " + error.detail;
-}
 
 void Wait(const std::stop_token& stopToken, std::chrono::milliseconds duration)
 {
@@ -50,18 +45,11 @@ void Wait(const std::stop_token& stopToken, std::chrono::milliseconds duration)
 
 // Empty if no controller was ready during this scan.
 std::expected<std::optional<bluetooth::DiscoveredController>, std::string> FindController(
-    const std::stop_token& stopToken, const std::optional<diagnostic::DeviceSelector>& device,
+    const std::stop_token& stopToken, const std::optional<tools::DeviceSelector>& device,
     std::uint64_t ownAddress)
 {
     const auto found = bluetooth::ScanForControllers(
-        {.duration = kScanDuration,
-         .onAdvertisement =
-             [device, ownAddress](const auto& candidate) {
-                 return diagnostic::IsProControllerReady(candidate, device, ownAddress);
-             },
-         // With no device named, check that there is only one to choose from.
-         .settleTime = device ? 0ms : 1000ms},
-        stopToken);
+        tools::ScanUntilReady(tools::IsProControllerReady, device, ownAddress), stopToken);
     if (!found)
     {
         return std::unexpected(Describe(found.error()));
@@ -69,7 +57,7 @@ std::expected<std::optional<bluetooth::DiscoveredController>, std::string> FindC
     std::vector<bluetooth::DiscoveredController> ready;
     for (const auto& controller : found->controllers)
     {
-        if (diagnostic::IsProControllerReady(controller, device, ownAddress))
+        if (tools::IsProControllerReady(controller, device, ownAddress))
         {
             ready.push_back(controller);
         }
@@ -78,8 +66,9 @@ std::expected<std::optional<bluetooth::DiscoveredController>, std::string> FindC
     {
         return std::nullopt;
     }
-    return diagnostic::ChooseController(ready, device, ownAddress)
-        .transform([](const auto& chosen) { return std::optional(chosen); });
+    return tools::ChooseController(ready, device, ownAddress).transform([](const auto& chosen) {
+        return std::optional(chosen);
+    });
 }
 
 std::string Describe(const protocol::StickCalibration& calibration)
@@ -213,7 +202,7 @@ std::expected<void, BluetoothError> FollowHost(const std::stop_token& stopToken,
                 return started;
             }
         }
-        std::this_thread::sleep_until(now + kRumbleInterval);
+        std::this_thread::sleep_until(now + core::RumbleSequence::kInterval);
     }
     return {};
 }
@@ -253,7 +242,7 @@ std::expected<void, BluetoothError> PrepareNativeInput(ControllerConnection& con
 
 std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
                                            const bluetooth::DiscoveredController& controller,
-                                           std::optional<diagnostic::DeviceSelector>& device,
+                                           std::optional<tools::DeviceSelector>& device,
                                            InputMode mode,
                                            const std::shared_ptr<ControllerLink>& link,
                                            const std::shared_ptr<core::MotionTracker>& tracker)
@@ -273,7 +262,7 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
     }
     std::println("Controller connected.");
     // From now on accept only this one. Another nearby must not take over if the link is lost.
-    device = diagnostic::DeviceSelector{.address = controller.address, .lastByteOnly = false};
+    device = tools::DeviceSelector{.address = controller.address, .lastByteOnly = false};
     const auto followed = FollowHost(stopToken, *connection, mode, kind, link);
     const bool lost = connection->WasDisconnected();
     connection->StopInput();
@@ -287,7 +276,7 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
 }
 
 void ConnectRepeatedly(const std::stop_token& stopToken,
-                       std::optional<diagnostic::DeviceSelector> device, InputMode mode,
+                       std::optional<tools::DeviceSelector> device, InputMode mode,
                        const std::shared_ptr<ControllerLink>& link)
 {
     // Kept between connections, so that the orientation does not jump.
@@ -323,7 +312,7 @@ void ConnectRepeatedly(const std::stop_token& stopToken,
 } // namespace
 
 std::expected<void, std::string> RunControllerInput(
-    const std::stop_token& stopToken, const std::optional<diagnostic::DeviceSelector>& device,
+    const std::stop_token& stopToken, const std::optional<tools::DeviceSelector>& device,
     InputMode mode, const std::shared_ptr<ControllerLink>& link)
 {
     std::expected<void, std::string> result;

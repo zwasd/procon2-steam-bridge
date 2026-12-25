@@ -1,5 +1,6 @@
 #include "controller_input.h"
 
+#include "console.h"
 #include "usbip_client.h"
 
 #include "switch2/emulation/stick_scaling.h"
@@ -17,7 +18,6 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <exception>
 #include <expected>
 #include <memory>
@@ -25,7 +25,6 @@
 #include <optional>
 #include <print>
 #include <span>
-#include <stop_token>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -39,6 +38,9 @@ namespace
 {
 
 using namespace std::chrono_literals;
+using tools::HandleCtrlC;
+using tools::StopRequested;
+using tools::StopSource;
 using Clock = std::chrono::steady_clock;
 
 // Port 3240 is the usual one, but usbipd-win may already be using it.
@@ -86,30 +88,9 @@ struct Options
     bool bluetooth{};
     bool attach{};
     InputMode mode{InputMode::Rebuilt};
-    std::optional<diagnostic::DeviceSelector> device;
+    std::optional<tools::DeviceSelector> device;
     bool help{};
 };
-
-std::stop_source& StopSource()
-{
-    static std::stop_source source;
-    return source;
-}
-
-bool StopRequested()
-{
-    return StopSource().stop_requested();
-}
-
-BOOL WINAPI HandleConsoleEvent(DWORD event)
-{
-    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT)
-    {
-        return FALSE;
-    }
-    // A second press lets Windows end the program.
-    return StopSource().request_stop() ? TRUE : FALSE;
-}
 
 std::expected<Options, std::string> ParseOptions(std::span<const std::string_view> arguments)
 {
@@ -135,7 +116,7 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         }
         else if (name == "--device" && i + 1 < arguments.size())
         {
-            const auto device = diagnostic::ParseDeviceSelector(arguments[++i]);
+            const auto device = tools::ParseDeviceSelector(arguments[++i]);
             if (!device)
             {
                 return std::unexpected(device.error());
@@ -485,10 +466,7 @@ std::expected<void, std::string> Run(const Options& options)
     {
         return std::unexpected(listener.error());
     }
-    if (SetConsoleCtrlHandler(HandleConsoleEvent, TRUE) == FALSE)
-    {
-        std::println(stderr, "Warning: Ctrl+C will not stop cleanly.");
-    }
+    HandleCtrlC();
     std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
                  kBusId);
     const auto link = std::make_shared<ControllerLink>();
@@ -572,20 +550,6 @@ int RunFromArguments(std::span<const std::string_view> arguments)
 
 int main(int argc, char* argv[])
 {
-    try
-    {
-        const std::span programArguments(argv, static_cast<std::size_t>(argc));
-        const std::vector<std::string_view> arguments(programArguments.begin() + 1,
-                                                      programArguments.end());
-        return switch2::emulation::RunFromArguments(arguments);
-    }
-    catch (const std::exception& error)
-    {
-        static_cast<void>(std::fputs(error.what(), stderr));
-    }
-    catch (...)
-    {
-        static_cast<void>(std::fputs("Unexpected error", stderr));
-    }
-    return 1;
+    return switch2::tools::RunMain(std::span(argv, static_cast<std::size_t>(argc)),
+                                   switch2::emulation::RunFromArguments);
 }

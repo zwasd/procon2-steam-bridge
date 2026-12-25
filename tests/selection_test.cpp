@@ -5,7 +5,7 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::diagnostic
+namespace switch2::tools
 {
 namespace
 {
@@ -150,5 +150,19 @@ TEST(SelectionTest, NeedsFullAddressWhenLastByteIsShared)
     EXPECT_TRUE(ChooseController(found, DeviceSelector{.address = 0x0210, .lastByteOnly = false}));
 }
 
+TEST(SelectionTest, ScansUntilTheChosenControllerIsReady)
+{
+    const auto scan = ScanUntilReady(IsReadyToConnect, DeviceSelector{.address = 0x20}, 0);
+    EXPECT_TRUE(scan.onAdvertisement(MakeController(0x20)));
+    EXPECT_FALSE(scan.onAdvertisement(MakeController(0x10)));
+    EXPECT_FALSE(scan.onAdvertisement(MakeController(0x20, AdvertisementKind::Reconnection)));
+    EXPECT_EQ(scan.settleTime.count(), 0);
+}
+
+TEST(SelectionTest, WaitsForOtherControllersWhenNoneIsChosen)
+{
+    EXPECT_GT(ScanUntilReady(IsReadyToConnect, std::nullopt, 0).settleTime.count(), 0);
+}
+
 } // namespace
-} // namespace switch2::diagnostic
+} // namespace switch2::tools

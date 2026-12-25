@@ -5,13 +5,12 @@ add_library(Switch2DiagnosticSupport STATIC
     options.cpp
     options.h
     report_statistics.cpp
-    report_statistics.h
-    selection.cpp
-    selection.h)
+    report_statistics.h)
 target_include_directories(Switch2DiagnosticSupport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(Switch2DiagnosticSupport PUBLIC Switch2Bluetooth)
+target_link_libraries(Switch2DiagnosticSupport PUBLIC Switch2ToolSupport)
 switch2_configure_target(Switch2DiagnosticSupport)
 
 add_executable(Switch2BluetoothDiagnostic main.cpp)
-target_link_libraries(Switch2BluetoothDiagnostic PRIVATE Switch2DiagnosticSupport windowsapp)
+target_link_libraries(Switch2BluetoothDiagnostic PRIVATE
+    Switch2ControllerCore Switch2DiagnosticSupport windowsapp)
 switch2_configure_target(Switch2BluetoothDiagnostic)

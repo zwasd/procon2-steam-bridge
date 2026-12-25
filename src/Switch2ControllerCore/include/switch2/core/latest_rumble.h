@@ -39,7 +39,10 @@ class RumbleSequence
   public:
     static constexpr int kStopReports = 5;
 
-    // Call this once per interval.
+    // About one report per Bluetooth connection interval.
+    static constexpr std::chrono::milliseconds kInterval{15};
+
+    // Call this once per kInterval.
     [[nodiscard]] std::optional<protocol::RumbleReport> Next(const protocol::Rumble& wanted);
 
   private:

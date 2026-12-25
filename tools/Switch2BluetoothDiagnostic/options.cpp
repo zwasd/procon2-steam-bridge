@@ -88,8 +88,8 @@ std::expected<void, std::string> ApplyOption(Options& options, std::string_view 
     }
     if (name == "--device")
     {
-        return ParseDeviceSelector(value).transform(
-            [&options](const DeviceSelector& device) { options.device = device; });
+        return tools::ParseDeviceSelector(value).transform(
+            [&options](const tools::DeviceSelector& device) { options.device = device; });
     }
     if (name == "--output")
     {

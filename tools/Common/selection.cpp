@@ -6,7 +6,7 @@
 #include <system_error>
 #include <vector>
 
-namespace switch2::diagnostic
+namespace switch2::tools
 {
 namespace
 {
@@ -86,6 +86,20 @@ bool IsProControllerReady(const DiscoveredController& controller,
            IsReadyToConnect(controller, selector, ownAddress);
 }
 
+bluetooth::ScanOptions ScanUntilReady(ReadyCheck isReady,
+                                      const std::optional<DeviceSelector>& selector,
+                                      std::uint64_t ownAddress)
+{
+    using namespace std::chrono_literals;
+    return {.duration = 30s,
+            .onAdvertisement =
+                [isReady, selector, ownAddress](const DiscoveredController& controller) {
+                    return isReady(controller, selector, ownAddress);
+                },
+            // With no device named, check that there is only one to choose from.
+            .settleTime = selector ? 0ms : 1000ms};
+}
+
 std::expected<DiscoveredController, std::string> ChooseController(
     std::span<const DiscoveredController> found, const std::optional<DeviceSelector>& selector,
     std::uint64_t ownAddress)
@@ -125,4 +139,4 @@ std::expected<DiscoveredController, std::string> ChooseController(
     return matching.front();
 }
 
-} // namespace switch2::diagnostic
+} // namespace switch2::tools

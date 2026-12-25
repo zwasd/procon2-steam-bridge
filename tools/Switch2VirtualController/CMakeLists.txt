@@ -6,6 +6,6 @@ switch2_configure_target(Switch2VirtualControllerSupport)
 
 add_executable(Switch2VirtualController controller_input.cpp controller_input.h main.cpp)
 target_link_libraries(Switch2VirtualController PRIVATE
-    Switch2ControllerCore Switch2DiagnosticSupport Switch2Emulation Switch2VirtualControllerSupport
+    Switch2ControllerCore Switch2Emulation Switch2ToolSupport Switch2VirtualControllerSupport
     windowsapp winmm ws2_32)
 switch2_configure_target(Switch2VirtualController)
