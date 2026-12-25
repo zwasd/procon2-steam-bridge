@@ -451,46 +451,20 @@ void PrintEnd(CaptureEnd end, std::chrono::duration<double> elapsed, std::chrono
                  elapsed.count(), planned);
 }
 
-Result Capture(const Options& options)
+Result CaptureTo(CaptureFile& file, ControllerConnection& connection, const Options& options)
 {
-    auto connection = ConnectToController(options);
-    if (!connection)
-    {
-        return std::unexpected(connection.error());
-    }
-    if (options.motion)
-    {
-        std::println("Turning on motion data...");
-        if (const auto enabled = connection->Commands().EnableMotion(); !enabled)
-        {
-            return std::unexpected(Describe(enabled.error()));
-        }
-        std::println("The controller accepted both commands.");
-    }
-    const auto created = CreateCaptureFile(options);
-    if (!created)
-    {
-        return std::unexpected(created.error());
-    }
-    CaptureFile& file = **created;
-    const KeepAwake keepAwake;
-    if (!keepAwake.IsActive())
-    {
-        std::println("Warning: the PC may go to sleep during the capture.");
-    }
-
     // Shared, because the callback may outlive this function by a moment.
     const auto queue = std::make_shared<ReportQueue>();
     // Reports can arrive before StartInput returns, so times in the file count from here.
     const auto fileStart = std::chrono::steady_clock::now();
-    const auto started = connection->StartInput(
+    const auto started = connection.StartInput(
         options.report, [queue](InputReport report) { queue->Push(std::move(report)); });
     if (!started)
     {
         file.Discard();
         return std::unexpected(Describe(started.error()));
     }
-    if (!connection->ReportRateAccepted())
+    if (!connection.ReportRateAccepted())
     {
         std::println("Warning: the controller refused the full report rate.");
     }
@@ -498,13 +472,13 @@ Result Capture(const Options& options)
     std::println("Capturing for {}. Press Ctrl+C to stop early.", options.duration);
 
     CaptureRecorder recorder(file, options.report, fileStart);
-    auto end = RecordUntilEnd(*connection, file, *queue, recorder, captureStart + options.duration);
+    auto end = RecordUntilEnd(connection, file, *queue, recorder, captureStart + options.duration);
     const auto captureEnd = std::chrono::steady_clock::now();
     if (end != CaptureEnd::Disconnected)
     {
-        PrintLinkParameters(*connection);
+        PrintLinkParameters(connection);
     }
-    connection->StopInput();
+    connection.StopInput();
     recorder.Record(queue->TakeAll());
     recorder.Finish(captureEnd);
     file.stream.flush();
@@ -526,6 +500,35 @@ Result Capture(const Options& options)
         file.Discard();
     }
     return CheckCapture(end, statistics, queue->Dropped());
+}
+
+Result Capture(const Options& options)
+{
+    auto connection = ConnectToController(options);
+    if (!connection)
+    {
+        return std::unexpected(connection.error());
+    }
+    if (options.motion)
+    {
+        std::println("Turning on motion data...");
+        if (const auto enabled = connection->Commands().EnableMotion(); !enabled)
+        {
+            return std::unexpected(Describe(enabled.error()));
+        }
+        std::println("The controller accepted both commands.");
+    }
+    const auto created = CreateCaptureFile(options);
+    if (!created)
+    {
+        return std::unexpected(created.error());
+    }
+    const KeepAwake keepAwake;
+    if (!keepAwake.IsActive())
+    {
+        std::println("Warning: the PC may go to sleep during the capture.");
+    }
+    return CaptureTo(**created, *connection, options);
 }
 
 Result Rumble(const Options& options)

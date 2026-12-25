@@ -46,6 +46,47 @@ class StopOnExit
     StopOnExit& operator=(StopOnExit&&) = delete;
 };
 
+// Serves one client after another until the user stops the program.
+std::expected<void, std::string> ServeClients(const Socket& listener, const Options& options,
+                                              ControllerLink& link)
+{
+    std::optional<AttachProcess> attaching;
+    bool attached = !options.attach;
+    while (!StopRequested())
+    {
+        // The host reads the controller's data as soon as it attaches, so have it ready.
+        if (options.bluetooth && options.mode == InputMode::Native && !link.data.load())
+        {
+            std::this_thread::sleep_for(100ms);
+            continue;
+        }
+        if (!attached)
+        {
+            attached = true;
+            auto started = AttachProcess::Start(options.port, kBusId);
+            if (!started)
+            {
+                return std::unexpected(started.error());
+            }
+            attaching.emplace(std::move(*started));
+        }
+        if (attaching && attaching->HasFailed())
+        {
+            std::println("Warning: usbip-win2 could not attach the controller.");
+        }
+        if (!listener.WaitForInput(200ms))
+        {
+            continue;
+        }
+        const Socket client(accept(listener.Get(), nullptr, nullptr));
+        if (client.IsValid())
+        {
+            Serve(client, options, link);
+        }
+    }
+    return {};
+}
+
 std::expected<void, std::string> Run(const Options& options)
 {
     if (options.attach)
@@ -81,39 +122,9 @@ std::expected<void, std::string> Run(const Options& options)
         });
     }
     const StopOnExit stopOnExit; // Destroyed before the thread, which waits for this.
-    std::optional<AttachProcess> attaching;
-    bool attached = !options.attach;
-    while (!StopRequested())
+    if (const auto served = ServeClients(*listener, options, *link); !served)
     {
-        // The host reads the controller's data as soon as it attaches, so have it ready.
-        if (options.bluetooth && options.mode == InputMode::Native && !link->data.load())
-        {
-            std::this_thread::sleep_for(100ms);
-            continue;
-        }
-        if (!attached)
-        {
-            attached = true;
-            auto started = AttachProcess::Start(options.port, kBusId);
-            if (!started)
-            {
-                return std::unexpected(started.error());
-            }
-            attaching.emplace(std::move(*started));
-        }
-        if (attaching && attaching->HasFailed())
-        {
-            std::println("Warning: usbip-win2 could not attach the controller.");
-        }
-        if (!listener->WaitForInput(200ms))
-        {
-            continue;
-        }
-        const Socket client(accept(listener->Get(), nullptr, nullptr));
-        if (client.IsValid())
-        {
-            Serve(client, options, *link);
-        }
+        return served;
     }
     if (bluetoothThread.joinable())
     {

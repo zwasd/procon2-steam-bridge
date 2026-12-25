@@ -110,6 +110,23 @@ std::optional<InputReportKind> ToInputReportKind(std::byte id)
     return std::nullopt;
 }
 
+std::optional<Bytes> ReadMemory(std::span<const std::byte> command,
+                                const protocol::ControllerData* controllerData)
+{
+    const auto data = command.subspan(protocol::kCommandHeaderSize);
+    if (data.size() != 8)
+    {
+        return std::nullopt;
+    }
+    const std::uint32_t address =
+        At(data, 4) | (At(data, 5) << 8U) | (At(data, 6) << 16U) | (At(data, 7) << 24U);
+    Bytes result;
+    AppendLittle32(result, protocol::kMemoryBlockSize);
+    AppendLittle32(result, address);
+    Append(result, MemoryAt(controllerData, address));
+    return MakeReply(command, result);
+}
+
 bool IsWellFormed(std::span<const std::byte> command)
 {
     return command.size() >= protocol::kCommandHeaderSize &&
@@ -165,29 +182,9 @@ std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const s
     case Key(0x01, 0x0C):
         return reply(0x61, 0x12, 0x50, 0x0D);
     case Key(0x02, 0x01): // Read a block of flash memory.
-    {
-        if (data.size() != 8)
-        {
-            return std::nullopt;
-        }
-        const std::uint32_t address =
-            At(data, 4) | (At(data, 5) << 8U) | (At(data, 6) << 16U) | (At(data, 7) << 24U);
-        Bytes result;
-        AppendLittle32(result, protocol::kMemoryBlockSize);
-        AppendLittle32(result, address);
-        Append(result, MemoryAt(data_.get(), address));
-        return MakeReply(command, result);
-    }
+        return ReadMemory(command, data_.get());
     case Key(0x03, 0x0A): // Select the input report.
-    {
-        const auto kind = data.empty() ? std::nullopt : ToInputReportKind(data[0]);
-        if (!kind)
-        {
-            return std::nullopt;
-        }
-        selectedReport_ = *kind;
-        return reply();
-    }
+        return SelectReport(data) ? std::optional(reply()) : std::nullopt;
     case Key(0x03, 0x0D): // Start sending input.
         inputStarted_ = true;
         return reply(1, 0, 0, 0);
@@ -211,32 +208,48 @@ std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const s
     case Key(0x0C, 0x02): // Allow features.
     case Key(0x0C, 0x04): // Enable features.
     case Key(0x0C, 0x05): // Disable features.
-    {
-        if (data.empty())
-        {
-            return std::nullopt;
-        }
-        const auto features = std::to_integer<std::uint8_t>(data[0]);
-        if (At(command, 3) == 0x02)
-        {
-            featureMask_ = features;
-        }
-        else if (At(command, 3) == 0x04)
-        {
-            // Replaces the earlier choice: SDL turns motion off by sending the others again.
-            enabledFeatures_ = static_cast<std::uint8_t>(features & featureMask_);
-        }
-        else
-        {
-            enabledFeatures_ &= static_cast<std::uint8_t>(~(features & featureMask_));
-        }
-        return reply(0, 0, 0, 0);
-    }
+        return ChangeFeatures(static_cast<std::uint8_t>(At(command, 3)), data)
+                   ? std::optional(reply(0, 0, 0, 0))
+                   : std::nullopt;
     case Key(0x11, 0x01):
         return reply(1, 0, 0, 0);
     default:
         return std::nullopt;
     }
+}
+
+bool CommandResponder::SelectReport(std::span<const std::byte> data)
+{
+    const auto kind = data.empty() ? std::nullopt : ToInputReportKind(data[0]);
+    if (!kind)
+    {
+        return false;
+    }
+    selectedReport_ = *kind;
+    return true;
+}
+
+bool CommandResponder::ChangeFeatures(std::uint8_t subcommand, std::span<const std::byte> data)
+{
+    if (data.empty())
+    {
+        return false;
+    }
+    const auto features = std::to_integer<std::uint8_t>(data[0]);
+    if (subcommand == 0x02)
+    {
+        featureMask_ = features;
+    }
+    else if (subcommand == 0x04)
+    {
+        // Replaces the earlier choice: SDL turns motion off by sending the others again.
+        enabledFeatures_ = static_cast<std::uint8_t>(features & featureMask_);
+    }
+    else
+    {
+        enabledFeatures_ &= static_cast<std::uint8_t>(~(features & featureMask_));
+    }
+    return true;
 }
 
 bool CommandResponder::IsInputStarted() const

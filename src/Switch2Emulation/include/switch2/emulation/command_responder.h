@@ -41,6 +41,10 @@ class CommandResponder
     [[nodiscard]] std::optional<std::uint8_t> PlayerLights() const;
 
   private:
+    // These take the data after the command header, and return false if it is malformed.
+    [[nodiscard]] bool SelectReport(std::span<const std::byte> data);
+    [[nodiscard]] bool ChangeFeatures(std::uint8_t subcommand, std::span<const std::byte> data);
+
     std::shared_ptr<const protocol::ControllerData> data_;
     bool inputStarted_{};
     protocol::InputReportKind selectedReport_{protocol::InputReportKind::ProController};

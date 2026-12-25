@@ -10,6 +10,7 @@ Checks:
   - performance-*
   - readability-container-*
   - readability-else-after-return
+  - readability-function-size
   - readability-identifier-naming
   - readability-make-member-function-const
   - readability-redundant-*
@@ -30,6 +31,9 @@ HeaderFilterRegex: '[/\\](src|tools|tests|fuzz)[/\\]'
 CheckOptions:
   # Windows headers are split into internal parts that must not be included directly.
   misc-include-cleaner.IgnoreHeaders: 'Windows Kits[/\\].*'
+  readability-function-size.LineThreshold: 60
+  readability-function-size.NestingThreshold: 4
+  readability-function-size.ParameterThreshold: 5
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
