@@ -47,7 +47,8 @@ class Socket
     // Returns the part of `buffer` that was filled. Empty if the other side has gone.
     [[nodiscard]] std::span<const std::byte> Receive(std::span<char> buffer) const;
     // Makes a client's connection fast, and keeps one that stops reading from blocking forever.
-    void PrepareForSession() const;
+    // False if Windows refused either. The connection still works then.
+    [[nodiscard]] bool PrepareForSession() const;
 
   private:
     SOCKET handle_;

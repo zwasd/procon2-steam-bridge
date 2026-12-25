@@ -56,12 +56,15 @@ std::span<const std::byte> Socket::Receive(std::span<char> buffer) const
     return std::as_bytes(buffer.first(received > 0 ? static_cast<std::size_t>(received) : 0));
 }
 
-void Socket::PrepareForSession() const
+bool Socket::PrepareForSession() const
 {
     const DWORD sendTimeout = kSendTimeoutMilliseconds;
     const BOOL noDelay = TRUE;
-    setsockopt(handle_, SOL_SOCKET, SO_SNDTIMEO, AsChars(&sendTimeout), sizeof(sendTimeout));
-    setsockopt(handle_, IPPROTO_TCP, TCP_NODELAY, AsChars(&noDelay), sizeof(noDelay));
+    const bool limited = setsockopt(handle_, SOL_SOCKET, SO_SNDTIMEO, AsChars(&sendTimeout),
+                                    sizeof(sendTimeout)) == 0;
+    const bool fast =
+        setsockopt(handle_, IPPROTO_TCP, TCP_NODELAY, AsChars(&noDelay), sizeof(noDelay)) == 0;
+    return limited && fast;
 }
 
 std::expected<Socket, std::string> Listen(std::uint16_t port)

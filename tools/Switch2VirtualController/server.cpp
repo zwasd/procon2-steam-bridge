@@ -54,7 +54,10 @@ class FineTimer
 
 void Serve(const Socket& client, const Options& options, ControllerLink& link)
 {
-    client.PrepareForSession();
+    if (!client.PrepareForSession())
+    {
+        std::println("Warning: the connection may be slow or hang.");
+    }
     const FineTimer fineTimer;
     UsbipSession session;
     if (const auto data = link.data.load(); data)

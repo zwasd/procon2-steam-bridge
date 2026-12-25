@@ -25,6 +25,8 @@ constexpr std::array kProButtons{
 };
 
 constexpr std::uint8_t kRumbleFeature = 0x20;
+// Always the same. We know the real battery's voltage, but not how the controller turns it into the
+// level that this report holds.
 constexpr unsigned kPluggedInAndFull = 0x01U | (9U << 2U);
 
 void AppendStick(Bytes& bytes, StickPosition stick)
