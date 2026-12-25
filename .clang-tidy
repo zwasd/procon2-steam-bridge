@@ -4,6 +4,8 @@ Checks:
   - bugprone-*
   - cert-*
   - clang-analyzer-*
+  # Mainly library calls that are not safe with several threads, which both programs use.
+  - concurrency-*
   - cppcoreguidelines-*
   - misc-include-cleaner
   - modernize-*
