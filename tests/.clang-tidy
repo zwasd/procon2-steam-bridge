@@ -1,0 +1,11 @@
+InheritParentConfig: true
+Checks:
+  # GoogleTest macros expand to code that breaks these rules.
+  - '-cppcoreguidelines-avoid-goto'
+  - '-cppcoreguidelines-avoid-non-const-global-variables'
+  - '-cppcoreguidelines-owning-memory'
+  - '-cppcoreguidelines-special-member-functions'
+  - '-cert-err58-cpp'
+  - '-bugprone-throwing-static-initialization'
+  # ASSERT_TRUE(x.has_value()) is not recognised as a check.
+  - '-bugprone-unchecked-optional-access'

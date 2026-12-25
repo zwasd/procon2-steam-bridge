@@ -1,0 +1,6 @@
+InheritParentConfig: true
+Checks:
+  # The analyzer cannot see into Windows' implementation of the C++/WinRT interfaces, so it
+  # reports every returned object as possibly null inside Microsoft's headers. Results that
+  # Windows documents as nullable are checked by hand; MSVC /analyze still covers this code.
+  - '-clang-analyzer-core.CallAndMessage'

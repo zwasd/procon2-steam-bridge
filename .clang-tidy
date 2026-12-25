@@ -1,0 +1,42 @@
+# Every disabled check needs a reason here.
+Checks:
+  - '-*'
+  - bugprone-*
+  - cert-*
+  - clang-analyzer-*
+  - cppcoreguidelines-*
+  - modernize-*
+  - performance-*
+  - readability-container-*
+  - readability-else-after-return
+  - readability-identifier-naming
+  - readability-make-member-function-const
+  - readability-redundant-*
+  - readability-simplify-*
+  # Fires on ordinary signatures such as (offset, length); too noisy to be useful.
+  - '-bugprone-easily-swappable-parameters'
+  # Protocol offsets are named where they matter; this flags every literal.
+  - '-cppcoreguidelines-avoid-magic-numbers'
+  # std::span has no at() in C++23. Lengths are checked first, and
+  # _MSVC_STL_HARDENING adds a runtime bounds check in every build.
+  - '-cppcoreguidelines-pro-bounds-avoid-unchecked-container-access'
+  # Same reason: indexes are bounds-checked by the hardened library.
+  - '-cppcoreguidelines-pro-bounds-constant-array-index'
+  # Style preference: the project uses conventional return types.
+  - '-modernize-use-trailing-return-type'
+WarningsAsErrors: '*'
+HeaderFilterRegex: '[/\\](src|tools|tests)[/\\]'
+CheckOptions:
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: CamelCase
+  readability-identifier-naming.FunctionCase: CamelCase
+  readability-identifier-naming.FunctionIgnoredRegexp: '^main$'
+  readability-identifier-naming.VariableCase: camelBack
+  readability-identifier-naming.ParameterCase: camelBack
+  readability-identifier-naming.MemberCase: camelBack
+  readability-identifier-naming.PrivateMemberSuffix: '_'
+  readability-identifier-naming.GlobalConstantCase: CamelCase
+  readability-identifier-naming.GlobalConstantPrefix: 'k'

@@ -1,0 +1,17 @@
+# Build output
+/build/
+/out/
+.vs/
+*.user
+CMakeUserPresets.json
+
+# Controller captures can be large and are specific to one device
+*.capture.csv
+
+# Signing material must never be committed
+*.pfx
+*.pvk
+*.snk
+*.p12
+*.key
+*.pem

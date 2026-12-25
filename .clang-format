@@ -1,0 +1,11 @@
+---
+BasedOnStyle: Microsoft
+Language: Cpp
+Standard: Latest
+ColumnLimit: 100
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: Empty
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve
+FixNamespaceComments: true
+...

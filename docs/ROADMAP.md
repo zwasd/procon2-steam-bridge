@@ -18,7 +18,7 @@ Tasks:
 Deliverable: Working development environment.
 
 Exit criteria:
-- MSVC compiles C++20.
+- MSVC compiles C++23.
 - CMake works.
 - Git works.
 - WDK tools are available.

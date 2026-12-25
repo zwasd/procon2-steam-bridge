@@ -20,7 +20,7 @@ Nintendo Switch 2 Pro Controller
               v
 +-------------------------------+
 | Switch2BluetoothService       |
-| C++20 / User Mode             |
+| C++23 / User Mode             |
 |                               |
 | - Discovery                   |
 | - GATT                        |
@@ -31,7 +31,7 @@ Nintendo Switch 2 Pro Controller
               v
 +-------------------------------+
 | Switch2Protocol               |
-| C++20 / User Mode             |
+| C++23 / User Mode             |
 |                               |
 | - Input parsing               |
 | - Motion                      |
@@ -42,7 +42,7 @@ Nintendo Switch 2 Pro Controller
               v
 +-------------------------------+
 | Switch2ControllerCore         |
-| C++20 / User Mode             |
+| C++23 / User Mode             |
 |                               |
 | - Controller state            |
 | - Input events                |
@@ -93,6 +93,9 @@ Switch2ControllerManager
 ### Switch2BluetoothService
 
 Owns Bluetooth communication.
+
+The discovery and GATT code is a separate library, `src/Switch2Bluetooth`, which the service will host.
+The diagnostic tool uses the same library.
 
 Responsibilities:
 - Discovery

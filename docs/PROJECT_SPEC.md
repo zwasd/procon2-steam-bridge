@@ -14,7 +14,7 @@ Its purpose is to connect a Nintendo Switch 2 Pro Controller over Bluetooth and 
 | Operating system | Windows 11 |
 | Architecture | x64 |
 | Application | Native desktop |
-| Main language | C++20 |
+| Main language | C++23 |
 | Driver language | C |
 | GUI | WinUI 3 |
 | Bluetooth | BLE / GATT |

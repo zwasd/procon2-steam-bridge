@@ -7,7 +7,7 @@
 - Distribution: Public
 - Source: Open source
 - Target: Windows 11 x64
-- Main language: C++20
+- Main language: C++23
 - Kernel driver language: C
 - GUI: C++ / WinUI 3
 - AI assistant: Claude Code
@@ -34,7 +34,7 @@ Required features:
 - MSVC
 - Windows 11 SDK
 - Windows Driver Kit
-- C++20
+- C++23
 - C++/WinRT
 - WinUI 3
 - KMDF
@@ -47,6 +47,7 @@ Required features:
 ## Main components
 
 ### Switch2BluetoothService
+- Hosts the `src/Switch2Bluetooth` library
 - Bluetooth discovery
 - GATT communication
 - Connection management
@@ -67,6 +68,10 @@ Required features:
 - Input events
 - State synchronization
 - Feature availability
+
+### Switch2DriverCommunication
+- Restricted, versioned communication with the driver
+- Input validation and access control
 
 ### Switch2UdeDriver
 - Virtual USB emulation
@@ -162,7 +167,7 @@ First:
 2. Verify Visual Studio, MSVC, SDK and WDK.
 3. Research Bluetooth connectivity.
 4. Create the Visual Studio solution.
-5. Create a C++20 Bluetooth diagnostic application.
+5. Create a C++23 Bluetooth diagnostic application.
 6. Create protocol unit-test infrastructure.
 7. Investigate UDE feasibility.
 8. Research Steam Switch 2 compatibility.

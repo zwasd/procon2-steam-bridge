@@ -17,7 +17,7 @@ All unverified assumptions must be investigated.
 | Distribution | Public |
 | Source policy | Open source |
 | OS | Windows 11 x64 |
-| Main language | C++20 |
+| Main language | C++23 |
 | Driver language | C |
 | GUI | C++ / WinUI 3 |
 | IDE | Visual Studio |
@@ -123,7 +123,7 @@ Every major decision should document:
 | Area | Status |
 |---|---|
 | Overall architecture | Proposed |
-| Development environment | To be verified |
+| Development environment | User mode verified; WDK incomplete |
 | Bluetooth protocol | Investigation required |
 | Protocol implementation | Not started |
 | UDE feasibility | Investigation required |

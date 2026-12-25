@@ -21,7 +21,7 @@ Currently in architecture planning and feasibility investigation.
 
 ## Technology
 
-- C++20
+- C++23
 - WinUI 3
 - Windows Bluetooth APIs
 - KMDF
