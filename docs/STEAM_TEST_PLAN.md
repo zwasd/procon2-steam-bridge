@@ -1,0 +1,133 @@
+# Switch2Windows — Steam Test Plan
+
+Goal: find out whether Steam accepts a virtual USB Switch 2 Pro Controller, before we write a driver.
+
+Nothing here has been installed. Each step that installs something needs the user's approval first.
+
+## Decision
+
+- Do not install `usbip-win2` 0.9.8.1 on the main PC. We found no sign of malware, but it has a confirmed
+  crash bug and a fault that breaks a Steam controller.
+- Wait for the next release, expected in January 2027. Review it the same way, and check that it fixes
+  issues #203 and #209.
+- Then install it on the main PC, after saving all work and creating a restore point. Secure Boot and
+  Memory Integrity stay on. Remove it after the test if it is not wanted.
+- A virtual machine is safer but takes much more setup. It becomes necessary only for test versions of our
+  own driver, which would not have Microsoft's signature.
+
+## What Steam needs
+
+From SDL's Switch 2 driver (`SDL_hidapi_switch2.c`, read 2026-12-25). Steam uses SDL, but its own build may
+differ, so treat this as likely rather than proven.
+
+- USB only. The Bluetooth path returns "not supported".
+- Vendor `0x057E`, product `0x2069`.
+- Interface 0: HID, for input reports. Interface 1: vendor-specific, with one bulk endpoint each way.
+- Commands arrive on interface 1, and SDL reads a reply to each. They cover:
+  - flash reads: serial number (`0x13000`), motion calibration (`0x13040`, `0x13100`), stick calibration
+    (`0x13080`, `0x130C0`), user stick calibration (`0x1FC040`, `0x1FC080`)
+  - feature selection, rumble setup and player lights
+  - choosing report `0x09`, then starting input
+
+SDL fails if a command cannot be sent. It only logs a warning if a flash read fails.
+
+The published USB descriptors also list three audio interfaces (2 to 4). We plan to leave them out at
+first. Unknown: whether Steam minds.
+
+Observed (2026-12-25) with a real controller connected by USB:
+
+- It works in Steam. Unknown: which name Steam showed, and whether motion was checked.
+- Interface 0 uses `HidUsb`, interface 1 uses `WinUSB` and interface 2 uses `usbaudio`. All are part of
+  Windows.
+- Interface 1 has the compatible ID `USB\MS_COMP_WINUSB`, so the controller itself asks for WinUSB. Our
+  virtual controller must do the same.
+- The device revision is `0201`; the published descriptors come from a different one.
+
+Unknown:
+
+- The extra descriptors that ask for WinUSB. The published notes do not show them.
+- The packed motion format in report `0x09`.
+
+## Steps
+
+1. **Baseline, no installation.** Done: Steam accepts the real controller over USB. Still to record: its
+   full descriptors.
+2. **Virtual controller, no driver.** Write a USB/IP server that listens only on `127.0.0.1`, and test its
+   replies with unit tests. Use made-up calibration and serial values.
+3. **Steam test.** Once the new release passes review, install `usbip-win2` as described above, attach the virtual
+   controller, and record what Steam shows.
+4. **Decide.** Only then plan our own UDE driver, or stop.
+
+Pass: Steam names the controller as a Switch 2 Pro Controller and shows correct buttons, sticks and motion.
+
+## Writing our own driver
+
+Possible, and it should be much smaller than `usbip-win2`, because it would support one known device on
+one PC.
+
+| | `usbip-win2` | Ours |
+| --- | --- | --- |
+| Devices | Any USB device | One fixed controller |
+| Source of data | Network, from inside the kernel | Our service, through validated requests |
+| USB hub filter | Yes, on every USB 3 hub | Probably not needed |
+| Who can use it | Any program | Our service only |
+
+- The filter exists because UDE does not pass on configuration and interface changes. Without the audio
+  interfaces, our device has nothing to switch between. This is an assumption to test.
+- It must still be a kernel driver, built on Microsoft's UdeCx. Mistakes can crash Windows.
+- Building it needs the Windows Driver Kit, which is not fully installed.
+- Development uses test signing in a virtual machine. The main PC keeps Secure Boot and Memory Integrity.
+- A public release needs Microsoft's signature, which requires an EV certificate and a Partner Center
+  account. `usbip-win2` is signed with help from the Open Source Codesigning Initiative (OSSign). Unknown:
+  whether they would accept this project.
+
+## Safety review of usbip-win2 0.9.8.1 (2026-12-25)
+
+File: `USBip-0.9.8.1-x64.exe`
+SHA-256: `38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a48fbeca1a2752a8518a`
+
+We unpacked the installer without running it. We searched the source for risky calls and read selected
+parts. This is not a full audit, and we did not prove that the binaries were built from that source.
+
+| Check | Result |
+| --- | --- |
+| Hash | Matches GitHub |
+| Installer signature | Valid: Cloudyne Systems (Scheibling Consulting AB), EV certificate |
+| Both drivers and their catalogs | Valid: Microsoft Windows Hardware Compatibility Publisher |
+| `usbip.exe`, `wusbip.exe`, `devnode.exe` | Valid, same signer as the installer |
+| `libusbip.dll`, `resources.dll` | Not signed |
+| Microsoft Defender | No threats in the installer or the unpacked programs and drivers |
+| VirusTotal | 2 of 69 engines on 2026-12-13, as reported in issue #214; not rechecked by us |
+| Hybrid Analysis | 3 of 24 engines on 2026-09-27, as reported in issue #214 |
+| Source search | No downloads, code injection, key logging, hidden processes or unexpected addresses found |
+
+The VirusTotal labels were generic (`malicious_confidence_70%` and `Malicious`). That fits a false positive,
+but no vendor has confirmed one.
+
+### Risks
+
+- **Crash:** 0.9.8.1 can crash Windows with `PFN_LIST_CORRUPT` (issue #209). The author confirmed it. The
+  first report was on Windows build 26300 with Memory Integrity on, the same build as our PC.
+- **Steam fault:** 0.9.8.x breaks a Steam Controller Puck that worked with 0.9.7.7 (issue #203). It is fixed
+  in the source but not released.
+- **Startup failure:** its filter driver is registered on every USB 3 root hub. PCs that start Windows from
+  a USB disk have failed to boot (issue #201).
+- **Open access:** any program on the PC can use the driver to attach devices and make network connections.
+  The source describes this as a deliberate choice.
+- **Test certificate:** the source includes a root certificate with a public private key. This release's
+  installer does not contain or install it. Never install a build that does.
+
+### Removal
+
+Uninstall from Windows Settings and restart. Then check that `pnputil /enum-drivers` lists no `usbip2_ude.inf`
+or `usbip2_filter.inf`, and that the task "USBip Detach All On Reboot Or Shutdown" is gone. In a virtual
+machine, restore the snapshot instead.
+
+## Sources
+
+- <https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1>
+- <https://github.com/vadimgrn/usbip-win2/issues/201>, `/203`, `/209`, `/214`
+- <https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/writing-a-ude-client-driver>
+- <https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs>
+- <https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_switch2.c>
+- <https://github.com/ndeadly/switch2_controller_research/blob/master/descriptors.md>
