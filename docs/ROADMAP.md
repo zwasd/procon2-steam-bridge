@@ -1,0 +1,189 @@
+
+# Switch2Windows — Development Roadmap
+
+## Phase 0 — Environment preparation
+
+Tasks:
+- Install Visual Studio.
+- Install MSVC.
+- Install Windows SDK.
+- Install matching WDK.
+- Install CMake.
+- Install Git.
+- Install Claude Code.
+- Install WinDbg.
+- Create GitHub repository.
+- Create initial documentation.
+
+Deliverable: Working development environment.
+
+Exit criteria:
+- MSVC compiles C++20.
+- CMake works.
+- Git works.
+- WDK tools are available.
+- Claude Code can read project documentation.
+
+## Phase 1 — Bluetooth investigation
+
+Tasks:
+- Discover controller.
+- Inspect Bluetooth advertising.
+- Pair with controller.
+- Connect using Windows Bluetooth APIs.
+- Discover GATT services.
+- Discover characteristics.
+- Subscribe to notifications.
+- Record raw reports.
+- Investigate supported output commands.
+
+Deliverable: Switch2BluetoothDiagnostic.
+
+Exit criteria:
+- Controller connection works.
+- Raw reports are received.
+- Connection status is reliable.
+- Reports can be saved for analysis.
+
+No kernel driver required.
+
+## Phase 2 — Protocol implementation
+
+Tasks:
+- Implement report parsing.
+- Decode buttons.
+- Decode analog sticks.
+- Investigate motion reports.
+- Investigate battery information.
+- Investigate rumble output.
+- Implement unit tests.
+- Document verified report formats.
+
+Deliverable: Switch2Protocol.
+
+Exit criteria:
+- Valid reports decode correctly.
+- Invalid reports are safely rejected.
+- Automated tests pass.
+
+## Phase 3 — Virtual USB feasibility
+
+Tasks:
+- Study Microsoft UDE architecture.
+- Study UdeCx requirements.
+- Build a minimal UDE proof of concept.
+- Enumerate a virtual USB device.
+- Test multiple interfaces.
+- Test standard HID behavior.
+- Investigate vendor-specific requests.
+- Investigate required endpoint behavior.
+- Verify Steam requirements.
+
+Deliverable: Switch2UdePrototype.
+
+Exit criteria:
+A documented feasibility assessment and working prototype.
+
+Decision gate:
+If UDE cannot satisfy the requirements, investigate supported alternatives before proceeding.
+
+## Phase 4 — Steam compatibility
+
+Tasks:
+- Study Steam Switch 2 support.
+- Identify required device descriptors.
+- Investigate interface configuration.
+- Investigate required USB requests.
+- Implement required input reports.
+- Implement output report handling.
+- Test with Steam.
+- Document unsupported features.
+
+Deliverable: Switch2SteamCompatibilityPrototype.
+
+Exit criteria:
+Steam identifies the device as a Switch 2 controller and basic input works.
+
+## Phase 5 — Complete controller functionality
+
+Tasks:
+- Full button support.
+- Analog stick support.
+- Motion support.
+- HD Rumble.
+- Battery reporting.
+- Connection recovery.
+- Sleep and wake handling.
+- Player indicators where supported.
+
+Deliverable: Feature-complete controller backend.
+
+## Phase 6 — GUI application
+
+Tasks:
+- Build WinUI 3 application.
+- Dashboard.
+- Bluetooth management.
+- Controller visualization.
+- Motion graphs.
+- Rumble testing.
+- Battery display.
+- Configuration.
+- Diagnostics.
+- Driver installation status.
+
+Deliverable: Switch2ControllerManager.
+
+## Phase 7 — Installer and security
+
+Tasks:
+- Driver package.
+- Application installer.
+- Uninstaller.
+- Driver signing preparation.
+- Microsoft Partner Center setup.
+- HLK evaluation.
+- Dependency auditing.
+- SBOM generation.
+- Static analysis.
+- Driver Verifier.
+- Security review.
+
+Deliverable: Release candidate.
+
+## Phase 8 — Public beta
+
+Tasks:
+- Publish source.
+- Publish documentation.
+- Publish signed release candidate.
+- Recruit testers.
+- Collect diagnostic reports.
+- Resolve compatibility problems.
+- Track vulnerabilities.
+
+Deliverable: Public beta.
+
+## Phase 9 — Version 1.0
+
+Requirements:
+- Verified Steam compatibility.
+- Stable Bluetooth.
+- Verified controller inputs.
+- Verified motion and rumble.
+- Battery support where available.
+- Secure installation.
+- Production driver signing.
+- Complete documentation.
+- Public vulnerability reporting.
+- Reproducible build instructions.
+
+Deliverable: Switch2Windows 1.0.
+
+## Release policy
+
+Do not skip feasibility milestones.
+
+Do not label unverified features as supported.
+
+Do not release development-signed kernel drivers as production releases.
