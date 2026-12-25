@@ -1,3 +1,6 @@
+#include "controller_input.h"
+
+#include "switch2/core/latest_input.h"
 #include "switch2/emulation/usbip_session.h"
 
 #include <winsock2.h>
@@ -9,7 +12,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -18,11 +20,14 @@
 #include <expected>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <print>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -49,6 +54,11 @@ USB/IP client to attach the controller to Windows.
 
 Options:
   --port N   Port to listen on (default 3241)
+  --bluetooth
+             Use the buttons and sticks of a real controller, once it is in pairing
+             mode. Steam may turn these into mouse clicks and key presses.
+  --device 5A
+             The same, but only for the controller whose address ends like this
   --demo     Press each button in turn and move the sticks. Steam may turn these
              into mouse clicks and key presses, so close other programs first.
 
@@ -59,13 +69,20 @@ struct Options
 {
     std::uint16_t port{kDefaultPort};
     bool demo{};
+    bool bluetooth{};
+    std::optional<diagnostic::DeviceSelector> device;
     bool help{};
 };
 
-std::atomic<bool>& StopRequested()
+std::stop_source& StopSource()
 {
-    static std::atomic<bool> stop;
-    return stop;
+    static std::stop_source source;
+    return source;
+}
+
+bool StopRequested()
+{
+    return StopSource().stop_requested();
 }
 
 BOOL WINAPI HandleConsoleEvent(DWORD event)
@@ -75,7 +92,7 @@ BOOL WINAPI HandleConsoleEvent(DWORD event)
         return FALSE;
     }
     // A second press lets Windows end the program.
-    return StopRequested().exchange(true) ? FALSE : TRUE;
+    return StopSource().request_stop() ? TRUE : FALSE;
 }
 
 std::expected<Options, std::string> ParseOptions(std::span<const std::string_view> arguments)
@@ -87,6 +104,20 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         if (name == "--demo")
         {
             options.demo = true;
+        }
+        else if (name == "--bluetooth")
+        {
+            options.bluetooth = true;
+        }
+        else if (name == "--device" && i + 1 < arguments.size())
+        {
+            const auto device = diagnostic::ParseDeviceSelector(arguments[++i]);
+            if (!device)
+            {
+                return std::unexpected(device.error());
+            }
+            options.device = *device;
+            options.bluetooth = true;
         }
         else if (name == "--help" || name == "-h" || name == "help")
         {
@@ -107,6 +138,10 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         {
             return std::unexpected("unknown or incomplete option '" + std::string(name) + "'");
         }
+    }
+    if (options.demo && options.bluetooth)
+    {
+        return std::unexpected("--demo cannot be combined with --bluetooth or --device");
     }
     return options;
 }
@@ -272,7 +307,17 @@ protocol::CommonInputReport DemoState(Clock::duration elapsed)
     return state;
 }
 
-void Serve(const Socket& client, const Options& options)
+// What the host sees when no controller is connected.
+protocol::CommonInputReport RestingState()
+{
+    protocol::CommonInputReport state;
+    state.leftStick = {.x = 2048, .y = 2048};
+    state.rightStick = {.x = 2048, .y = 2048};
+    state.batteryMillivolts = 4000;
+    return state;
+}
+
+void Serve(const Socket& client, const Options& options, const core::LatestInput& input)
 {
     const DWORD sendTimeout = kSendTimeoutMilliseconds;
     const BOOL noDelay = TRUE;
@@ -308,6 +353,10 @@ void Serve(const Socket& client, const Options& options)
             if (options.demo)
             {
                 session.Controller().SetState(DemoState(Clock::now() - start));
+            }
+            else if (options.bluetooth)
+            {
+                session.Controller().SetState(input.Get(Clock::now()).value_or(RestingState()));
             }
             if (!client.SendAll(session.Tick()))
             {
@@ -350,6 +399,14 @@ std::expected<void, std::string> Run(const Options& options)
     }
     std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
                  kBusId);
+    const auto input = std::make_shared<core::LatestInput>();
+    std::jthread bluetoothThread;
+    if (options.bluetooth)
+    {
+        bluetoothThread = std::jthread([device = options.device, input] {
+            RunControllerInput(StopSource().get_token(), device, input);
+        });
+    }
     while (!StopRequested())
     {
         if (!listener->WaitForInput(200ms))
@@ -359,7 +416,7 @@ std::expected<void, std::string> Run(const Options& options)
         const Socket client(accept(listener->Get(), nullptr, nullptr));
         if (client.IsValid())
         {
-            Serve(client, options);
+            Serve(client, options, *input);
         }
     }
     std::println("Stopped.");

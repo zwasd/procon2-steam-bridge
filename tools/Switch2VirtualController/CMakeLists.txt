@@ -1,3 +1,4 @@
-add_executable(Switch2VirtualController main.cpp)
-target_link_libraries(Switch2VirtualController PRIVATE Switch2Emulation ws2_32 winmm)
+add_executable(Switch2VirtualController controller_input.cpp controller_input.h main.cpp)
+target_link_libraries(Switch2VirtualController PRIVATE
+    Switch2ControllerCore Switch2DiagnosticSupport Switch2Emulation windowsapp winmm ws2_32)
 switch2_configure_target(Switch2VirtualController)

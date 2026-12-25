@@ -4,6 +4,7 @@ add_executable(Switch2Tests
     capture_test.cpp
     command_test.cpp
     input_report_test.cpp
+    latest_input_test.cpp
     link_monitor_test.cpp
     options_test.cpp
     report_statistics_test.cpp
@@ -11,8 +12,8 @@ add_executable(Switch2Tests
     usbip_session_test.cpp
     virtual_controller_test.cpp)
 target_link_libraries(Switch2Tests PRIVATE
-    Switch2Protocol Switch2Bluetooth Switch2DiagnosticSupport Switch2Emulation
-    GTest::gmock_main)
+    Switch2Protocol Switch2Bluetooth Switch2ControllerCore Switch2DiagnosticSupport
+    Switch2Emulation GTest::gmock_main)
 switch2_configure_target(Switch2Tests)
 # GoogleTest's own macros compare constants, which /analyze reports as C6326.
 target_compile_options(Switch2Tests PRIVATE /wd6326)

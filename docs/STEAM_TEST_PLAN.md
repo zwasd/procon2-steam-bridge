@@ -56,7 +56,9 @@ Unknown:
    full descriptors.
 2. **Virtual controller, no driver.** Built: `Switch2VirtualController` listens only on `127.0.0.1`, and
    uses made-up calibration and serial values. Unit tests and a local test client pass. No USB/IP driver
-   or Steam has used it yet. Not included: motion, rumble output, audio, and input from the real controller.
+   or Steam has used it yet. Not included: motion, rumble output and audio.
+   With `--device 5A` it passes on a real controller's input over Bluetooth. Tested on 2026-12-26: all 21
+   buttons and both sticks arrived. The sticks rest up to about 6% off the made-up centre.
 3. **Steam test.** Once the new release passes review, install `usbip-win2` as described above, attach the virtual
    controller, and record what Steam shows.
 4. **Decide.** Only then plan our own UDE driver, or stop.
@@ -78,7 +80,7 @@ one PC.
 - The filter exists because UDE does not pass on configuration and interface changes. Without the audio
   interfaces, our device has nothing to switch between. This is an assumption to test.
 - It must still be a kernel driver, built on Microsoft's UdeCx. Mistakes can crash Windows.
-- Building it needs the Windows Driver Kit, which is not fully installed.
+- Building it needs the Windows Driver Kit. Version 10.0.28000.3231 is installed, but not tried yet.
 - Development uses test signing in a virtual machine. The main PC keeps Secure Boot and Memory Integrity.
 - A public release needs Microsoft's signature, which requires an EV certificate and a Partner Center
   account. `usbip-win2` is signed with help from the Open Source Codesigning Initiative (OSSign). Unknown:
