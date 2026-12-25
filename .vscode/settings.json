@@ -1,0 +1,12 @@
+{
+    // Written by the debug build. Run tools\check.ps1 -Step debug once to create it, and again
+    // after adding files.
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/debug/compile_commands.json",
+    "C_Cpp.default.cppStandard": "c++23",
+    "C_Cpp.default.intelliSenseMode": "windows-msvc-x64",
+
+    // tools\check.ps1 configures the build with the right x64 environment.
+    "cmake.configureOnOpen": false,
+    "cmake.configureOnEdit": false,
+    "cmake.automaticReconfigure": false
+}
