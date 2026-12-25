@@ -58,7 +58,8 @@ Unknown:
    uses made-up calibration and serial values. Unit tests and a local test client pass. No USB/IP driver
    or Steam has used it yet. Not included: motion, rumble output and audio.
    With `--device 5A` it passes on a real controller's input over Bluetooth. Tested on 2026-12-26: all 21
-   buttons and both sticks arrived. The sticks rest up to about 6% off the made-up centre.
+   buttons and both sticks arrived. Stick positions
+   are scaled with the controller's own calibration, and rest within about 2% of the virtual centre.
 3. **Steam test.** Once the new release passes review, install `usbip-win2` as described above, attach the virtual
    controller, and record what Steam shows.
 4. **Decide.** Only then plan our own UDE driver, or stop.

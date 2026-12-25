@@ -2,6 +2,7 @@
 
 #include "byte_writer.h"
 #include "switch2/emulation/descriptors.h"
+#include "switch2/emulation/stick_scaling.h"
 
 #include <array>
 
@@ -24,11 +25,11 @@ unsigned At(std::span<const std::byte> bytes, std::size_t offset)
     return std::to_integer<unsigned>(bytes[offset]);
 }
 
-// Centre 2048, and 1500 to either side. Matches the order in which SDL reads it.
+// Matches the order in which SDL reads it.
 Bytes StickCalibrationBlock()
 {
     Bytes block(0x28);
-    for (const unsigned value : {2048U, 1500U, 1500U})
+    for (const unsigned value : {kStickCentre, kStickRange, kStickRange})
     {
         // The same value for X and Y, 12 bits each.
         AppendByte(block, value);

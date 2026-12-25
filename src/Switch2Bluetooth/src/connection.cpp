@@ -213,6 +213,14 @@ std::expected<std::vector<GattCharacteristicInfo>, BluetoothError> DescribeChara
     return characteristics;
 }
 
+// Ready to send commands. Stops listening for replies when it is destroyed.
+struct CommandChannel
+{
+    gatt::GattCharacteristic commands{nullptr};
+    gatt::GattCharacteristic replies{nullptr};
+    gatt::GattCharacteristic::ValueChanged_revoker handler;
+};
+
 } // namespace
 
 struct ControllerConnection::Impl
@@ -233,10 +241,16 @@ struct ControllerConnection::Impl
     void RequestFasterLink();
     std::expected<gatt::GattCharacteristic, BluetoothError> FindCharacteristic(
         const winrt::guid& wanted, const std::string& what) const;
-    std::expected<void, BluetoothError> SendCommand(const gatt::GattCharacteristic& channel,
-                                                    std::span<const std::byte> command) const;
-    std::expected<void, BluetoothError> WaitForReply(std::span<const std::byte> command) const;
+    std::expected<CommandChannel, BluetoothError> OpenCommandChannel() const;
+    // Both return the reply, once the controller has accepted the command.
+    std::expected<std::vector<std::byte>, BluetoothError> SendCommand(
+        const CommandChannel& channel, std::span<const std::byte> command) const;
+    std::expected<std::vector<std::byte>, BluetoothError> WaitForReply(
+        std::span<const std::byte> command) const;
     std::expected<void, BluetoothError> EnableMotion() const;
+    std::expected<protocol::StickCalibration, BluetoothError> ReadStickCalibration(
+        const CommandChannel& channel, protocol::Stick stick) const;
+    std::expected<StickCalibrations, BluetoothError> ReadStickCalibration() const;
     std::expected<void, BluetoothError> Subscribe(InputReportKind kind, InputCallback callback);
     void StopInput() noexcept;
     void Close() noexcept;
@@ -382,19 +396,19 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(InputR
     return CheckStatus(*written, "turning on input notifications");
 }
 
-std::expected<void, BluetoothError> ControllerConnection::Impl::WaitForReply(
+std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::WaitForReply(
     std::span<const std::byte> command) const
 {
     const auto deadline = std::chrono::steady_clock::now() + kReplyTimeout;
     std::unique_lock lock(shared->replyMutex);
     while (true)
     {
-        for (const auto& reply : std::exchange(shared->replies, {}))
+        for (auto& reply : std::exchange(shared->replies, {}))
         {
             const auto accepted = protocol::CheckReply(command, reply);
             if (accepted)
             {
-                return {};
+                return std::move(reply);
             }
             if (accepted.error() == protocol::ReplyError::Rejected)
             {
@@ -418,8 +432,8 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::WaitForReply(
     }
 }
 
-std::expected<void, BluetoothError> ControllerConnection::Impl::SendCommand(
-    const gatt::GattCharacteristic& channel, std::span<const std::byte> command) const
+std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::SendCommand(
+    const CommandChannel& channel, std::span<const std::byte> command) const
 {
     {
         const std::scoped_lock lock(shared->replyMutex);
@@ -431,7 +445,7 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::SendCommand(
                       std::as_writable_bytes(std::span(buffer.data(), buffer.Length())).begin());
 
     const auto sent =
-        Await(channel.WriteValueAsync(buffer, gatt::GattWriteOption::WriteWithoutResponse),
+        Await(channel.commands.WriteValueAsync(buffer, gatt::GattWriteOption::WriteWithoutResponse),
               kGattTimeout, "sending a command", stopToken);
     if (!sent)
     {
@@ -439,12 +453,12 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::SendCommand(
     }
     if (const auto status = CheckStatus(*sent, "sending a command"); !status)
     {
-        return status;
+        return std::unexpected(status.error());
     }
     return WaitForReply(command);
 }
 
-std::expected<void, BluetoothError> ControllerConnection::Impl::EnableMotion() const
+std::expected<CommandChannel, BluetoothError> ControllerConnection::Impl::OpenCommandChannel() const
 {
     const auto channel = FindCharacteristic(kCommandUuid, "finding the command channel");
     if (!channel)
@@ -456,8 +470,7 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::EnableMotion() c
     {
         return std::unexpected(replies.error());
     }
-    // Revokes itself when this function returns.
-    const auto handler = replies->ValueChanged(
+    auto handler = replies->ValueChanged(
         winrt::auto_revoke,
         [state = shared](const auto& /*sender*/, const gatt::GattValueChangedEventArgs& arguments) {
             const auto buffer = arguments.CharacteristicValue();
@@ -479,16 +492,66 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::EnableMotion() c
     }
     if (const auto status = CheckStatus(*subscribed, "turning on command replies"); !status)
     {
-        return status;
+        return std::unexpected(status.error());
+    }
+    return CommandChannel{.commands = *channel, .replies = *replies, .handler = std::move(handler)};
+}
+
+std::expected<void, BluetoothError> ControllerConnection::Impl::EnableMotion() const
+{
+    const auto channel = OpenCommandChannel();
+    if (!channel)
+    {
+        return std::unexpected(channel.error());
     }
 
     constexpr std::uint8_t kFeatures =
         protocol::kButtonFeature | protocol::kStickFeature | protocol::kMotionFeature;
     if (const auto masked = SendCommand(*channel, protocol::MakeSetFeatureMask(kFeatures)); !masked)
     {
-        return masked;
+        return std::unexpected(masked.error());
     }
-    return SendCommand(*channel, protocol::MakeEnableFeatures(kFeatures));
+    return SendCommand(*channel, protocol::MakeEnableFeatures(kFeatures))
+        .transform([](const auto& /*reply*/) {});
+}
+
+std::expected<protocol::StickCalibration, BluetoothError> ControllerConnection::Impl::
+    ReadStickCalibration(const CommandChannel& channel, protocol::Stick stick) const
+{
+    const auto reply = SendCommand(channel, protocol::MakeReadStickCalibration(stick));
+    if (!reply)
+    {
+        return std::unexpected(reply.error());
+    }
+    const auto calibration = protocol::ParseStickCalibrationReply(stick, *reply);
+    if (!calibration)
+    {
+        return std::unexpected(
+            BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                           .detail = "unusable stick calibration" + FormatBytes(*reply)});
+    }
+    return *calibration;
+}
+
+std::expected<StickCalibrations, BluetoothError> ControllerConnection::Impl::ReadStickCalibration()
+    const
+{
+    const auto channel = OpenCommandChannel();
+    if (!channel)
+    {
+        return std::unexpected(channel.error());
+    }
+    const auto left = ReadStickCalibration(*channel, protocol::Stick::Left);
+    if (!left)
+    {
+        return std::unexpected(left.error());
+    }
+    const auto right = ReadStickCalibration(*channel, protocol::Stick::Right);
+    if (!right)
+    {
+        return std::unexpected(right.error());
+    }
+    return StickCalibrations{.left = *left, .right = *right};
 }
 
 void ControllerConnection::Impl::StopInput() noexcept
@@ -686,6 +749,18 @@ std::expected<void, BluetoothError> ControllerConnection::EnableMotion()
     try
     {
         return impl_->EnableMotion();
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
+}
+
+std::expected<StickCalibrations, BluetoothError> ControllerConnection::ReadStickCalibration()
+{
+    try
+    {
+        return impl_->ReadStickCalibration();
     }
     catch (const winrt::hresult_error& error)
     {

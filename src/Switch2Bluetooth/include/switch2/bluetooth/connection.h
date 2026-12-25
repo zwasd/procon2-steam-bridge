@@ -1,6 +1,7 @@
 #pragma once
 
 #include "switch2/bluetooth/types.h"
+#include "switch2/protocol/stick_calibration.h"
 
 #include <chrono>
 #include <cstddef>
@@ -57,13 +58,20 @@ struct InputReport
     std::vector<std::byte> data; // Raw report, without a report ID.
 };
 
+struct StickCalibrations
+{
+    protocol::StickCalibration left;
+    protocol::StickCalibration right;
+};
+
 // Called on a Windows thread-pool thread. It must return quickly and must not call back into
 // the ControllerConnection.
 using InputCallback = std::function<void(InputReport)>;
 
 // A direct GATT connection. It never pairs, because these controllers disconnect when a host
 // starts standard Bluetooth pairing. It writes only standard notification
-// settings and, if EnableMotion is called, the two commands that turn on motion data.
+// settings, the two commands that turn on motion data, and the two that read stick calibration.
+// Commands are sent only by EnableMotion and ReadStickCalibration.
 // A stop request ends any operation that is waiting for the controller.
 class ControllerConnection
 {
@@ -93,6 +101,9 @@ class ControllerConnection
     // Asks for buttons, sticks and motion in input reports. Fails if the controller rejects a
     // command or does not reply; the second command is sent only if the first is accepted.
     [[nodiscard]] std::expected<void, BluetoothError> EnableMotion();
+
+    // Reads the factory calibration of both sticks. This changes nothing on the controller.
+    [[nodiscard]] std::expected<StickCalibrations, BluetoothError> ReadStickCalibration();
 
   private:
     struct Impl;

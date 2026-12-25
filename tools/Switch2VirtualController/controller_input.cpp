@@ -2,6 +2,7 @@
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/scanner.h"
+#include "switch2/emulation/stick_scaling.h"
 
 #include <windows.h>
 
@@ -10,6 +11,7 @@
 #include <chrono>
 #include <exception>
 #include <expected>
+#include <format>
 #include <print>
 #include <string>
 #include <thread>
@@ -75,6 +77,29 @@ std::expected<std::optional<bluetooth::DiscoveredController>, std::string> FindC
     });
 }
 
+std::string Describe(const protocol::StickCalibration& calibration)
+{
+    const auto axis = [](const protocol::AxisCalibration& values) {
+        return std::format("{} (-{}, +{})", values.centre, values.rangeBelow, values.rangeAbove);
+    };
+    return std::format("X {}, Y {}", axis(calibration.x), axis(calibration.y));
+}
+
+// Nothing if it could not be read. The sticks still work then, but may rest slightly off centre.
+std::optional<bluetooth::StickCalibrations> ReadCalibration(ControllerConnection& connection)
+{
+    const auto calibration = connection.ReadStickCalibration();
+    if (!calibration)
+    {
+        std::println("Warning: using approximate stick calibration ({}).",
+                     Describe(calibration.error()));
+        return std::nullopt;
+    }
+    std::println("Stick calibration: left {}; right {}", Describe(calibration->left),
+                 Describe(calibration->right));
+    return *calibration;
+}
+
 std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
                                            const bluetooth::DiscoveredController& controller,
                                            const std::shared_ptr<core::LatestInput>& input)
@@ -84,11 +109,18 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
     {
         return std::unexpected(Describe(connection.error()));
     }
+    const auto calibration = ReadCalibration(*connection);
     // Shared, because the callback may outlive this function by a moment.
     const auto started = connection->StartInput(
-        bluetooth::InputReportKind::Common, [input](const bluetooth::InputReport& report) {
-            if (const auto state = protocol::ParseCommonInputReport(report.data); state)
+        bluetooth::InputReportKind::Common,
+        [input, calibration](const bluetooth::InputReport& report) {
+            if (auto state = protocol::ParseCommonInputReport(report.data); state)
             {
+                if (calibration)
+                {
+                    state->leftStick = ScaleStick(state->leftStick, calibration->left);
+                    state->rightStick = ScaleStick(state->rightStick, calibration->right);
+                }
                 input->Update(*state, report.receivedAt);
             }
         });

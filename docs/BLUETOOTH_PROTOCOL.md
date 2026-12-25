@@ -98,6 +98,15 @@ That turns on the reply channel (`c765a961-…`) and sends two to the command ch
 
 The format is published. Unknown: whether the setting outlasts the connection.
 
+When it uses a real controller, `Switch2VirtualController` sends two commands, which only read the controller's memory:
+
+- `02 91 01 01 00 08 00 00 00 00 00 00 80 30 01 00`: left stick calibration
+- `02 91 01 01 00 08 00 00 00 00 00 00 c0 30 01 00`: right stick calibration
+
+Observed (2026-12-26): the controller answered both with believable values. After scaling with them, the
+sticks rested within 33 of the virtual centre, 2048, compared with about 90 before. We do not read the
+calibration that a user can make on the console, which is stored elsewhere.
+
 `capture` keeps the PC awake while it runs. It fails if the link drops, reports stop arriving or the
 PC cannot keep up. Stopping with Ctrl+C is not a failure; the output says how the capture ended.
 
