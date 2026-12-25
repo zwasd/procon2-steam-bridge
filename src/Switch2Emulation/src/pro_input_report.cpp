@@ -2,6 +2,7 @@
 
 #include "byte_writer.h"
 #include "switch2/emulation/descriptors.h"
+#include "switch2/protocol/command.h"
 
 #include <array>
 
@@ -36,7 +37,8 @@ void AppendStick(Bytes& bytes, StickPosition stick)
 
 } // namespace
 
-std::vector<std::byte> MakeCommonReport(const protocol::CommonInputReport& state)
+std::vector<std::byte> MakeCommonReport(const protocol::CommonInputReport& state,
+                                        std::uint8_t enabledFeatures)
 {
     Bytes report{std::byte{0x05}};
     AppendLittle32(report, state.timestampMilliseconds);
@@ -46,12 +48,27 @@ std::vector<std::byte> MakeCommonReport(const protocol::CommonInputReport& state
     AppendStick(report, state.rightStick);
     AppendZeros(report, 15);
     AppendLittle16(report, state.batteryMillivolts);
+    if ((enabledFeatures & protocol::kMotionFeature) != 0)
+    {
+        const auto& motion = state.motion;
+        AppendZeros(report, 9);
+        AppendLittle32(report, motion.timestampMicroseconds);
+        AppendLittle16(report, static_cast<std::uint16_t>(motion.temperature));
+        for (const auto& axes : {motion.acceleration, motion.rotation})
+        {
+            for (const std::int16_t value : axes)
+            {
+                AppendLittle16(report, static_cast<std::uint16_t>(value));
+            }
+        }
+    }
     report.resize(kPacketSize);
     return report;
 }
 
 std::vector<std::byte> MakeProReport(const protocol::CommonInputReport& state, std::uint8_t counter,
-                                     std::uint8_t enabledFeatures)
+                                     std::uint8_t enabledFeatures,
+                                     std::span<const std::byte> motion)
 {
     std::uint32_t buttons = 0;
     for (std::size_t bit = 0; bit < kProButtons.size(); ++bit)
@@ -67,7 +84,10 @@ std::vector<std::byte> MakeProReport(const protocol::CommonInputReport& state, s
     AppendStick(report, state.leftStick);
     AppendStick(report, state.rightStick);
     AppendByte(report, (enabledFeatures & kRumbleFeature) != 0 ? 0x38 : 0x30);
-    report.resize(kPacketSize); // Leaves the motion length at zero.
+    AppendZeros(report, 2); // No NFC activity and no headset.
+    AppendByte(report, static_cast<unsigned>(motion.size()));
+    Append(report, motion);
+    report.resize(kPacketSize);
     return report;
 }
 

@@ -44,6 +44,8 @@ constexpr std::uint16_t kDefaultPort = 3241;
 // How often the published descriptors let the host ask for input.
 constexpr auto kReportInterval = 4ms;
 constexpr DWORD kSendTimeoutMilliseconds = 5000;
+// A client that connects but never attaches would keep others out.
+constexpr auto kAttachTimeout = 2s;
 constexpr SOCKET kNoSocket = INVALID_SOCKET;
 
 constexpr std::string_view kUsage =
@@ -55,10 +57,11 @@ USB/IP client to attach the controller to Windows.
 Options:
   --port N   Port to listen on (default 3241)
   --bluetooth
-             Use the buttons and sticks of a real controller, once it is in pairing
-             mode. Steam may turn these into mouse clicks and key presses.
+             Use the buttons, sticks and motion of a real Pro Controller 2, once it
+             is in pairing mode. Only that one is accepted until a restart. Steam may turn these into mouse clicks and key presses.
   --device 5A
-             The same, but only for the controller whose address ends like this
+             The same, but only for the controller whose address ends like this.
+             A full address is safer if other controllers are nearby.
   --demo     Press each button in turn and move the sticks. Steam may turn these
              into mouse clicks and key presses, so close other programs first.
 
@@ -282,7 +285,7 @@ std::expected<Socket, std::string> Listen(std::uint16_t port)
     return listener;
 }
 
-protocol::CommonInputReport DemoState(Clock::duration elapsed)
+core::ControllerState DemoState(Clock::duration elapsed)
 {
     using enum protocol::Button;
     static constexpr std::array kButtons{A,       B, X,  Y,  Up,        Down,      Left,
@@ -304,17 +307,17 @@ protocol::CommonInputReport DemoState(Clock::duration elapsed)
     state.leftStick = {.x = position(std::cos(angle)), .y = position(std::sin(angle))};
     state.rightStick = {.x = position(std::sin(angle)), .y = position(std::cos(angle))};
     state.batteryMillivolts = 4000;
-    return state;
+    return {.input = state, .motion = {}};
 }
 
 // What the host sees when no controller is connected.
-protocol::CommonInputReport RestingState()
+core::ControllerState RestingState()
 {
     protocol::CommonInputReport state;
     state.leftStick = {.x = 2048, .y = 2048};
     state.rightStick = {.x = 2048, .y = 2048};
     state.batteryMillivolts = 4000;
-    return state;
+    return {.input = state, .motion = {}};
 }
 
 void Serve(const Socket& client, const Options& options, const core::LatestInput& input)
@@ -347,6 +350,10 @@ void Serve(const Socket& client, const Options& options, const core::LatestInput
             {
                 break;
             }
+        }
+        if (!session.IsAttached() && Clock::now() - start > kAttachTimeout)
+        {
+            break;
         }
         if (Clock::now() >= nextReport)
         {
@@ -381,6 +388,21 @@ void Serve(const Socket& client, const Options& options, const core::LatestInput
     }
 }
 
+// Ends the Bluetooth thread even if an exception ends the server.
+class StopOnExit
+{
+  public:
+    StopOnExit() = default;
+    ~StopOnExit()
+    {
+        StopSource().request_stop();
+    }
+    StopOnExit(const StopOnExit&) = delete;
+    StopOnExit& operator=(const StopOnExit&) = delete;
+    StopOnExit(StopOnExit&&) = delete;
+    StopOnExit& operator=(StopOnExit&&) = delete;
+};
+
 std::expected<void, std::string> Run(const Options& options)
 {
     const Winsock winsock;
@@ -407,6 +429,7 @@ std::expected<void, std::string> Run(const Options& options)
             RunControllerInput(StopSource().get_token(), device, input);
         });
     }
+    const StopOnExit stopOnExit; // Destroyed before the thread, which waits for this.
     while (!StopRequested())
     {
         if (!listener->WaitForInput(200ms))

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "switch2/protocol/input_report.h"
+#include "switch2/core/controller_state.h"
 
 #include <chrono>
 #include <mutex>
@@ -19,15 +19,15 @@ class LatestInput
     // After this much silence its last state is no longer trusted.
     static constexpr std::chrono::milliseconds kMaximumAge{250};
 
-    void Update(const protocol::CommonInputReport& state, Clock::time_point receivedAt);
+    void Update(const ControllerState& state, Clock::time_point receivedAt);
     void Clear();
 
     // Nothing if there is no recent state, so that a lost connection cannot hold a button down.
-    [[nodiscard]] std::optional<protocol::CommonInputReport> Get(Clock::time_point now) const;
+    [[nodiscard]] std::optional<ControllerState> Get(Clock::time_point now) const;
 
   private:
     mutable std::mutex mutex_;
-    std::optional<protocol::CommonInputReport> state_;
+    std::optional<ControllerState> state_;
     Clock::time_point receivedAt_;
 };
 

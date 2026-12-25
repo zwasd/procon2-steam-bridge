@@ -1,7 +1,7 @@
 #pragma once
 
+#include "switch2/core/controller_state.h"
 #include "switch2/emulation/command_responder.h"
-#include "switch2/protocol/input_report.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -39,7 +39,7 @@ class VirtualController
     // The next input report, or nothing until the host has asked for input.
     [[nodiscard]] std::optional<std::vector<std::byte>> NextInputReport();
 
-    void SetState(const protocol::CommonInputReport& state);
+    void SetState(const core::ControllerState& state);
 
     // Messages about what the host did, for diagnosis.
     [[nodiscard]] std::vector<std::string> TakeMessages();
@@ -48,13 +48,17 @@ class VirtualController
     [[nodiscard]] std::optional<std::vector<std::byte>> HandleStandard(const SetupPacket& setup);
     [[nodiscard]] static std::optional<std::vector<std::byte>> GetDescriptor(
         const SetupPacket& setup);
+    [[nodiscard]] std::vector<std::byte> NextMotionPacket();
     void HandleCommand(std::span<const std::byte> command);
+    void Reset();
     void Report(std::string message);
 
     CommandResponder responder_;
-    protocol::CommonInputReport state_{.leftStick = {.x = 2048, .y = 2048},
-                                       .rightStick = {.x = 2048, .y = 2048},
-                                       .batteryMillivolts = 4000};
+    core::ControllerState state_{.input = {.leftStick = {.x = 2048, .y = 2048},
+                                           .rightStick = {.x = 2048, .y = 2048},
+                                           .batteryMillivolts = 4000},
+                                 .motion = {}};
+    std::optional<std::uint32_t> lastMotionTicks_;
     std::deque<std::vector<std::byte>> replies_; // One entry for each USB packet.
     std::vector<std::string> messages_;
     std::uint8_t configuration_{};

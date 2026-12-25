@@ -6,6 +6,8 @@ add_executable(Switch2Tests
     input_report_test.cpp
     latest_input_test.cpp
     link_monitor_test.cpp
+    motion_calibration_test.cpp
+    motion_test.cpp
     options_test.cpp
     report_statistics_test.cpp
     selection_test.cpp

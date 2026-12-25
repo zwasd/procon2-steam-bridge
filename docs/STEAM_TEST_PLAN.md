@@ -45,8 +45,9 @@ Observed (2026-12-25) with a real controller connected by USB:
 
 Unknown:
 
-- The extra descriptors that ask for WinUSB. The published notes do not show them.
-- The packed motion format in report `0x09`.
+- The real controller's descriptors that ask for WinUSB. Ours follow Microsoft's specification, and use the
+  request code and interface ID that Windows recorded for the real one.
+- Whether our motion data in report `0x09` is right. It follows how SDL reads it; a few fields are unknown.
 - How a real controller answers a command it does not know. Ours stays silent and prints the command.
 - The real reply to command `01`/`01`, which SDL sends. Ours only acknowledges it.
 
@@ -56,10 +57,14 @@ Unknown:
    full descriptors.
 2. **Virtual controller, no driver.** Built: `Switch2VirtualController` listens only on `127.0.0.1`, and
    uses made-up calibration and serial values. Unit tests and a local test client pass. No USB/IP driver
-   or Steam has used it yet. Not included: motion, rumble output and audio.
+   or Steam has used it yet. Not included: rumble output and audio.
    With `--device 5A` it passes on a real controller's input over Bluetooth. Tested on 2026-12-26: all 21
    buttons and both sticks arrived. Stick positions
    are scaled with the controller's own calibration, and rest within about 2% of the virtual centre.
+   Motion arrived too, decoded the way SDL does it: turns on all three axes had the right direction, and
+   gravity confirmed the two tilts. At rest it drifted less than 0.1 degrees per second.
+   It accepts only a Pro Controller 2, and after connecting only that same one until a restart. This is not
+   full protection: Bluetooth addresses can be faked, and the link is not paired.
 3. **Steam test.** Once the new release passes review, install `usbip-win2` as described above, attach the virtual
    controller, and record what Steam shows.
 4. **Decide.** Only then plan our own UDE driver, or stop.

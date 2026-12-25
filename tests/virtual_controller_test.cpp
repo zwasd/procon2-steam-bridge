@@ -202,19 +202,53 @@ TEST(VirtualControllerTest, DoesNotAnswerUnknownOrMalformedCommands)
     EXPECT_THAT(controller.TakeMessages(), Contains(HasSubstr("unrecognised command")));
 }
 
-TEST(VirtualControllerTest, LimitsUnreadReplies)
+TEST(VirtualControllerTest, ANewCommandReplacesAnUnreadReply)
 {
     VirtualController controller;
     for (int i = 0; i < 1000; ++i)
     {
         ASSERT_TRUE(controller.HandleOut(kCommandEndpoint, Bytes({7, 0x91, 0, 1, 0, 0, 0, 0})));
     }
-    int replies = 0;
-    while (controller.TakeCommandReply(64))
-    {
-        ++replies;
-    }
-    EXPECT_EQ(replies, 64);
+    EXPECT_TRUE(controller.TakeCommandReply(64).has_value());
+    EXPECT_FALSE(controller.TakeCommandReply(64).has_value());
+}
+
+TEST(VirtualControllerTest, APartlyReadReplyDoesNotShiftTheNextOne)
+{
+    VirtualController controller;
+    ASSERT_TRUE(controller.HandleOut(
+        kCommandEndpoint, Bytes({0x02, 0x91, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0x80, 0x30, 1, 0})));
+    ASSERT_TRUE(controller.TakeCommandReply(64).has_value()); // Leaves 16 bytes unread.
+
+    const auto next =
+        Exchange(controller, {0x02, 0x91, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0xC0, 0x30, 1, 0});
+
+    ASSERT_EQ(next.size(), 0x50U);
+    EXPECT_EQ(At(next, 12), 0xC0U);
+}
+
+TEST(VirtualControllerTest, PortResetStartsAfresh)
+{
+    VirtualController controller;
+    StartInput(controller, 0x05);
+    ASSERT_TRUE(controller.HandleControl(MakeSetup(0x00, 0x09, 1, 0, 0), {}).has_value());
+    ASSERT_TRUE(controller.NextInputReport().has_value());
+
+    EXPECT_FALSE(controller.HandleControl(MakeSetup(0x23, 0x03, 1, 1, 0), {}).has_value());
+    EXPECT_TRUE(controller.HandleControl(MakeSetup(0x23, 0x03, 4, 1, 0), {}).has_value());
+
+    EXPECT_FALSE(controller.NextInputReport().has_value());
+    EXPECT_EQ(controller.HandleControl(MakeSetup(0x80, 0x08, 0, 0, 1), {}), Bytes({0}));
+}
+
+TEST(VirtualControllerTest, ShortensLongCommandsInMessages)
+{
+    VirtualController controller;
+    ASSERT_TRUE(controller.HandleOut(kCommandEndpoint, std::vector<std::byte>(65536)));
+    const auto messages = controller.TakeMessages();
+    ASSERT_EQ(messages.size(), 1U);
+    EXPECT_LT(messages.front().size(), 300U);
+    EXPECT_THAT(messages.front(), HasSubstr("(65536 bytes)"));
 }
 
 TEST(ProInputReportTest, CommonReportSurvivesOurOwnParser)
@@ -225,8 +259,12 @@ TEST(ProInputReportTest, CommonReportSurvivesOurOwnParser)
     state.leftStick = {.x = 0x123, .y = 0x456};
     state.rightStick = {.x = 0xABC, .y = 0xDEF};
     state.batteryMillivolts = 3564;
+    state.motion = {.timestampMicroseconds = 0x0A0B0C0D,
+                    .temperature = 1,
+                    .acceleration = {1, -2, 4096},
+                    .rotation = {-5, 6, -7}};
 
-    const auto report = MakeCommonReport(state);
+    const auto report = MakeCommonReport(state, 0x07);
 
     ASSERT_EQ(report.size(), 64U);
     EXPECT_EQ(At(report, 0), 0x05U);
@@ -237,6 +275,9 @@ TEST(ProInputReportTest, CommonReportSurvivesOurOwnParser)
     EXPECT_EQ(parsed->leftStick.y, 0x456U);
     EXPECT_EQ(parsed->rightStick.x, 0xABCU);
     EXPECT_EQ(parsed->batteryMillivolts, 3564U);
+    EXPECT_EQ(parsed->motion.timestampMicroseconds, 0x0A0B0C0DU);
+    EXPECT_EQ(parsed->motion.acceleration, state.motion.acceleration);
+    EXPECT_EQ(parsed->motion.rotation, state.motion.rotation);
 }
 
 TEST(ProInputReportTest, PlacesSticksAndCounter)
@@ -245,7 +286,7 @@ TEST(ProInputReportTest, PlacesSticksAndCounter)
     state.leftStick = {.x = 0x123, .y = 0x456};
     state.rightStick = {.x = 0xABC, .y = 0xDEF};
 
-    const auto report = MakeProReport(state, 7, 0x27);
+    const auto report = MakeProReport(state, 7, 0x27, {});
 
     ASSERT_EQ(report.size(), 64U);
     EXPECT_EQ(At(report, 0), 0x09U);
@@ -272,7 +313,7 @@ TEST_P(ProButtonTest, HasItsPublishedBit)
     protocol::CommonInputReport state;
     state.buttons = std::to_underlying(GetParam().button);
 
-    const auto report = MakeProReport(state, 0, 0);
+    const auto report = MakeProReport(state, 0, 0, {});
 
     for (std::size_t offset = 3; offset < 6; ++offset)
     {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "switch2/bluetooth/types.h"
+#include "switch2/protocol/motion_calibration.h"
 #include "switch2/protocol/stick_calibration.h"
 
 #include <chrono>
@@ -70,8 +71,8 @@ using InputCallback = std::function<void(InputReport)>;
 
 // A direct GATT connection. It never pairs, because these controllers disconnect when a host
 // starts standard Bluetooth pairing. It writes only standard notification
-// settings, the two commands that turn on motion data, and the two that read stick calibration.
-// Commands are sent only by EnableMotion and ReadStickCalibration.
+// settings, the two commands that turn on motion data, and the three that read calibration.
+// Commands are sent only by EnableMotion, ReadStickCalibration and ReadRotationOffset.
 // A stop request ends any operation that is waiting for the controller.
 class ControllerConnection
 {
@@ -104,6 +105,8 @@ class ControllerConnection
 
     // Reads the factory calibration of both sticks. This changes nothing on the controller.
     [[nodiscard]] std::expected<StickCalibrations, BluetoothError> ReadStickCalibration();
+    // Reads what the motion sensor reports while still. This changes nothing on the controller.
+    [[nodiscard]] std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset();
 
   private:
     struct Impl;

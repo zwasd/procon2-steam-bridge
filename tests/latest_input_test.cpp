@@ -14,10 +14,10 @@ using namespace std::chrono_literals;
 
 constexpr LatestInput::Clock::time_point kStart{10s};
 
-protocol::CommonInputReport Pressing(protocol::Button button)
+ControllerState Pressing(protocol::Button button)
 {
-    protocol::CommonInputReport state;
-    state.buttons = std::to_underlying(button);
+    ControllerState state;
+    state.input.buttons = std::to_underlying(button);
     return state;
 }
 
@@ -35,8 +35,8 @@ TEST(LatestInputTest, ReturnsTheNewestState)
     const auto state = input.Get(kStart + 5ms);
 
     ASSERT_TRUE(state.has_value());
-    EXPECT_FALSE(state->IsPressed(protocol::Button::A));
-    EXPECT_TRUE(state->IsPressed(protocol::Button::B));
+    EXPECT_FALSE(state->input.IsPressed(protocol::Button::A));
+    EXPECT_TRUE(state->input.IsPressed(protocol::Button::B));
 }
 
 TEST(LatestInputTest, ForgetsAButtonWhenReportsStop)

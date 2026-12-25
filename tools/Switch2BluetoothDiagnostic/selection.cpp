@@ -73,6 +73,13 @@ bool IsReadyToConnect(const DiscoveredController& controller,
            (!selector || Matches(controller, *selector));
 }
 
+bool IsProControllerReady(const DiscoveredController& controller,
+                          const std::optional<DeviceSelector>& selector)
+{
+    return controller.advertisement.model == protocol::ControllerModel::ProController2 &&
+           IsReadyToConnect(controller, selector);
+}
+
 std::expected<DiscoveredController, std::string> ChooseController(
     std::span<const DiscoveredController> found, const std::optional<DeviceSelector>& selector)
 {

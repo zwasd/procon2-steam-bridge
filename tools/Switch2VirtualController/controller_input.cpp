@@ -2,6 +2,7 @@
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/scanner.h"
+#include "switch2/core/motion_tracker.h"
 #include "switch2/emulation/stick_scaling.h"
 
 #include <windows.h>
@@ -12,6 +13,7 @@
 #include <exception>
 #include <expected>
 #include <format>
+#include <numbers>
 #include <print>
 #include <string>
 #include <thread>
@@ -51,7 +53,7 @@ std::expected<std::optional<bluetooth::DiscoveredController>, std::string> FindC
         {.duration = kScanDuration,
          .onAdvertisement =
              [device](const auto& candidate) {
-                 return diagnostic::IsReadyToConnect(candidate, device);
+                 return diagnostic::IsProControllerReady(candidate, device);
              },
          // With no device named, check that there is only one to choose from.
          .settleTime = device ? 0ms : 1000ms},
@@ -63,7 +65,7 @@ std::expected<std::optional<bluetooth::DiscoveredController>, std::string> FindC
     std::vector<bluetooth::DiscoveredController> ready;
     for (const auto& controller : found->controllers)
     {
-        if (diagnostic::IsReadyToConnect(controller, device))
+        if (diagnostic::IsProControllerReady(controller, device))
         {
             ready.push_back(controller);
         }
@@ -100,9 +102,33 @@ std::optional<bluetooth::StickCalibrations> ReadCalibration(ControllerConnection
     return *calibration;
 }
 
+// Buttons and sticks still work if this fails.
+void StartMotion(ControllerConnection& connection, core::MotionTracker& tracker)
+{
+    tracker.Restart();
+    tracker.SetRotationOffset({});
+    if (const auto motion = connection.EnableMotion(); !motion)
+    {
+        std::println("Warning: motion is unavailable ({}).", Describe(motion.error()));
+        return;
+    }
+    const auto offset = connection.ReadRotationOffset();
+    if (!offset)
+    {
+        std::println("Warning: motion may drift ({}).", Describe(offset.error()));
+        return;
+    }
+    constexpr double kDegrees = 180.0 / std::numbers::pi;
+    std::println("Motion offset: X {:.2f}, Y {:.2f}, Z {:.2f} degrees per second",
+                 offset->at(0) * kDegrees, offset->at(1) * kDegrees, offset->at(2) * kDegrees);
+    tracker.SetRotationOffset(*offset);
+}
+
 std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
                                            const bluetooth::DiscoveredController& controller,
-                                           const std::shared_ptr<core::LatestInput>& input)
+                                           std::optional<diagnostic::DeviceSelector>& device,
+                                           const std::shared_ptr<core::LatestInput>& input,
+                                           const std::shared_ptr<core::MotionTracker>& tracker)
 {
     auto connection = ControllerConnection::Open(controller, stopToken);
     if (!connection)
@@ -110,10 +136,11 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
         return std::unexpected(Describe(connection.error()));
     }
     const auto calibration = ReadCalibration(*connection);
+    StartMotion(*connection, *tracker);
     // Shared, because the callback may outlive this function by a moment.
     const auto started = connection->StartInput(
         bluetooth::InputReportKind::Common,
-        [input, calibration](const bluetooth::InputReport& report) {
+        [input, tracker, calibration](const bluetooth::InputReport& report) {
             if (auto state = protocol::ParseCommonInputReport(report.data); state)
             {
                 if (calibration)
@@ -121,7 +148,9 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
                     state->leftStick = ScaleStick(state->leftStick, calibration->left);
                     state->rightStick = ScaleStick(state->rightStick, calibration->right);
                 }
-                input->Update(*state, report.receivedAt);
+                tracker->Add(state->motion);
+                state->motion.rotation = tracker->State().rotation;
+                input->Update({.input = *state, .motion = tracker->State()}, report.receivedAt);
             }
         });
     if (!started)
@@ -129,6 +158,8 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
         return std::unexpected(Describe(started.error()));
     }
     std::println("Controller connected.");
+    // From now on accept only this one. Another nearby must not take over if the link is lost.
+    device = diagnostic::DeviceSelector{.address = controller.address, .lastByteOnly = false};
     while (!stopToken.stop_requested() && !connection->WasDisconnected())
     {
         std::this_thread::sleep_for(50ms);
@@ -144,9 +175,11 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
 }
 
 void ConnectRepeatedly(const std::stop_token& stopToken,
-                       const std::optional<diagnostic::DeviceSelector>& device,
+                       std::optional<diagnostic::DeviceSelector> device,
                        const std::shared_ptr<core::LatestInput>& input)
 {
+    // Kept between connections, so that the orientation does not jump.
+    const auto tracker = std::make_shared<core::MotionTracker>();
     bool prompt = true;
     while (!stopToken.stop_requested())
     {
@@ -161,7 +194,7 @@ void ConnectRepeatedly(const std::stop_token& stopToken,
             continue; // Keep waiting quietly.
         }
         const auto result = found
-                                ? CopyInput(stopToken, **found, input)
+                                ? CopyInput(stopToken, **found, device, input, tracker)
                                 : std::expected<void, std::string>(std::unexpected(found.error()));
         if (!result && !stopToken.stop_requested())
         {

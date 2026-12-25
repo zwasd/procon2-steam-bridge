@@ -1,5 +1,7 @@
 #include "switch2/protocol/command.h"
 
+#include "switch2/protocol/motion_calibration.h"
+
 #include <algorithm>
 #include <iterator>
 #include <vector>
@@ -47,6 +49,16 @@ TEST(CommandTest, IgnoresRepliesToOtherCommands)
     EXPECT_EQ(CheckReply(command, command), unrelated);
     EXPECT_EQ(CheckReply(command, Bytes({0x0C, 0x01, 0x01, 0x02, 0x10, 0x78, 0})), unrelated);
     EXPECT_EQ(CheckReply(command, {}), unrelated);
+}
+
+TEST(CommandTest, IgnoresALateReplyToAnotherMemoryRead)
+{
+    const auto command = MakeReadRotationOffset();
+    auto reply = Bytes({0x02, 0x01, 0x01, 0x01, 0x10, 0x78, 0, 0, 0x40, 0, 0, 0, 0xC0, 0x30, 1, 0});
+    EXPECT_EQ(CheckReply(command, reply), std::unexpected(ReplyError::Unrelated));
+
+    reply[12] = std::byte{0x40};
+    EXPECT_TRUE(CheckReply(command, reply).has_value());
 }
 
 TEST(CommandTest, TreatsAnyOtherAcknowledgementAsRejection)

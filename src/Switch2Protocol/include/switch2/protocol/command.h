@@ -15,6 +15,7 @@ inline constexpr std::uint8_t kStickFeature = 0x02;
 inline constexpr std::uint8_t kMotionFeature = 0x04;
 
 using FeatureCommand = std::array<std::byte, 12>;
+using ReadCommand = std::array<std::byte, 16>;
 
 // Chooses which features MakeEnableFeatures may turn on. It must be sent first.
 [[nodiscard]] FeatureCommand MakeSetFeatureMask(std::uint8_t features);

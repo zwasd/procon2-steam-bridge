@@ -1,6 +1,7 @@
 #pragma once
 
-#include <array>
+#include "switch2/protocol/command.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -32,10 +33,7 @@ enum class Stick : std::uint8_t
     Right,
 };
 
-using ReadCommand = std::array<std::byte, 16>;
-
-// Reads the factory calibration from the controller's memory. These are the only two places that
-// this library can read, and it cannot write to any.
+// Reads the factory calibration from the controller's memory.
 [[nodiscard]] ReadCommand MakeReadStickCalibration(Stick stick);
 
 // Nothing if the reply has the wrong form, is for the other stick, or holds values that no

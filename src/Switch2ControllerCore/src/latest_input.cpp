@@ -3,7 +3,7 @@
 namespace switch2::core
 {
 
-void LatestInput::Update(const protocol::CommonInputReport& state, Clock::time_point receivedAt)
+void LatestInput::Update(const ControllerState& state, Clock::time_point receivedAt)
 {
     const std::scoped_lock lock(mutex_);
     state_ = state;
@@ -16,7 +16,7 @@ void LatestInput::Clear()
     state_.reset();
 }
 
-std::optional<protocol::CommonInputReport> LatestInput::Get(Clock::time_point now) const
+std::optional<ControllerState> LatestInput::Get(Clock::time_point now) const
 {
     const std::scoped_lock lock(mutex_);
     if (!state_ || now - receivedAt_ > kMaximumAge)

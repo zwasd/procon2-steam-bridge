@@ -75,6 +75,24 @@ TEST(SelectionTest, IsReadyOnlyInPairingModeAndWhenSelected)
     EXPECT_FALSE(IsReadyToConnect(reconnecting, selected));
 }
 
+TEST(SelectionTest, VirtualControllerAcceptsOnlyAProController)
+{
+    using protocol::ControllerModel;
+    auto controller = MakeController(0x10);
+    for (const auto model : {ControllerModel::Unknown, ControllerModel::JoyCon2Left,
+                             ControllerModel::JoyCon2Right, ControllerModel::GameCubeController})
+    {
+        controller.advertisement.model = model;
+        EXPECT_FALSE(IsProControllerReady(controller, std::nullopt));
+    }
+    controller.advertisement.model = ControllerModel::ProController2;
+    EXPECT_TRUE(IsProControllerReady(controller, std::nullopt));
+
+    // Once connected, another controller with the same last byte is refused.
+    controller.address = 0x0102030405AAULL;
+    EXPECT_FALSE(IsProControllerReady(controller, DeviceSelector{.address = 0x0102030406AAULL}));
+}
+
 TEST(SelectionTest, RefusesToGuess)
 {
     const std::array two{MakeController(0x10), MakeController(0x20)};

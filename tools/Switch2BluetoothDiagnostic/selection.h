@@ -26,6 +26,10 @@ struct DeviceSelector
 [[nodiscard]] bool IsReadyToConnect(const bluetooth::DiscoveredController& controller,
                                     const std::optional<DeviceSelector>& selector);
 
+// The same, but only for the model that the virtual controller imitates.
+[[nodiscard]] bool IsProControllerReady(const bluetooth::DiscoveredController& controller,
+                                        const std::optional<DeviceSelector>& selector);
+
 // Without a selector, accepts only a single controller that is in pairing mode, so that a
 // neighbour's controller looking for its own console is never used by accident.
 [[nodiscard]] std::expected<bluetooth::DiscoveredController, std::string> ChooseController(

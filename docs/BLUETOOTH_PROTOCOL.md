@@ -74,7 +74,8 @@ Service `ab7de9be-89fe-49ad-828f-118f09df7fd0`. All published.
   301 with it off. Unknown: whether motion is the cause.
 - Unknown: the temperature scale. The raw value stayed near 1.
 - Unknown: whether report 0x09 starts without a setup command.
-- Unknown: the packed motion format in report 0x09.
+- The packed motion format in report 0x09 is known only from how SDL reads it. We have not checked it
+  against a real controller, and a few fields are unknown.
 
 ## Hardware test
 
@@ -98,14 +99,21 @@ That turns on the reply channel (`c765a961-…`) and sends two to the command ch
 
 The format is published. Unknown: whether the setting outlasts the connection.
 
-When it uses a real controller, `Switch2VirtualController` sends two commands, which only read the controller's memory:
+When it uses a real controller, `Switch2VirtualController` sends five commands: the two above, and three
+that only read the controller's memory:
 
 - `02 91 01 01 00 08 00 00 00 00 00 00 80 30 01 00`: left stick calibration
 - `02 91 01 01 00 08 00 00 00 00 00 00 c0 30 01 00`: right stick calibration
+- `02 91 01 01 00 08 00 00 00 00 00 00 40 30 01 00`: motion sensor offset
 
-Observed (2026-12-26): the controller answered both with believable values. After scaling with them, the
+Observed (2026-12-26): the controller answered both stick reads with believable values. After scaling with them, the
 sticks rested within 33 of the virtual centre, 2048, compared with about 90 before. We do not read the
 calibration that a user can make on the console, which is stored elsewhere.
+
+Observed (2026-12-26): the stored motion offset was -0.40, -0.07 and 0.15 degrees per second, but at rest
+the sensor then read about -1.3, -0.9 and 0.2. A day earlier it read 0.1, -1.2 and 0.3. The offset changes
+between sessions, so we also measure it whenever the controller lies still. That cut the drift from about 0.9 to less than
+0.1 degrees per second.
 
 `capture` keeps the PC awake while it runs. It fails if the link drops, reports stop arriving or the
 PC cannot keep up. Stopping with Ctrl+C is not a failure; the output says how the capture ended.

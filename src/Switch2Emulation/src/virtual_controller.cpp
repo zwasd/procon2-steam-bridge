@@ -2,7 +2,9 @@
 
 #include "byte_writer.h"
 #include "switch2/emulation/descriptors.h"
+#include "switch2/emulation/motion_packet.h"
 #include "switch2/emulation/pro_input_report.h"
+#include "switch2/protocol/command.h"
 
 #include <algorithm>
 #include <format>
@@ -14,9 +16,9 @@ namespace switch2::emulation
 namespace
 {
 
-// A host that misbehaves must not make these grow without limit.
-constexpr std::size_t kMaximumReplies = 64;
+// A host that misbehaves must not fill the memory or the screen.
 constexpr std::size_t kMaximumMessages = 100;
+constexpr std::size_t kMaximumPrintedBytes = 64;
 
 constexpr unsigned Key(unsigned requestType, unsigned request)
 {
@@ -26,9 +28,13 @@ constexpr unsigned Key(unsigned requestType, unsigned request)
 std::string FormatBytes(std::span<const std::byte> bytes)
 {
     std::string text;
-    for (const std::byte value : bytes)
+    for (const std::byte value : bytes.first(std::min(bytes.size(), kMaximumPrintedBytes)))
     {
         std::format_to(std::back_inserter(text), " {:02x}", std::to_integer<unsigned>(value));
+    }
+    if (bytes.size() > kMaximumPrintedBytes)
+    {
+        std::format_to(std::back_inserter(text), " ... ({} bytes)", bytes.size());
     }
     return text;
 }
@@ -86,6 +92,13 @@ std::optional<std::vector<std::byte>> VirtualController::HandleStandard(const Se
     case Key(0x01, 0x0B): // Each interface has only its default setting.
         return setup.value == 0 && setup.index < kInterfaceCount ? std::optional(Bytes{})
                                                                  : std::nullopt;
+    case Key(0x23, 0x03): // USB/IP clients send a port reset to the device itself.
+        if (setup.value != 0x0004)
+        {
+            return std::nullopt;
+        }
+        Reset();
+        return Bytes{};
     case Key(0x02, 0x01): // Clear an endpoint halt.
     case Key(0x21, 0x0A): // Set the HID idle rate.
         return Bytes{};
@@ -154,6 +167,8 @@ bool VirtualController::HandleOut(std::uint8_t endpoint, std::span<const std::by
 
 void VirtualController::HandleCommand(std::span<const std::byte> command)
 {
+    // Each command has one reply. If the host gave up on the last one, it must not read it now.
+    replies_.clear();
     const bool wasStarted = responder_.IsInputStarted();
     const auto reply = responder_.Handle(command);
     if (!reply)
@@ -168,15 +183,22 @@ void VirtualController::HandleCommand(std::span<const std::byte> command)
     }
     for (std::span<const std::byte> rest(*reply); !rest.empty();)
     {
-        if (replies_.size() >= kMaximumReplies)
-        {
-            Report("reply dropped, because the host is not reading");
-            return;
-        }
         const auto packet = rest.first(std::min(rest.size(), kPacketSize));
         replies_.emplace_back(packet.begin(), packet.end());
         rest = rest.subspan(packet.size());
     }
+}
+
+// The input state stays, because it belongs to the real controller.
+void VirtualController::Reset()
+{
+    responder_ = {};
+    replies_.clear();
+    lastMotionTicks_.reset();
+    configuration_ = 0;
+    counter_ = 0;
+    rumbleSeen_ = false;
+    Report("the host reset the controller");
 }
 
 std::optional<std::vector<std::byte>> VirtualController::TakeCommandReply(std::size_t maximumSize)
@@ -210,12 +232,28 @@ std::optional<std::vector<std::byte>> VirtualController::NextInputReport()
     }
     if (responder_.SelectedReport() == 0x05)
     {
-        return MakeCommonReport(state_);
+        return MakeCommonReport(state_.input, responder_.EnabledFeatures());
     }
-    return MakeProReport(state_, counter_++, responder_.EnabledFeatures());
+    const auto motion = NextMotionPacket();
+    return MakeProReport(state_.input, counter_++, responder_.EnabledFeatures(), motion);
 }
 
-void VirtualController::SetState(const protocol::CommonInputReport& state)
+// Empty if motion is off or nothing new has arrived. A real controller also sends reports without
+// motion data.
+std::vector<std::byte> VirtualController::NextMotionPacket()
+{
+    const auto& motion = state_.motion;
+    if (!motion.isPresent || (responder_.EnabledFeatures() & protocol::kMotionFeature) == 0 ||
+        lastMotionTicks_ == motion.ticks)
+    {
+        return {};
+    }
+    const std::uint32_t elapsed = lastMotionTicks_ ? motion.ticks - *lastMotionTicks_ : 1;
+    lastMotionTicks_ = motion.ticks;
+    return MakeMotionPacket(motion, elapsed);
+}
+
+void VirtualController::SetState(const core::ControllerState& state)
 {
     state_ = state;
 }

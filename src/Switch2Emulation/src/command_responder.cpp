@@ -142,7 +142,8 @@ std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const s
         }
         else if (At(command, 3) == 0x04)
         {
-            enabledFeatures_ |= static_cast<std::uint8_t>(features & featureMask_);
+            // Replaces the earlier choice: SDL turns motion off by sending the others again.
+            enabledFeatures_ = static_cast<std::uint8_t>(features & featureMask_);
         }
         else
         {

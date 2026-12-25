@@ -251,6 +251,7 @@ struct ControllerConnection::Impl
     std::expected<protocol::StickCalibration, BluetoothError> ReadStickCalibration(
         const CommandChannel& channel, protocol::Stick stick) const;
     std::expected<StickCalibrations, BluetoothError> ReadStickCalibration() const;
+    std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset() const;
     std::expected<void, BluetoothError> Subscribe(InputReportKind kind, InputCallback callback);
     void StopInput() noexcept;
     void Close() noexcept;
@@ -554,6 +555,29 @@ std::expected<StickCalibrations, BluetoothError> ControllerConnection::Impl::Rea
     return StickCalibrations{.left = *left, .right = *right};
 }
 
+std::expected<protocol::RotationOffset, BluetoothError> ControllerConnection::Impl::
+    ReadRotationOffset() const
+{
+    const auto channel = OpenCommandChannel();
+    if (!channel)
+    {
+        return std::unexpected(channel.error());
+    }
+    const auto reply = SendCommand(*channel, protocol::MakeReadRotationOffset());
+    if (!reply)
+    {
+        return std::unexpected(reply.error());
+    }
+    const auto offset = protocol::ParseRotationOffsetReply(*reply);
+    if (!offset)
+    {
+        return std::unexpected(
+            BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                           .detail = "unusable motion calibration" + FormatBytes(*reply)});
+    }
+    return *offset;
+}
+
 void ControllerConnection::Impl::StopInput() noexcept
 {
     if (!inputCharacteristic)
@@ -761,6 +785,18 @@ std::expected<StickCalibrations, BluetoothError> ControllerConnection::ReadStick
     try
     {
         return impl_->ReadStickCalibration();
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
+}
+
+std::expected<protocol::RotationOffset, BluetoothError> ControllerConnection::ReadRotationOffset()
+{
+    try
+    {
+        return impl_->ReadRotationOffset();
     }
     catch (const winrt::hresult_error& error)
     {
