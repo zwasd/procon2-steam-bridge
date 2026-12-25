@@ -155,14 +155,25 @@ bool VirtualController::HandleOut(std::uint8_t endpoint, std::span<const std::by
     }
     if (endpoint == kHidEndpoint)
     {
-        if (!rumbleSeen_)
-        {
-            rumbleSeen_ = true;
-            Report("the host sent its first output report (rumble)");
-        }
+        HandleRumble(data);
         return true;
     }
     return false;
+}
+
+// Says only once per kind what arrived, because there can be 80 of these each second.
+void VirtualController::HandleRumble(std::span<const std::byte> report)
+{
+    const auto rumble = protocol::ParseUsbRumbleReport(report);
+    bool& seen = rumble ? rumbleSeen_ : unknownRumbleSeen_;
+    if (!std::exchange(seen, true))
+    {
+        Report((rumble ? "first rumble:" : "unknown rumble, not passed on:") + FormatBytes(report));
+    }
+    if (rumble)
+    {
+        rumble_ = rumble;
+    }
 }
 
 void VirtualController::HandleCommand(std::span<const std::byte> command)
@@ -197,7 +208,9 @@ void VirtualController::Reset()
     lastMotionTicks_.reset();
     configuration_ = 0;
     counter_ = 0;
+    rumble_ = protocol::MakeRumble(0);
     rumbleSeen_ = false;
+    unknownRumbleSeen_ = false;
     Report("the host reset the controller");
 }
 
@@ -251,6 +264,11 @@ std::vector<std::byte> VirtualController::NextMotionPacket()
     const std::uint32_t elapsed = lastMotionTicks_ ? motion.ticks - *lastMotionTicks_ : 1;
     lastMotionTicks_ = motion.ticks;
     return MakeMotionPacket(motion, elapsed);
+}
+
+std::optional<protocol::Rumble> VirtualController::TakeRumble()
+{
+    return std::exchange(rumble_, std::nullopt);
 }
 
 void VirtualController::SetState(const core::ControllerState& state)

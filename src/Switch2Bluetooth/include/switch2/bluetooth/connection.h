@@ -2,6 +2,7 @@
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/motion_calibration.h"
+#include "switch2/protocol/rumble.h"
 #include "switch2/protocol/stick_calibration.h"
 
 #include <chrono>
@@ -71,7 +72,7 @@ using InputCallback = std::function<void(InputReport)>;
 
 // A direct GATT connection. It never pairs, because these controllers disconnect when a host
 // starts standard Bluetooth pairing. It writes only standard notification
-// settings, the two commands that turn on motion data, and the three that read calibration.
+// settings, the two commands that turn on motion data, the three that read calibration, and rumble.
 // Commands are sent only by EnableMotion, ReadStickCalibration and ReadRotationOffset.
 // A stop request ends any operation that is waiting for the controller.
 class ControllerConnection
@@ -107,6 +108,11 @@ class ControllerConnection
     [[nodiscard]] std::expected<StickCalibrations, BluetoothError> ReadStickCalibration();
     // Reads what the motion sensor reports while still. This changes nothing on the controller.
     [[nodiscard]] std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset();
+
+    // Pro Controller 2 only; fails on others, which lack the characteristic. The controller does
+    // not confirm it. Works after a stop request too, so that a vibration can always be ended.
+    [[nodiscard]] std::expected<void, BluetoothError> SendRumble(
+        const protocol::RumbleReport& report);
 
   private:
     struct Impl;

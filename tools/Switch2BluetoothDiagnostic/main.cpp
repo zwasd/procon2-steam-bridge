@@ -5,6 +5,7 @@
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/scanner.h"
+#include "switch2/protocol/rumble.h"
 
 #include <windows.h>
 
@@ -41,6 +42,11 @@ using Result = std::expected<void, std::string>;
 constexpr std::size_t kMaximumCaptureBytes = std::size_t{1024} * 1024 * 1024;
 
 constexpr auto kPairingModeWait = 30s;
+
+constexpr std::uint16_t kTestAmplitude = protocol::kMaximumRumbleAmplitude / 10 - 1;
+constexpr auto kTestDuration = 500ms;
+constexpr auto kRumbleInterval = 15ms;
+constexpr int kStopReports = 5;
 
 std::stop_source& StopSource()
 {
@@ -483,6 +489,56 @@ Result Capture(const Options& options)
     return CheckCapture(end, statistics, queue->Dropped());
 }
 
+Result Rumble(const Options& options)
+{
+    auto connection = ConnectToController(options);
+    if (!connection)
+    {
+        return std::unexpected(connection.error());
+    }
+    std::uint8_t sequence = 0;
+    const auto send = [&](std::uint16_t amplitude) {
+        const auto next = std::chrono::steady_clock::now() + kRumbleInterval;
+        auto sent = connection->SendRumble(
+            protocol::MakeRumbleReport(sequence++, protocol::MakeRumble(amplitude)));
+        std::this_thread::sleep_until(next);
+        return sent;
+    };
+
+    std::println("Vibrating weakly for {}...", kTestDuration);
+    // The first report also looks up the characteristic, which can take half a second.
+    auto vibrated = send(kTestAmplitude);
+    int reports = 1;
+    const auto start = std::chrono::steady_clock::now();
+    while (vibrated && !StopSource().stop_requested() &&
+           std::chrono::steady_clock::now() - start < kTestDuration)
+    {
+        vibrated = send(kTestAmplitude);
+        ++reports;
+    }
+    // Sent even after an error, and repeated because the controller does not confirm them.
+    int stops = 0;
+    for (int i = 0; i < kStopReports; ++i)
+    {
+        stops += send(0) ? 1 : 0;
+    }
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    std::println("Sent {} rumble and {} of {} stop reports in {:.2f} s.", reports, stops,
+                 kStopReports, elapsed.count());
+    // Lets the last reports leave before the link closes.
+    std::this_thread::sleep_for(200ms);
+    if (!vibrated)
+    {
+        return std::unexpected(Describe(vibrated.error()));
+    }
+    if (stops == 0)
+    {
+        return std::unexpected("could not send the stop report; if the controller still vibrates, "
+                               "hold its sync button to turn it off");
+    }
+    return {};
+}
+
 Result Execute(const Options& options)
 {
     try
@@ -495,6 +551,8 @@ Result Execute(const Options& options)
             return Inspect(options);
         case Command::Capture:
             return Capture(options);
+        case Command::Rumble:
+            return Rumble(options);
         case Command::Help:
             break;
         }

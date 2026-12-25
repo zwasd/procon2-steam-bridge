@@ -75,6 +75,15 @@ TEST(OptionsTest, SendsCommandsOnlyWhenAsked)
     EXPECT_EQ(motion->duration, 5s);
 }
 
+TEST(OptionsTest, RumbleTakesOnlyADevice)
+{
+    const auto options = ParseOptions(Arguments{"rumble", "--device", "5F"});
+
+    ASSERT_TRUE(options.has_value());
+    EXPECT_EQ(options->command, Command::Rumble);
+    EXPECT_TRUE(options->device.has_value());
+}
+
 class InvalidOptionsTest : public testing::TestWithParam<Arguments>
 {
 };
@@ -97,7 +106,7 @@ INSTANTIATE_TEST_SUITE_P(
                     Arguments{"inspect", "--seconds", "5"}, Arguments{"scan", "--report", "05"},
                     Arguments{"scan", "--seconds", "86401"}, Arguments{"capture", "--report", "07"},
                     Arguments{"capture", "--output", ""}, Arguments{"scan", "--unknown", "1"},
-                    Arguments{"inspect", "--motion"},
+                    Arguments{"inspect", "--motion"}, Arguments{"rumble", "--seconds", "5"},
                     Arguments{"capture", "--motion", "--report", "09"}));
 
 } // namespace

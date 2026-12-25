@@ -1,6 +1,7 @@
 #include "controller_input.h"
 
 #include "switch2/core/latest_input.h"
+#include "switch2/core/latest_rumble.h"
 #include "switch2/emulation/usbip_session.h"
 
 #include <winsock2.h>
@@ -57,8 +58,9 @@ USB/IP client to attach the controller to Windows.
 Options:
   --port N   Port to listen on (default 3241)
   --bluetooth
-             Use the buttons, sticks and motion of a real Pro Controller 2, once it
-             is in pairing mode. Only that one is accepted until a restart. Steam may turn these into mouse clicks and key presses.
+             Use the buttons, sticks, motion and rumble of a real Pro Controller 2,
+             once it is in pairing mode. Only that one is accepted until a restart.
+             Steam may turn these into mouse clicks and key presses.
   --device 5A
              The same, but only for the controller whose address ends like this.
              A full address is safer if other controllers are nearby.
@@ -320,7 +322,8 @@ core::ControllerState RestingState()
     return {.input = state, .motion = {}};
 }
 
-void Serve(const Socket& client, const Options& options, const core::LatestInput& input)
+void Serve(const Socket& client, const Options& options, const core::LatestInput& input,
+           core::LatestRumble& rumble)
 {
     const DWORD sendTimeout = kSendTimeoutMilliseconds;
     const BOOL noDelay = TRUE;
@@ -350,6 +353,10 @@ void Serve(const Socket& client, const Options& options, const core::LatestInput
             {
                 break;
             }
+        }
+        if (const auto wanted = session.Controller().TakeRumble(); wanted)
+        {
+            rumble.Set(*wanted, Clock::now());
         }
         if (!session.IsAttached() && Clock::now() - start > kAttachTimeout)
         {
@@ -382,6 +389,7 @@ void Serve(const Socket& client, const Options& options, const core::LatestInput
             std::println("  {}", message);
         }
     }
+    rumble.Clear();
     if (announced)
     {
         std::println("Detached.");
@@ -422,11 +430,12 @@ std::expected<void, std::string> Run(const Options& options)
     std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
                  kBusId);
     const auto input = std::make_shared<core::LatestInput>();
+    core::LatestRumble rumble; // Outlives the thread below.
     std::jthread bluetoothThread;
     if (options.bluetooth)
     {
-        bluetoothThread = std::jthread([device = options.device, input] {
-            RunControllerInput(StopSource().get_token(), device, input);
+        bluetoothThread = std::jthread([device = options.device, input, &rumble] {
+            RunControllerInput(StopSource().get_token(), device, input, rumble);
         });
     }
     const StopOnExit stopOnExit; // Destroyed before the thread, which waits for this.
@@ -439,7 +448,7 @@ std::expected<void, std::string> Run(const Options& options)
         const Socket client(accept(listener->Get(), nullptr, nullptr));
         if (client.IsValid())
         {
-            Serve(client, options, *input);
+            Serve(client, options, *input, rumble);
         }
     }
     std::println("Stopped.");

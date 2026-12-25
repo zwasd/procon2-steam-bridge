@@ -10,6 +10,7 @@ add_executable(Switch2Tests
     motion_test.cpp
     options_test.cpp
     report_statistics_test.cpp
+    rumble_test.cpp
     selection_test.cpp
     stick_calibration_test.cpp
     usbip_session_test.cpp

@@ -35,10 +35,13 @@ constexpr winrt::guid kProControllerInputUuid{"7492866c-ec3e-4619-8258-32755ffcc
 constexpr winrt::guid kCommandUuid{"649d4ac9-8eb7-4e6c-af44-1ea54fe5f005"};
 constexpr winrt::guid kCommandReplyUuid{"c765a961-d9d8-4d36-a20a-5315b111836a"};
 
+constexpr winrt::guid kProControllerRumbleUuid{"cc483f51-9258-427d-a939-630c31f72b05"};
+
 constexpr auto kConnectTimeout = 20s;
 constexpr auto kGattTimeout = 10s;
 constexpr auto kListingTimeout = 60s;
 constexpr auto kReplyTimeout = 3s;
+constexpr auto kRumbleTimeout = 500ms;
 constexpr std::size_t kMaximumReplies = 16;
 
 // Outlives the connection if a Windows callback is still running when it closes.
@@ -61,6 +64,15 @@ std::string FormatBytes(std::span<const std::byte> bytes)
         std::format_to(std::back_inserter(text), " {:02x}", std::to_integer<unsigned>(value));
     }
     return text;
+}
+
+winrt::Windows::Storage::Streams::Buffer ToBuffer(std::span<const std::byte> bytes)
+{
+    winrt::Windows::Storage::Streams::Buffer buffer(static_cast<std::uint32_t>(bytes.size()));
+    buffer.Length(buffer.Capacity());
+    std::ranges::copy(bytes,
+                      std::as_writable_bytes(std::span(buffer.data(), buffer.Length())).begin());
+    return buffer;
 }
 
 std::string FormatUuid(const winrt::guid& uuid)
@@ -231,6 +243,7 @@ struct ControllerConnection::Impl
     wdb::BluetoothLEPreferredConnectionParametersRequest parameterRequest{nullptr};
     std::vector<gatt::GattDeviceService> services;
     gatt::GattCharacteristic inputCharacteristic{nullptr};
+    gatt::GattCharacteristic rumbleCharacteristic{nullptr};
     winrt::event_token inputToken{};
     winrt::event_token statusToken{};
     std::shared_ptr<SharedState> shared = std::make_shared<SharedState>();
@@ -252,6 +265,7 @@ struct ControllerConnection::Impl
         const CommandChannel& channel, protocol::Stick stick) const;
     std::expected<StickCalibrations, BluetoothError> ReadStickCalibration() const;
     std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset() const;
+    std::expected<void, BluetoothError> SendRumble(const protocol::RumbleReport& report);
     std::expected<void, BluetoothError> Subscribe(InputReportKind kind, InputCallback callback);
     void StopInput() noexcept;
     void Close() noexcept;
@@ -440,14 +454,9 @@ std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl
         const std::scoped_lock lock(shared->replyMutex);
         shared->replies.clear();
     }
-    winrt::Windows::Storage::Streams::Buffer buffer(static_cast<std::uint32_t>(command.size()));
-    buffer.Length(buffer.Capacity());
-    std::ranges::copy(command,
-                      std::as_writable_bytes(std::span(buffer.data(), buffer.Length())).begin());
-
-    const auto sent =
-        Await(channel.commands.WriteValueAsync(buffer, gatt::GattWriteOption::WriteWithoutResponse),
-              kGattTimeout, "sending a command", stopToken);
+    const auto sent = Await(channel.commands.WriteValueAsync(
+                                ToBuffer(command), gatt::GattWriteOption::WriteWithoutResponse),
+                            kGattTimeout, "sending a command", stopToken);
     if (!sent)
     {
         return std::unexpected(sent.error());
@@ -576,6 +585,30 @@ std::expected<protocol::RotationOffset, BluetoothError> ControllerConnection::Im
                            .detail = "unusable motion calibration" + FormatBytes(*reply)});
     }
     return *offset;
+}
+
+std::expected<void, BluetoothError> ControllerConnection::Impl::SendRumble(
+    const protocol::RumbleReport& report)
+{
+    if (!rumbleCharacteristic)
+    {
+        const auto found =
+            FindCharacteristic(kProControllerRumbleUuid, "finding the rumble characteristic");
+        if (!found)
+        {
+            return std::unexpected(found.error());
+        }
+        rumbleCharacteristic = *found;
+    }
+    // Ignores the stop token, because a stop request must not prevent the vibration from ending.
+    const auto sent = Await(rumbleCharacteristic.WriteValueAsync(
+                                ToBuffer(report), gatt::GattWriteOption::WriteWithoutResponse),
+                            kRumbleTimeout, "sending rumble");
+    if (!sent)
+    {
+        return std::unexpected(sent.error());
+    }
+    return CheckStatus(*sent, "sending rumble");
 }
 
 void ControllerConnection::Impl::StopInput() noexcept
@@ -807,6 +840,19 @@ std::expected<protocol::RotationOffset, BluetoothError> ControllerConnection::Re
 void ControllerConnection::StopInput() noexcept
 {
     impl_->StopInput();
+}
+
+std::expected<void, BluetoothError> ControllerConnection::SendRumble(
+    const protocol::RumbleReport& report)
+{
+    try
+    {
+        return impl_->SendRumble(report);
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
 }
 
 } // namespace switch2::bluetooth

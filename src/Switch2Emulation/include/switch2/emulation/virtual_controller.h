@@ -2,6 +2,7 @@
 
 #include "switch2/core/controller_state.h"
 #include "switch2/emulation/command_responder.h"
+#include "switch2/protocol/rumble.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,9 @@ class VirtualController
     // The next input report, or nothing until the host has asked for input.
     [[nodiscard]] std::optional<std::vector<std::byte>> NextInputReport();
 
+    // The newest vibration the host asked for, once.
+    [[nodiscard]] std::optional<protocol::Rumble> TakeRumble();
+
     void SetState(const core::ControllerState& state);
 
     // Messages about what the host did, for diagnosis.
@@ -49,6 +53,7 @@ class VirtualController
     [[nodiscard]] static std::optional<std::vector<std::byte>> GetDescriptor(
         const SetupPacket& setup);
     [[nodiscard]] std::vector<std::byte> NextMotionPacket();
+    void HandleRumble(std::span<const std::byte> report);
     void HandleCommand(std::span<const std::byte> command);
     void Reset();
     void Report(std::string message);
@@ -63,7 +68,9 @@ class VirtualController
     std::vector<std::string> messages_;
     std::uint8_t configuration_{};
     std::uint8_t counter_{};
+    std::optional<protocol::Rumble> rumble_;
     bool rumbleSeen_{};
+    bool unknownRumbleSeen_{};
 };
 
 } // namespace switch2::emulation

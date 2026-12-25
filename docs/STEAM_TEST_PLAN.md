@@ -57,19 +57,23 @@ Unknown:
    full descriptors.
 2. **Virtual controller, no driver.** Built: `Switch2VirtualController` listens only on `127.0.0.1`, and
    uses made-up calibration and serial values. Unit tests and a local test client pass. No USB/IP driver
-   or Steam has used it yet. Not included: rumble output and audio.
+   or Steam has used it yet. Not included: audio.
    With `--device 5A` it passes on a real controller's input over Bluetooth. Tested on 2026-12-26: all 21
-   buttons and both sticks arrived. Stick positions
-   are scaled with the controller's own calibration, and rest within about 2% of the virtual centre.
+   buttons and both sticks arrived. Stick positions are scaled with the controller's own calibration, and
+   rest within about 2% of the virtual centre.
    Motion arrived too, decoded the way SDL does it: turns on all three axes had the right direction, and
    gravity confirmed the two tilts. At rest it drifted less than 0.1 degrees per second.
+   Rumble in SDL's form reached both motors and stopped on time. Unknown: whether Steam sends the same form.
+   The program prints the first report it does not recognise.
    It accepts only a Pro Controller 2, and after connecting only that same one until a restart. This is not
    full protection: Bluetooth addresses can be faked, and the link is not paired.
 3. **Steam test.** Once the new release passes review, install `usbip-win2` as described above, attach the virtual
-   controller, and record what Steam shows.
+   controller, and record what Steam shows. Use Steam's own controller test for the buttons, sticks, motion
+   and rumble. Before calibrating anything in Steam, check whether it looks right without that.
 4. **Decide.** Only then plan our own UDE driver, or stop.
 
-Pass: Steam names the controller as a Switch 2 Pro Controller and shows correct buttons, sticks and motion.
+Pass: Steam names the controller as a Switch 2 Pro Controller and shows correct buttons, sticks and motion, and
+its rumble test works.
 
 ## Writing our own driver
 

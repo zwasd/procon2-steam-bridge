@@ -241,6 +241,34 @@ TEST(VirtualControllerTest, PortResetStartsAfresh)
     EXPECT_EQ(controller.HandleControl(MakeSetup(0x80, 0x08, 0, 0, 1), {}), Bytes({0}));
 }
 
+TEST(VirtualControllerTest, HandsOverRumbleOnce)
+{
+    const auto wanted = protocol::MakeRumble(2899);
+    const auto bluetooth = protocol::MakeRumbleReport(0, wanted);
+    std::vector<std::byte> report(bluetooth.begin(), bluetooth.end());
+    report.resize(64);
+    report.front() = std::byte{0x02};
+
+    VirtualController controller;
+    EXPECT_FALSE(controller.TakeRumble().has_value());
+    EXPECT_TRUE(controller.HandleOut(kHidEndpoint, report));
+    EXPECT_EQ(controller.TakeRumble(), wanted);
+    EXPECT_FALSE(controller.TakeRumble().has_value());
+
+    report.back() = std::byte{1}; // Unused by the layout, so it does not matter.
+    report.at(10) = std::byte{1};
+    EXPECT_TRUE(controller.HandleOut(kHidEndpoint, report));
+    EXPECT_FALSE(controller.TakeRumble().has_value());
+    EXPECT_THAT(controller.TakeMessages(), Contains(HasSubstr("unknown rumble")));
+}
+
+TEST(VirtualControllerTest, ResetEndsRumble)
+{
+    VirtualController controller;
+    EXPECT_TRUE(controller.HandleControl(MakeSetup(0x23, 0x03, 0x0004, 1, 0), {}).has_value());
+    EXPECT_EQ(controller.TakeRumble(), protocol::MakeRumble(0));
+}
+
 TEST(VirtualControllerTest, ShortensLongCommandsInMessages)
 {
     VirtualController controller;

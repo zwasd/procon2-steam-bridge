@@ -40,6 +40,10 @@ std::expected<Command, std::string> ParseCommand(std::string_view text)
     {
         return Command::Capture;
     }
+    if (text == "rumble")
+    {
+        return Command::Rumble;
+    }
     if (text == "help" || text == "--help" || text == "-h")
     {
         return Command::Help;
@@ -55,7 +59,8 @@ bool AppliesTo(std::string_view name, Command command)
     }
     if (name == "--device")
     {
-        return command == Command::Inspect || command == Command::Capture;
+        return command == Command::Inspect || command == Command::Capture ||
+               command == Command::Rumble;
     }
     if (name == "--report" || name == "--output" || name == "--motion")
     {

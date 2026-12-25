@@ -77,6 +77,23 @@ Service `ab7de9be-89fe-49ad-828f-118f09df7fd0`. All published.
 - The packed motion format in report 0x09 is known only from how SDL reads it. We have not checked it
   against a real controller, and a few fields are unknown.
 
+## Rumble
+
+Pro Controller 2 only: write without response to `cc483f51-9258-427d-a939-630c31f72b05`.
+
+- Published: 42 bytes. Byte 0 is `00`, the left motor is at 1-16, the right one at 17-32, and the rest is
+  unused. The USB report is the same with `02` first.
+- From SDL's driver: each motor starts with `50` plus a counter from 0 to 15, then five bytes that pack a
+  high and a low frequency with their amplitudes. SDL limits the amplitude to 29000.
+- Unknown: the other ten bytes of each motor, which SDL leaves at zero. We refuse reports that use them,
+  and print the first one.
+- Observed (2026-12-26): both motors followed these reports, with no command to turn rumble on. We tried
+  10% of SDL's limit, on both motors together.
+- Observed (2026-12-26): the motion sensor saw the vibration start and end within about 0.1 s of the
+  request. When the host stopped sending without a stop report, it ended about 0.25 s later, as intended.
+- Observed (2026-12-26, one test): during the second of two buzzes, about half as many motion samples
+  arrived. Unknown: whether rumble slows input in longer use.
+
 ## Hardware test
 
 Do not pair the controller in Windows Settings. Close other controller bridge apps, and turn Bluetooth
@@ -91,8 +108,8 @@ $tool = '.\build\release\tools\Switch2BluetoothDiagnostic\Switch2BluetoothDiagno
 ```
 
 The tool writes one thing to the controller: the standard setting that turns notifications on or
-off for the chosen report. It sends no controller commands unless `capture --motion` is used.
-That turns on the reply channel (`c765a961-…`) and sends two to the command channel (`649d4ac9-…`):
+off for the chosen report. It sends no controller commands unless `capture --motion` is used, and no
+rumble unless `rumble` is used. `capture --motion` turns on the reply channel (`c765a961-…`) and sends two to the command channel (`649d4ac9-…`):
 
 - `0c 91 01 02 00 04 00 00 07 00 00 00`: allow buttons, sticks and motion
 - `0c 91 01 04 00 04 00 00 07 00 00 00`: turn those on
@@ -106,14 +123,14 @@ that only read the controller's memory:
 - `02 91 01 01 00 08 00 00 00 00 00 00 c0 30 01 00`: right stick calibration
 - `02 91 01 01 00 08 00 00 00 00 00 00 40 30 01 00`: motion sensor offset
 
-Observed (2026-12-26): the controller answered both stick reads with believable values. After scaling with them, the
-sticks rested within 33 of the virtual centre, 2048, compared with about 90 before. We do not read the
-calibration that a user can make on the console, which is stored elsewhere.
+Observed (2026-12-26): the controller answered both stick reads with believable values. After scaling with
+them, the sticks rested within 33 of the virtual centre, 2048, compared with about 90 before. We do not
+read the calibration that a user can make on the console, which is stored elsewhere.
 
 Observed (2026-12-26): the stored motion offset was -0.40, -0.07 and 0.15 degrees per second, but at rest
 the sensor then read about -1.3, -0.9 and 0.2. A day earlier it read 0.1, -1.2 and 0.3. The offset changes
-between sessions, so we also measure it whenever the controller lies still. That cut the drift from about 0.9 to less than
-0.1 degrees per second.
+between sessions, so we also measure it whenever the controller lies still. That cut the drift
+from about 0.9 to less than 0.1 degrees per second.
 
 `capture` keeps the PC awake while it runs. It fails if the link drops, reports stop arriving or the
 PC cannot keep up. Stopping with Ctrl+C is not a failure; the output says how the capture ended.

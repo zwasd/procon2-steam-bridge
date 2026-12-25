@@ -21,6 +21,7 @@ enum class Command : std::uint8_t
     Scan,
     Inspect,
     Capture,
+    Rumble,
 };
 
 struct Options
@@ -40,18 +41,19 @@ inline constexpr std::string_view kUsage =
   scan      List nearby controllers (listens only)
   inspect   Connect and list GATT services and characteristics
   capture   Record raw input reports to a CSV file
+  rumble    Vibrate a Pro Controller 2 weakly for half a second
 
 Options:
   --seconds N        How long to scan (default 10) or capture (default 30)
   --device XX        Controller to use: the last two characters of its address,
-                     or the full address (inspect, capture)
+                     or the full address (inspect, capture, rumble)
   --report 05|09     Input report: 05 common (default), 09 Pro Controller 2 (capture)
-  --motion           Turn on motion data first. This sends the controller two commands;
-                     nothing else in this tool sends any (capture, report 05 only)
+  --motion           Turn on motion data first. This sends the controller two commands
+                     (capture, report 05 only)
   --output FILE      Capture file; an existing file is never overwritten (capture)
   --show-addresses   Print full Bluetooth addresses instead of redacting them
 
-Do not pair the controller in Windows Settings. inspect and capture wait for you
+Do not pair the controller in Windows Settings. All but scan wait for you
 to hold its sync button until the lights sweep. Press Ctrl+C to stop early, or
 twice to stop at once.
 )";

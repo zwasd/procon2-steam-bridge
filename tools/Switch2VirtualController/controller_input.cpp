@@ -17,6 +17,7 @@
 #include <print>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace switch2::emulation
@@ -30,6 +31,7 @@ using bluetooth::ControllerConnection;
 
 constexpr auto kScanDuration = 30s;
 constexpr auto kRetryDelay = 2s;
+constexpr auto kRumbleInterval = 15ms; // About one per Bluetooth connection interval.
 
 std::string Describe(const BluetoothError& error)
 {
@@ -124,11 +126,37 @@ void StartMotion(ControllerConnection& connection, core::MotionTracker& tracker)
     tracker.SetRotationOffset(*offset);
 }
 
+// Plays rumble until a stop is requested or the connection is lost, and then ends it.
+void PlayRumble(const std::stop_token& stopToken, ControllerConnection& connection,
+                const core::LatestRumble& rumble)
+{
+    core::RumbleSequence sequence;
+    bool warned = false;
+    // Each stop is sent several times, so carry on until there is nothing left to send.
+    for (bool finished = false; !finished && !connection.WasDisconnected();)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        const bool stopping = stopToken.stop_requested();
+        const auto report = sequence.Next(stopping ? protocol::MakeRumble(0) : rumble.Get(now));
+        finished = stopping && !report;
+        if (report)
+        {
+            const auto sent = connection.SendRumble(*report);
+            if (!sent && !std::exchange(warned, true) && !connection.WasDisconnected())
+            {
+                std::println("Warning: rumble failed ({}).", Describe(sent.error()));
+            }
+        }
+        std::this_thread::sleep_until(now + kRumbleInterval);
+    }
+}
+
 std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
                                            const bluetooth::DiscoveredController& controller,
                                            std::optional<diagnostic::DeviceSelector>& device,
                                            const std::shared_ptr<core::LatestInput>& input,
-                                           const std::shared_ptr<core::MotionTracker>& tracker)
+                                           const std::shared_ptr<core::MotionTracker>& tracker,
+                                           const core::LatestRumble& rumble)
 {
     auto connection = ControllerConnection::Open(controller, stopToken);
     if (!connection)
@@ -160,10 +188,7 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
     std::println("Controller connected.");
     // From now on accept only this one. Another nearby must not take over if the link is lost.
     device = diagnostic::DeviceSelector{.address = controller.address, .lastByteOnly = false};
-    while (!stopToken.stop_requested() && !connection->WasDisconnected())
-    {
-        std::this_thread::sleep_for(50ms);
-    }
+    PlayRumble(stopToken, *connection, rumble);
     const bool lost = connection->WasDisconnected();
     connection->StopInput();
     input->Clear();
@@ -176,7 +201,8 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
 
 void ConnectRepeatedly(const std::stop_token& stopToken,
                        std::optional<diagnostic::DeviceSelector> device,
-                       const std::shared_ptr<core::LatestInput>& input)
+                       const std::shared_ptr<core::LatestInput>& input,
+                       const core::LatestRumble& rumble)
 {
     // Kept between connections, so that the orientation does not jump.
     const auto tracker = std::make_shared<core::MotionTracker>();
@@ -194,7 +220,7 @@ void ConnectRepeatedly(const std::stop_token& stopToken,
             continue; // Keep waiting quietly.
         }
         const auto result = found
-                                ? CopyInput(stopToken, **found, device, input, tracker)
+                                ? CopyInput(stopToken, **found, device, input, tracker, rumble)
                                 : std::expected<void, std::string>(std::unexpected(found.error()));
         if (!result && !stopToken.stop_requested())
         {
@@ -209,13 +235,14 @@ void ConnectRepeatedly(const std::stop_token& stopToken,
 
 void RunControllerInput(const std::stop_token& stopToken,
                         const std::optional<diagnostic::DeviceSelector>& device,
-                        const std::shared_ptr<core::LatestInput>& input)
+                        const std::shared_ptr<core::LatestInput>& input,
+                        const core::LatestRumble& rumble)
 {
     // An exception must not leave this thread, because that would end the program.
     try
     {
         winrt::init_apartment();
-        ConnectRepeatedly(stopToken, device, input);
+        ConnectRepeatedly(stopToken, device, input, rumble);
     }
     catch (const winrt::hresult_error& error)
     {
