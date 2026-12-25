@@ -346,6 +346,98 @@ void PrintPresses(PressTracker& presses, const protocol::CommonInputReport& pars
     }
 }
 
+// Takes reports from the queue, writes them to the file and counts them.
+class CaptureRecorder
+{
+  public:
+    // Times in the file count from `start`.
+    CaptureRecorder(CaptureFile& file, protocol::InputReportKind kind,
+                    std::chrono::steady_clock::time_point start)
+        : file_(&file), kind_(kind), start_(start), statistics_(start)
+    {
+    }
+
+    void Record(const std::vector<InputReport>& reports)
+    {
+        for (const auto& report : reports)
+        {
+            statistics_.Add(report.receivedAt);
+            file_->Write(FormatReport(report, start_));
+            if (kind_ != protocol::InputReportKind::Common)
+            {
+                motionReports_ += protocol::ProReportHasMotion(report.data) ? 1U : 0U;
+                continue;
+            }
+            if (const auto parsed = protocol::ParseCommonInputReport(report.data); parsed)
+            {
+                PrintPresses(presses_, *parsed, report.receivedAt - start_);
+                motionReports_ += parsed->motion.IsPresent() ? 1U : 0U;
+            }
+        }
+    }
+
+    void Finish(std::chrono::steady_clock::time_point end)
+    {
+        statistics_.Finish(end);
+    }
+
+    [[nodiscard]] const ReportStatistics& Statistics() const
+    {
+        return statistics_;
+    }
+
+    [[nodiscard]] std::size_t MotionReports() const
+    {
+        return motionReports_;
+    }
+
+  private:
+    CaptureFile* file_;
+    protocol::InputReportKind kind_;
+    std::chrono::steady_clock::time_point start_;
+    ReportStatistics statistics_;
+    PressTracker presses_;
+    std::size_t motionReports_{};
+};
+
+// Records until the time is up or something ends the capture early.
+CaptureEnd RecordUntilEnd(const ControllerConnection& connection, const CaptureFile& file,
+                          ReportQueue& queue, CaptureRecorder& recorder,
+                          std::chrono::steady_clock::time_point deadline)
+{
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(50ms);
+        recorder.Record(queue.TakeAll());
+        if (connection.WasDisconnected())
+        {
+            return CaptureEnd::Disconnected;
+        }
+        if (StopRequested())
+        {
+            return CaptureEnd::Stopped;
+        }
+        if (file.bytesWritten >= kMaximumCaptureBytes)
+        {
+            return CaptureEnd::FileFull;
+        }
+        if (!file.stream)
+        {
+            return CaptureEnd::FileError;
+        }
+    }
+    return CaptureEnd::Completed;
+}
+
+void PrintEnd(CaptureEnd end, std::chrono::duration<double> elapsed, std::chrono::seconds planned)
+{
+    std::println("{} after {:.1f} s of {}",
+                 end == CaptureEnd::Completed ? "Finished"
+                 : end == CaptureEnd::Stopped ? "Stopped early by Ctrl+C"
+                                              : "Ended early",
+                 elapsed.count(), planned);
+}
+
 Result Capture(const Options& options)
 {
     auto connection = ConnectToController(options);
@@ -392,75 +484,29 @@ Result Capture(const Options& options)
     const auto captureStart = std::chrono::steady_clock::now();
     std::println("Capturing for {}. Press Ctrl+C to stop early.", options.duration);
 
-    ReportStatistics statistics(fileStart);
-    PressTracker presses;
-    std::size_t motionReports = 0;
-    const auto drain = [&] {
-        for (const auto& report : queue->TakeAll())
-        {
-            statistics.Add(report.receivedAt);
-            file.Write(FormatReport(report, fileStart));
-            if (options.report != protocol::InputReportKind::Common)
-            {
-                motionReports += protocol::ProReportHasMotion(report.data) ? 1U : 0U;
-                continue;
-            }
-            if (const auto parsed = protocol::ParseCommonInputReport(report.data); parsed)
-            {
-                PrintPresses(presses, *parsed, report.receivedAt - fileStart);
-                motionReports += parsed->motion.IsPresent() ? 1U : 0U;
-            }
-        }
-    };
-    auto end = CaptureEnd::Completed;
-    while (std::chrono::steady_clock::now() - captureStart < options.duration)
-    {
-        std::this_thread::sleep_for(50ms);
-        drain();
-        if (connection->WasDisconnected())
-        {
-            end = CaptureEnd::Disconnected;
-            break;
-        }
-        if (StopRequested())
-        {
-            end = CaptureEnd::Stopped;
-            break;
-        }
-        if (file.bytesWritten >= kMaximumCaptureBytes)
-        {
-            end = CaptureEnd::FileFull;
-            break;
-        }
-        if (!file.stream)
-        {
-            break;
-        }
-    }
+    CaptureRecorder recorder(file, options.report, fileStart);
+    auto end = RecordUntilEnd(*connection, file, *queue, recorder, captureStart + options.duration);
     const auto captureEnd = std::chrono::steady_clock::now();
     if (end != CaptureEnd::Disconnected)
     {
         PrintLinkParameters(*connection);
     }
     connection->StopInput();
-    drain();
-    statistics.Finish(captureEnd);
+    recorder.Record(queue->TakeAll());
+    recorder.Finish(captureEnd);
     file.stream.flush();
     if (!file.stream)
     {
         end = CaptureEnd::FileError;
     }
 
-    std::println("{} after {:.1f} s of {}",
-                 end == CaptureEnd::Completed ? "Finished"
-                 : end == CaptureEnd::Stopped ? "Stopped early by Ctrl+C"
-                                              : "Ended early",
-                 std::chrono::duration<double>(captureEnd - captureStart).count(),
-                 options.duration);
+    PrintEnd(end, captureEnd - captureStart, options.duration);
+    const ReportStatistics& statistics = recorder.Statistics();
     PrintSummary(statistics, queue->Dropped());
     if (options.motion)
     {
-        std::println("Motion data in {} of {} reports", motionReports, statistics.Count());
+        std::println("Motion data in {} of {} reports", recorder.MotionReports(),
+                     statistics.Count());
     }
     if (statistics.Count() == 0)
     {
