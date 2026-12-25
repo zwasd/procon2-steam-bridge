@@ -2,6 +2,7 @@
 
 #include "report_statistics.h"
 #include "switch2/bluetooth/connection.h"
+#include "switch2/protocol/input_report.h"
 
 #include <chrono>
 #include <cstddef>
@@ -34,6 +35,16 @@ class ReportQueue
 // One CSV line: microseconds since `start`, length, and the report in hexadecimal.
 [[nodiscard]] std::string FormatReport(const bluetooth::InputReport& report,
                                        std::chrono::steady_clock::time_point start);
+
+// Names the buttons that became pressed since the last report, separated by commas.
+class PressTracker
+{
+  public:
+    [[nodiscard]] std::string Update(const protocol::CommonInputReport& report);
+
+  private:
+    std::uint32_t previous_{};
+};
 
 enum class CaptureEnd : std::uint8_t
 {

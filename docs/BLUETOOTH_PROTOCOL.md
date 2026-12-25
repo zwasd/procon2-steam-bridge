@@ -52,6 +52,15 @@ Service `ab7de9be-89fe-49ad-828f-118f09df7fd0`. All published.
 - Report 0x09, Pro Controller 2: `7492866c-ec3e-4619-8258-32755ffcc0f8`
 - Observed (2026-12-25): a real Pro Controller 2 has this service and both characteristics, which offer
   read and notify.
+- Published layout of report 0x05, little-endian: buttons at 4–7, left stick at 10–12, right stick at
+  13–15 (two 12-bit values each), battery millivolts at 31–32, motion at 42–59. The button bits are in
+  `input_report.h`.
+- Observed (2026-12-25): on a real Pro Controller 2, all 21 buttons, including both stick clicks, match
+  the published bits. On the left stick, higher X is right and higher Y is up.
+- Unknown: the right stick's directions. Its values cover a similar range, but were not checked push by
+  push.
+- Observed (2026-12-25): bytes 0–3 are a millisecond clock, not the published report counter. They
+  matched the PC clock to within 0.1% in two captures.
 - Reports match the USB ones, without the leading report ID.
 - Observed (2026-12-25): report 0x05 is 63 bytes and starts without a setup command.
 - Observed (2026-12-25): bytes 16 to 62 of report 0x05, except byte 31, never changed in two captures.

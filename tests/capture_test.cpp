@@ -52,6 +52,21 @@ TEST(FormatReportTest, AcceptsEmptyReport)
     EXPECT_EQ(FormatReport({.receivedAt = kStart, .data = {}}, kStart), "0,0,\n");
 }
 
+TEST(PressTrackerTest, NamesOnlyNewPresses)
+{
+    PressTracker tracker;
+    protocol::CommonInputReport report;
+    report.buttons = 0x08;
+    EXPECT_EQ(tracker.Update(report), "A");
+    EXPECT_EQ(tracker.Update(report), "");
+    report.buttons = 0x0C;
+    EXPECT_EQ(tracker.Update(report), "B");
+    report.buttons = 0;
+    EXPECT_EQ(tracker.Update(report), "");
+    report.buttons = 0x8000000A;
+    EXPECT_EQ(tracker.Update(report), "X, A, unknown 0x80000000");
+}
+
 ReportStatistics HealthyStatistics()
 {
     ReportStatistics statistics(kStart);

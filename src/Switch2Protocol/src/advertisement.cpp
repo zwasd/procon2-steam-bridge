@@ -1,5 +1,7 @@
 #include "switch2/protocol/advertisement.h"
 
+#include "byte_reader.h"
+
 #include <algorithm>
 
 namespace switch2::protocol
@@ -17,13 +19,6 @@ constexpr std::size_t kHostAddressSize = 6;
 constexpr std::size_t kMinimumPayloadSize = kHostAddressOffset + kHostAddressSize;
 
 constexpr std::byte kWakeState{0x81};
-
-std::uint16_t ReadUint16LittleEndian(std::span<const std::byte> data, std::size_t offset)
-{
-    const auto low = std::to_integer<unsigned>(data[offset]);
-    const auto high = std::to_integer<unsigned>(data[offset + 1]);
-    return static_cast<std::uint16_t>(low | (high << 8U));
-}
 
 ControllerModel ModelFromProductId(std::uint16_t productId)
 {

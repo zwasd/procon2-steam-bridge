@@ -44,6 +44,25 @@ std::string FormatReport(const bluetooth::InputReport& report,
     return line;
 }
 
+std::string PressTracker::Update(const protocol::CommonInputReport& report)
+{
+    std::uint32_t pressed = report.buttons & ~previous_;
+    previous_ = report.buttons;
+    std::string names;
+    while (pressed != 0)
+    {
+        const std::uint32_t bit = pressed & (~pressed + 1U); // The lowest one set.
+        pressed &= ~bit;
+        if (!names.empty())
+        {
+            names += ", ";
+        }
+        const auto name = protocol::ToString(static_cast<protocol::Button>(bit));
+        names += name == "unknown" ? std::format("unknown {:#010x}", bit) : std::string(name);
+    }
+    return names;
+}
+
 std::expected<void, std::string> CheckCapture(CaptureEnd end, const ReportStatistics& statistics,
                                               std::size_t dropped)
 {

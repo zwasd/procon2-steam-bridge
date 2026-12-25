@@ -355,6 +355,21 @@ void PrintSummary(const ReportStatistics& statistics, std::size_t dropped)
                  ReportStatistics::kGapThreshold, Milliseconds(statistics.SilenceAtEnd()).count());
 }
 
+void PrintPresses(PressTracker& presses, const InputReport& report,
+                  std::chrono::steady_clock::time_point start)
+{
+    const auto parsed = protocol::ParseCommonInputReport(report.data);
+    if (!parsed)
+    {
+        return;
+    }
+    if (const auto names = presses.Update(*parsed); !names.empty())
+    {
+        const std::chrono::duration<double> elapsed = report.receivedAt - start;
+        std::println("  {:5.1f} s  {}", elapsed.count(), names);
+    }
+}
+
 Result Capture(const Options& options)
 {
     auto connection = ConnectToController(options);
@@ -389,11 +404,16 @@ Result Capture(const Options& options)
     std::println("Capturing for {}. Press Ctrl+C to stop early.", options.duration);
 
     ReportStatistics statistics(fileStart);
+    PressTracker presses;
     const auto drain = [&] {
         for (const auto& report : queue->TakeAll())
         {
             statistics.Add(report.receivedAt);
             file.Write(FormatReport(report, fileStart));
+            if (options.report == bluetooth::InputReportKind::Common)
+            {
+                PrintPresses(presses, report, fileStart);
+            }
         }
     };
     auto end = CaptureEnd::Completed;

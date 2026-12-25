@@ -1,0 +1,112 @@
+#include "switch2/protocol/input_report.h"
+
+#include "byte_reader.h"
+
+#include <utility>
+
+namespace switch2::protocol
+{
+namespace
+{
+
+// Published by github.com/ndeadly/switch2_controller_research. docs/BLUETOOTH_PROTOCOL.md lists
+// what we have confirmed.
+constexpr std::size_t kReportSize = 63;
+constexpr std::size_t kTimestampOffset = 0;
+constexpr std::size_t kButtonsOffset = 4;
+constexpr std::size_t kLeftStickOffset = 10;
+constexpr std::size_t kRightStickOffset = 13;
+constexpr std::size_t kBatteryOffset = 31;
+
+// Two 12-bit values packed into three bytes.
+StickPosition ReadStick(std::span<const std::byte> data, std::size_t offset)
+{
+    const unsigned low = ReadUint16LittleEndian(data, offset);
+    const unsigned high = ReadUint16LittleEndian(data, offset + 1);
+    return {.x = static_cast<std::uint16_t>(low & 0xFFFU),
+            .y = static_cast<std::uint16_t>(high >> 4U)};
+}
+
+} // namespace
+
+bool CommonInputReport::IsPressed(Button button) const
+{
+    return (buttons & std::to_underlying(button)) != 0;
+}
+
+std::expected<CommonInputReport, InputReportError> ParseCommonInputReport(
+    std::span<const std::byte> data)
+{
+    if (data.size() < kReportSize)
+    {
+        return std::unexpected(InputReportError::Truncated);
+    }
+    return CommonInputReport{.timestampMilliseconds =
+                                 ReadUint32LittleEndian(data, kTimestampOffset),
+                             .buttons = ReadUint32LittleEndian(data, kButtonsOffset),
+                             .leftStick = ReadStick(data, kLeftStickOffset),
+                             .rightStick = ReadStick(data, kRightStickOffset),
+                             .batteryMillivolts = ReadUint16LittleEndian(data, kBatteryOffset)};
+}
+
+std::string_view ToString(Button button)
+{
+    switch (button)
+    {
+    case Button::Y:
+        return "Y";
+    case Button::X:
+        return "X";
+    case Button::B:
+        return "B";
+    case Button::A:
+        return "A";
+    case Button::SrRight:
+        return "SR (right)";
+    case Button::SlRight:
+        return "SL (right)";
+    case Button::R:
+        return "R";
+    case Button::Zr:
+        return "ZR";
+    case Button::Minus:
+        return "Minus";
+    case Button::Plus:
+        return "Plus";
+    case Button::RightStick:
+        return "Right stick";
+    case Button::LeftStick:
+        return "Left stick";
+    case Button::Home:
+        return "Home";
+    case Button::Capture:
+        return "Capture";
+    case Button::C:
+        return "C";
+    case Button::Down:
+        return "Down";
+    case Button::Up:
+        return "Up";
+    case Button::Right:
+        return "Right";
+    case Button::Left:
+        return "Left";
+    case Button::SrLeft:
+        return "SR (left)";
+    case Button::SlLeft:
+        return "SL (left)";
+    case Button::L:
+        return "L";
+    case Button::Zl:
+        return "ZL";
+    case Button::Gr:
+        return "GR";
+    case Button::Gl:
+        return "GL";
+    case Button::Headset:
+        return "Headset";
+    }
+    return "unknown";
+}
+
+} // namespace switch2::protocol

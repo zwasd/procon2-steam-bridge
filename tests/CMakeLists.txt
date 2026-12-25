@@ -2,6 +2,7 @@ add_executable(Switch2Tests
     address_test.cpp
     advertisement_test.cpp
     capture_test.cpp
+    input_report_test.cpp
     link_monitor_test.cpp
     options_test.cpp
     report_statistics_test.cpp
