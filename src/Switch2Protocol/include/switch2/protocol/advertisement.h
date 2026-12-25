@@ -53,6 +53,9 @@ enum class AdvertisementError : std::uint8_t
 [[nodiscard]] std::expected<ControllerAdvertisement, AdvertisementError>
 ParseControllerAdvertisement(std::uint16_t companyId, std::span<const std::byte> payload);
 
+// The same address as a number, as Windows gives them. Zero if there is none.
+[[nodiscard]] std::uint64_t HostAddressOf(const ControllerAdvertisement& advertisement);
+
 [[nodiscard]] std::string_view ToString(ControllerModel model);
 [[nodiscard]] std::string_view ToString(AdvertisementKind kind);
 [[nodiscard]] std::string_view ToString(AdvertisementError error);

@@ -11,6 +11,7 @@
 
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <format>
@@ -165,13 +166,16 @@ std::expected<std::vector<DiscoveredController>, std::string> FindControllers(
 
 std::expected<ControllerConnection, std::string> ConnectToController(const Options& options)
 {
-    std::println("Hold the controller's sync button until the lights sweep. Waiting up to {}...",
+    // Only a paired controller looks for this address, so without it pairing mode still works.
+    const std::uint64_t ownAddress = bluetooth::AdapterAddress().value_or(0);
+    std::println("Hold the controller's sync button until the lights sweep. If it is paired with "
+                 "this PC, press any button instead. Waiting up to {}...",
                  kPairingModeWait);
     const auto found =
         FindControllers({.duration = kPairingModeWait,
                          .onAdvertisement =
-                             [device = options.device](const auto& candidate) {
-                                 return IsReadyToConnect(candidate, device);
+                             [device = options.device, ownAddress](const auto& candidate) {
+                                 return IsReadyToConnect(candidate, device, ownAddress);
                              },
                          // With no device named, check that there is only one to choose from.
                          .settleTime = options.device ? 0ms : 1000ms},
@@ -184,13 +188,13 @@ std::expected<ControllerConnection, std::string> ConnectToController(const Optio
     {
         return std::unexpected("stopped");
     }
-    const auto chosen = ChooseController(*found, options.device);
+    const auto chosen = ChooseController(*found, options.device, ownAddress);
     if (!chosen)
     {
         return std::unexpected(chosen.error());
     }
 
-    if (!IsReadyToConnect(*chosen, options.device))
+    if (!IsReadyToConnect(*chosen, options.device, ownAddress))
     {
         std::println("Warning: this controller is not in pairing mode, so it may not answer.");
     }
@@ -410,6 +414,10 @@ Result Capture(const Options& options)
         file.Discard();
         return std::unexpected(Describe(started.error()));
     }
+    if (!connection->ReportRateAccepted())
+    {
+        std::println("Warning: the controller refused the full report rate.");
+    }
     const auto captureStart = std::chrono::steady_clock::now();
     std::println("Capturing for {}. Press Ctrl+C to stop early.", options.duration);
 
@@ -423,6 +431,7 @@ Result Capture(const Options& options)
             file.Write(FormatReport(report, fileStart));
             if (options.report != bluetooth::InputReportKind::Common)
             {
+                motionReports += protocol::ProReportHasMotion(report.data) ? 1U : 0U;
                 continue;
             }
             if (const auto parsed = protocol::ParseCommonInputReport(report.data); parsed)
@@ -539,6 +548,59 @@ Result Rumble(const Options& options)
     return {};
 }
 
+Result Pair(const Options& options)
+{
+    auto connection = ConnectToController(options);
+    if (!connection)
+    {
+        return std::unexpected(connection.error());
+    }
+    const auto ownAddress = bluetooth::AdapterAddress();
+    if (!ownAddress)
+    {
+        return std::unexpected(Describe(ownAddress.error()));
+    }
+    const auto printHosts = [&](const std::vector<std::uint64_t>& hosts) {
+        std::println("The controller knows {} host address(es).", hosts.size());
+        for (const std::uint64_t host : hosts)
+        {
+            std::println("  {}{}", bluetooth::FormatAddress(host, AddressDisplayFor(options)),
+                         host == *ownAddress ? "  (this PC)" : "");
+        }
+    };
+    const auto before = connection->ReadPairedHosts();
+    if (!before)
+    {
+        return std::unexpected(Describe(before.error()));
+    }
+    printHosts(*before);
+    if (!options.replaceConsole)
+    {
+        std::println("Nothing was changed. Add --replace-console to pair it with this PC.");
+        return {};
+    }
+    if (StopSource().stop_requested())
+    {
+        return std::unexpected("stopped before pairing");
+    }
+    if (const auto paired = connection->PairWith(*ownAddress); !paired)
+    {
+        return std::unexpected(Describe(paired.error()));
+    }
+    const auto after = connection->ReadPairedHosts();
+    if (!after)
+    {
+        return std::unexpected("could not check the pairing: " + Describe(after.error()));
+    }
+    printHosts(*after);
+    if (!std::ranges::contains(*after, *ownAddress))
+    {
+        return std::unexpected("the controller did not store this PC");
+    }
+    std::println("Paired. Any button should now reconnect the controller to this PC.");
+    return {};
+}
+
 Result Execute(const Options& options)
 {
     try
@@ -553,6 +615,8 @@ Result Execute(const Options& options)
             return Capture(options);
         case Command::Rumble:
             return Rumble(options);
+        case Command::Pair:
+            return Pair(options);
         case Command::Help:
             break;
         }

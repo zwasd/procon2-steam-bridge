@@ -7,6 +7,8 @@
 #include <array>
 #include <initializer_list>
 #include <iterator>
+#include <memory>
+#include <span>
 #include <utility>
 
 #include <gmock/gmock.h>
@@ -255,11 +257,94 @@ TEST(VirtualControllerTest, HandsOverRumbleOnce)
     EXPECT_EQ(controller.TakeRumble(), wanted);
     EXPECT_FALSE(controller.TakeRumble().has_value());
 
-    report.back() = std::byte{1}; // Unused by the layout, so it does not matter.
-    report.at(10) = std::byte{1};
+    report.at(1) = std::byte{0}; // Not a marker that we know.
     EXPECT_TRUE(controller.HandleOut(kHidEndpoint, report));
     EXPECT_FALSE(controller.TakeRumble().has_value());
     EXPECT_THAT(controller.TakeMessages(), Contains(HasSubstr("unknown rumble")));
+}
+
+std::shared_ptr<const protocol::ControllerData> RealData()
+{
+    auto data = std::make_shared<protocol::ControllerData>();
+    protocol::MemoryBlock sticks{};
+    std::ranges::copy(Bytes({0xB3, 0x67, 0x83, 0x2E, 0x66, 0x5E, 0x3A, 0x06, 0x5F}),
+                      sticks.begin() + 0x28);
+    data->memory.at(2) = sticks; // Address 0x13080.
+    data->firmware = Bytes({2, 1, 11});
+    return data;
+}
+
+TEST(VirtualControllerTest, AnswersWithTheRealControllersData)
+{
+    VirtualController controller;
+    controller.UseControllerData(RealData());
+    // A port reset must not lose the data.
+    ASSERT_TRUE(controller.HandleControl(MakeSetup(0x23, 0x03, 4, 1, 0), {}).has_value());
+
+    const auto memory =
+        Exchange(controller, {0x02, 0x91, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0x80, 0x30, 1, 0});
+    ASSERT_EQ(memory.size(), 0x50U);
+    EXPECT_EQ(At(memory, 0x10 + 0x28), 0xB3U);
+    EXPECT_EQ(Exchange(controller, {0x10, 0x91, 0, 1, 0, 0, 0, 0}),
+              Bytes({0x10, 1, 0, 1, 0, 0xF8, 0, 0, 2, 1, 11}));
+
+    // At rest, the left stick is at the real centre.
+    StartInput(controller, 0x05);
+    const auto report = controller.NextInputReport().value_or(std::vector<std::byte>{});
+    ASSERT_EQ(report.size(), 64U);
+    const auto state = protocol::ParseCommonInputReport(std::span(report).subspan(1));
+    ASSERT_TRUE(state.has_value());
+    EXPECT_EQ(state->leftStick.x, 0x7B3U);
+    EXPECT_EQ(state->leftStick.y, 0x836U);
+    EXPECT_EQ(state->rightStick.x, 2048U);
+}
+
+TEST(VirtualControllerTest, ForwardsTheSelectedReportUnchanged)
+{
+    VirtualController controller;
+    core::RawInput input{.reportId = 0x09, .body = std::vector(63, std::byte{0x5A})};
+    controller.Forward(input);
+    EXPECT_FALSE(controller.NextInputReport().has_value()); // The host has not started input.
+
+    StartInput(controller, 0x09);
+    controller.Forward(input);
+    const auto report = controller.NextInputReport().value_or(std::vector<std::byte>{});
+    ASSERT_EQ(report.size(), 64U);
+    EXPECT_EQ(At(report, 0), 0x09U);
+    EXPECT_TRUE(std::ranges::equal(std::span(report).subspan(1), input.body));
+
+    // Always the size of one packet, whatever arrives.
+    for (const std::size_t size : {0U, 200U})
+    {
+        input.body.resize(size);
+        controller.Forward(input);
+        EXPECT_EQ(controller.NextInputReport().value_or(std::vector<std::byte>{}).size(), 64U);
+    }
+
+    input.reportId = 0x05;
+    controller.Forward(input);
+    EXPECT_FALSE(controller.NextInputReport().has_value());
+}
+
+TEST(VirtualControllerTest, AcknowledgesUnknownCommandsUnlessTheyWouldChangeSomething)
+{
+    VirtualController controller;
+    EXPECT_EQ(Exchange(controller, {0x18, 0x91, 0, 1, 0, 0, 0, 0}),
+              Bytes({0x18, 1, 0, 1, 0, 0xF8, 0, 0, 0, 0, 0, 0}));
+    EXPECT_THAT(controller.TakeMessages(), Contains(HasSubstr("only acknowledged")));
+
+    for (const unsigned group : {0x02U, 0x03U, 0x0DU, 0x15U})
+    {
+        EXPECT_TRUE(Exchange(controller, {group, 0x91, 0, 0x77, 0, 0, 0, 0}).empty()) << group;
+    }
+}
+
+TEST(VirtualControllerTest, RemembersThePlayerLights)
+{
+    VirtualController controller;
+    EXPECT_FALSE(controller.PlayerLights().has_value());
+    Exchange(controller, {0x09, 0x91, 0, 7, 0, 8, 0, 0, 0xF3, 0, 0, 0, 0, 0, 0, 0});
+    EXPECT_EQ(controller.PlayerLights(), 0x03);
 }
 
 TEST(VirtualControllerTest, ResetEndsRumble)

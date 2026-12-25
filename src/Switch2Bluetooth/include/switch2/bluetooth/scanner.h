@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <stop_token>
@@ -34,5 +35,8 @@ struct ScanOptions
 // stop is requested. The caller must have initialised a multithreaded apartment.
 [[nodiscard]] std::expected<ScanResult, BluetoothError> ScanForControllers(
     ScanOptions options, const std::stop_token& stopToken);
+
+// This PC's own Bluetooth address, which a paired controller looks for. Do not log it by default.
+[[nodiscard]] std::expected<std::uint64_t, BluetoothError> AdapterAddress();
 
 } // namespace switch2::bluetooth

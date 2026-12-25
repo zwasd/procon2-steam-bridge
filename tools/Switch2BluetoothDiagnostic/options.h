@@ -22,6 +22,7 @@ enum class Command : std::uint8_t
     Inspect,
     Capture,
     Rumble,
+    Pair,
 };
 
 struct Options
@@ -33,6 +34,7 @@ struct Options
     std::filesystem::path output; // Empty: choose a name from the current time.
     bool motion{};
     bool showAddresses{};
+    bool replaceConsole{};
 };
 
 inline constexpr std::string_view kUsage =
@@ -42,19 +44,24 @@ inline constexpr std::string_view kUsage =
   inspect   Connect and list GATT services and characteristics
   capture   Record raw input reports to a CSV file
   rumble    Vibrate a Pro Controller 2 weakly for half a second
+  pair      Show which hosts a Pro Controller 2 is paired with. With --replace-console,
+            pair it with this PC instead, so that any button reconnects it
 
 Options:
   --seconds N        How long to scan (default 10) or capture (default 30)
   --device XX        Controller to use: the last two characters of its address,
-                     or the full address (inspect, capture, rumble)
+                     or the full address (all but scan)
   --report 05|09     Input report: 05 common (default), 09 Pro Controller 2 (capture)
   --motion           Turn on motion data first. This sends the controller two commands
-                     (capture, report 05 only)
+                     (capture)
+  --replace-console  Really pair. The controller forgets its console until you pair
+                     it there again, for example with a USB cable (pair)
   --output FILE      Capture file; an existing file is never overwritten (capture)
   --show-addresses   Print full Bluetooth addresses instead of redacting them
 
 Do not pair the controller in Windows Settings. All but scan wait for you
-to hold its sync button until the lights sweep. Press Ctrl+C to stop early, or
+to hold its sync button until the lights sweep, or to press any button if it is
+paired with this PC. Press Ctrl+C to stop early, or
 twice to stop at once.
 )";
 

@@ -93,6 +93,28 @@ TEST(SelectionTest, VirtualControllerAcceptsOnlyAProController)
     EXPECT_FALSE(IsProControllerReady(controller, DeviceSelector{.address = 0x0102030406AAULL}));
 }
 
+TEST(SelectionTest, AcceptsAReconnectionOnlyToThisPc)
+{
+    constexpr std::uint64_t kThisPc = 0x010203040506;
+    for (const auto kind : {AdvertisementKind::Reconnection, AdvertisementKind::WakeConsole})
+    {
+        auto controller = MakeController(0x10, kind);
+        controller.advertisement.hostAddress = {std::byte{1}, std::byte{2}, std::byte{3},
+                                                std::byte{4}, std::byte{5}, std::byte{6}};
+        EXPECT_TRUE(IsReadyToConnect(controller, std::nullopt, kThisPc));
+        EXPECT_FALSE(IsReadyToConnect(controller, std::nullopt, kThisPc + 1));
+        EXPECT_FALSE(IsReadyToConnect(controller, std::nullopt));
+        EXPECT_FALSE(IsReadyToConnect(controller, DeviceSelector{.address = 0x20}, kThisPc));
+
+        const std::array found{controller};
+        EXPECT_TRUE(ChooseController(found, std::nullopt, kThisPc).has_value());
+        EXPECT_FALSE(ChooseController(found, std::nullopt, kThisPc + 1).has_value());
+    }
+    // An unknown address of this PC must not match an advertisement without one.
+    EXPECT_FALSE(
+        IsReadyToConnect(MakeController(0x10, AdvertisementKind::WakeConsole), std::nullopt, 0));
+}
+
 TEST(SelectionTest, RefusesToGuess)
 {
     const std::array two{MakeController(0x10), MakeController(0x20)};

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <span>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -74,15 +75,30 @@ TEST(UsbRumbleTest, KeepsEachMotorsValues)
 
 TEST(UsbRumbleTest, LimitsTheStrengthButKeepsTheFrequencies)
 {
-    // Every bit set: the highest amplitudes and frequencies that fit.
+    // Every bit set in all three entries: the highest amplitudes and frequencies that fit.
     Rumble loudest;
     loudest.left.fill(std::byte{0xFF});
+    loudest.left.front() = std::byte{0x70};
     loudest.right = loudest.left;
 
     const auto parsed = ParseUsbRumbleReport(UsbReport(0, loudest));
 
     ASSERT_TRUE(parsed.has_value());
-    EXPECT_EQ(MakeRumbleReport(0, *parsed), Expected({0x50, 0xFF, 0x17, 0xF7, 0x7F, 0x71}));
+    EXPECT_EQ(MakeRumbleReport(0, *parsed),
+              Expected({0x70, 0xFF, 0x17, 0xF7, 0x7F, 0x71, 0xFF, 0x17, 0xF7, 0x7F, 0x71, 0xFF,
+                        0x17, 0xF7, 0x7F, 0x71}));
+}
+
+TEST(UsbRumbleTest, KeepsAllThreeEntries)
+{
+    // Only the last entry of one motor vibrates.
+    Rumble rumble = MakeRumble(0);
+    rumble.right.front() = std::byte{0x70};
+    const auto weak = MakeRumble(2899).right;
+    std::ranges::copy(std::span(weak).subspan(1, 5), rumble.right.begin() + 11);
+
+    EXPECT_EQ(ParseUsbRumbleReport(UsbReport(3, rumble)), rumble);
+    EXPECT_FALSE(IsSilent(rumble));
 }
 
 TEST(UsbRumbleTest, RefusesUnknownForms)
@@ -92,7 +108,7 @@ TEST(UsbRumbleTest, RefusesUnknownForms)
 
     EXPECT_FALSE(ParseUsbRumbleReport({}).has_value());
     EXPECT_FALSE(ParseUsbRumbleReport(std::span(good).first(63)).has_value());
-    for (const std::size_t changed : {0, 1, 7, 16, 17, 23, 32})
+    for (const std::size_t changed : {0, 1, 17})
     {
         auto bad = good;
         bad.at(changed) = std::byte{0x99};

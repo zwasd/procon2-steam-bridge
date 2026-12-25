@@ -108,6 +108,30 @@ bool IsFinished(ScanState& state)
 
 } // namespace
 
+std::expected<std::uint64_t, BluetoothError> AdapterAddress()
+{
+    using namespace std::chrono_literals;
+    try
+    {
+        const auto adapter =
+            Await(wdb::BluetoothAdapter::GetDefaultAsync(), 5s, "finding the adapter");
+        if (!adapter)
+        {
+            return std::unexpected(adapter.error());
+        }
+        if (!*adapter || adapter->BluetoothAddress() == 0)
+        {
+            return std::unexpected(BluetoothError{.code = BluetoothErrorCode::AdapterUnavailable,
+                                                  .detail = "the adapter has no address"});
+        }
+        return adapter->BluetoothAddress();
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
+}
+
 std::expected<ScanResult, BluetoothError> ScanForControllers(ScanOptions options,
                                                              const std::stop_token& stopToken)
 {

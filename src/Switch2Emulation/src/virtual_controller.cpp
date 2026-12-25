@@ -5,6 +5,7 @@
 #include "switch2/emulation/motion_packet.h"
 #include "switch2/emulation/pro_input_report.h"
 #include "switch2/protocol/command.h"
+#include "switch2/protocol/stick_calibration.h"
 
 #include <algorithm>
 #include <format>
@@ -181,13 +182,20 @@ void VirtualController::HandleCommand(std::span<const std::byte> command)
     // Each command has one reply. If the host gave up on the last one, it must not read it now.
     replies_.clear();
     const bool wasStarted = responder_.IsInputStarted();
-    const auto reply = responder_.Handle(command);
+    auto reply = responder_.Handle(command);
+    const bool recognised = reply.has_value();
+    if (!recognised)
+    {
+        reply = CommandResponder::AcknowledgeUnknown(command);
+    }
+    Report((recognised ? "command:"
+            : reply    ? "unrecognised command, only acknowledged:"
+                       : "unrecognised command, not answered:") +
+           FormatBytes(command));
     if (!reply)
     {
-        Report("unrecognised command, not answered:" + FormatBytes(command));
         return;
     }
-    Report("command:" + FormatBytes(command));
     if (!wasStarted && responder_.IsInputStarted())
     {
         Report(std::format("the host started input report {:02x}", responder_.SelectedReport()));
@@ -203,7 +211,8 @@ void VirtualController::HandleCommand(std::span<const std::byte> command)
 // The input state stays, because it belongs to the real controller.
 void VirtualController::Reset()
 {
-    responder_ = {};
+    responder_.Reset();
+    forwarded_.reset();
     replies_.clear();
     lastMotionTicks_.reset();
     configuration_ = 0;
@@ -239,9 +248,21 @@ std::optional<std::vector<std::byte>> VirtualController::TakeCommandReply(std::s
 
 std::optional<std::vector<std::byte>> VirtualController::NextInputReport()
 {
+    const auto forwarded = std::exchange(forwarded_, std::nullopt);
     if (!responder_.IsInputStarted())
     {
         return std::nullopt;
+    }
+    if (forwarded)
+    {
+        if (forwarded->reportId != responder_.SelectedReport())
+        {
+            return std::nullopt; // Sent before the host changed its choice.
+        }
+        Bytes report{std::byte{forwarded->reportId}};
+        Append(report, forwarded->body);
+        report.resize(kPacketSize);
+        return report;
     }
     if (responder_.SelectedReport() == 0x05)
     {
@@ -269,6 +290,50 @@ std::vector<std::byte> VirtualController::NextMotionPacket()
 std::optional<protocol::Rumble> VirtualController::TakeRumble()
 {
     return std::exchange(rumble_, std::nullopt);
+}
+
+void VirtualController::UseControllerData(std::shared_ptr<const protocol::ControllerData> data)
+{
+    resting_ = kResting;
+    if (data)
+    {
+        // The factory centre. It can differ slightly from the user's own calibration.
+        const auto centre = [&data](std::uint32_t address, protocol::StickPosition& stick) {
+            const auto block = data->BlockAt(address);
+            if (!block)
+            {
+                return;
+            }
+            if (const auto calibration = protocol::ParseStickCalibration(*block); calibration)
+            {
+                stick = {.x = calibration->x.centre, .y = calibration->y.centre};
+            }
+        };
+        centre(0x13080, resting_.input.leftStick);
+        centre(0x130C0, resting_.input.rightStick);
+    }
+    responder_ = CommandResponder(std::move(data));
+    SetResting();
+}
+
+void VirtualController::Forward(core::RawInput report)
+{
+    forwarded_ = std::move(report);
+}
+
+void VirtualController::SetResting()
+{
+    state_ = resting_;
+}
+
+std::uint8_t VirtualController::SelectedReport() const
+{
+    return responder_.SelectedReport();
+}
+
+std::optional<std::uint8_t> VirtualController::PlayerLights() const
+{
+    return responder_.PlayerLights();
 }
 
 void VirtualController::SetState(const core::ControllerState& state)

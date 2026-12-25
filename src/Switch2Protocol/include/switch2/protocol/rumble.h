@@ -15,8 +15,9 @@ using RumbleReport = std::array<std::byte, 42>;
 // The strongest that SDL ever sends. The controller's own limit is unknown.
 inline constexpr std::uint16_t kMaximumRumbleAmplitude = 29000;
 
-// Two frequencies and their amplitudes, packed.
-using MotorRumble = std::array<std::byte, 5>;
+// One motor's part of the report, with a zero counter: a marker, then three entries of five bytes.
+// An entry packs two frequencies and their amplitudes. SDL uses only the first one.
+using MotorRumble = std::array<std::byte, 16>;
 
 struct Rumble
 {
@@ -34,8 +35,8 @@ struct Rumble
 // `sequence` must go up by one per report.
 [[nodiscard]] RumbleReport MakeRumbleReport(std::uint8_t sequence, const Rumble& rumble);
 
-// Reads the USB form of the report, including its ID, and limits the amplitudes. Accepts only what
-// SDL is known to send: one set of values per motor. The meaning of the other bytes is unknown.
+// Reads the USB form of the report, including its ID, and limits every amplitude. Nothing else is
+// changed, so all three entries of each motor are kept.
 [[nodiscard]] std::optional<Rumble> ParseUsbRumbleReport(std::span<const std::byte> report);
 
 } // namespace switch2::protocol

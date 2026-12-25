@@ -36,6 +36,11 @@ enum class Stick : std::uint8_t
 // Reads the factory calibration from the controller's memory.
 [[nodiscard]] ReadCommand MakeReadStickCalibration(Stick stick);
 
+// `block` is the 64 bytes at the stick's address. Nothing if they hold values that no working stick
+// would have, such as blank memory.
+[[nodiscard]] std::optional<StickCalibration> ParseStickCalibration(
+    std::span<const std::byte> block);
+
 // Nothing if the reply has the wrong form, is for the other stick, or holds values that no
 // working stick would have, such as blank memory.
 [[nodiscard]] std::optional<StickCalibration> ParseStickCalibrationReply(

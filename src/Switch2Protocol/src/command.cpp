@@ -47,6 +47,16 @@ FeatureCommand MakeEnableFeatures(std::uint8_t features)
     return MakeFeatureCommand(kEnable, features);
 }
 
+LightCommand MakeSetPlayerLights(std::uint8_t lights)
+{
+    constexpr std::byte kPlayerLights{0x09};
+    constexpr std::byte kSetLights{0x07};
+    LightCommand command{kPlayerLights, kRequest,    kBluetooth,
+                         kSetLights,    std::byte{}, std::byte{8}};
+    command[kHeaderSize] = static_cast<std::byte>(lights & 0x0FU);
+    return command;
+}
+
 std::expected<void, ReplyError> CheckReply(std::span<const std::byte> command,
                                            std::span<const std::byte> reply)
 {

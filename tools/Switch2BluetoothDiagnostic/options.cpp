@@ -44,6 +44,10 @@ std::expected<Command, std::string> ParseCommand(std::string_view text)
     {
         return Command::Rumble;
     }
+    if (text == "pair")
+    {
+        return Command::Pair;
+    }
     if (text == "help" || text == "--help" || text == "-h")
     {
         return Command::Help;
@@ -60,11 +64,15 @@ bool AppliesTo(std::string_view name, Command command)
     if (name == "--device")
     {
         return command == Command::Inspect || command == Command::Capture ||
-               command == Command::Rumble;
+               command == Command::Rumble || command == Command::Pair;
     }
     if (name == "--report" || name == "--output" || name == "--motion")
     {
         return command == Command::Capture;
+    }
+    if (name == "--replace-console")
+    {
+        return command == Command::Pair;
     }
     return name == "--show-addresses";
 }
@@ -136,6 +144,11 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             options.showAddresses = true;
             continue;
         }
+        if (name == "--replace-console")
+        {
+            options.replaceConsole = true;
+            continue;
+        }
         if (name == "--motion")
         {
             options.motion = true;
@@ -150,10 +163,6 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             return std::unexpected(applied.error());
         }
         rest = rest.subspan(1);
-    }
-    if (options.motion && options.report != bluetooth::InputReportKind::Common)
-    {
-        return std::unexpected("--motion works only with report 05");
     }
     return options;
 }

@@ -1,7 +1,9 @@
 #include "switch2/bluetooth/connection.h"
 
 #include "switch2/bluetooth/link_monitor.h"
+#include "switch2/bluetooth/pairing_crypto.h"
 #include "switch2/protocol/command.h"
+#include "switch2/protocol/pairing.h"
 #include "winrt_support.h"
 
 #include <winrt/Windows.Devices.Bluetooth.GenericAttributeProfile.h>
@@ -36,6 +38,9 @@ constexpr winrt::guid kCommandUuid{"649d4ac9-8eb7-4e6c-af44-1ea54fe5f005"};
 constexpr winrt::guid kCommandReplyUuid{"c765a961-d9d8-4d36-a20a-5315b111836a"};
 
 constexpr winrt::guid kProControllerRumbleUuid{"cc483f51-9258-427d-a939-630c31f72b05"};
+// Published by github.com/Akkeoss/Pad2Link, from a recording of what the console writes.
+constexpr winrt::guid kReportRateUuid{"679d5510-5a24-4dee-9557-95df80486ecb"};
+constexpr std::array kFullReportRate{std::byte{0x85}, std::byte{0x00}};
 
 constexpr auto kConnectTimeout = 20s;
 constexpr auto kGattTimeout = 10s;
@@ -249,22 +254,28 @@ struct ControllerConnection::Impl
     std::shared_ptr<SharedState> shared = std::make_shared<SharedState>();
     std::stop_token stopToken;
     bool fasterLinkAccepted{};
+    bool reportRateAccepted{true};
+    std::optional<CommandChannel> channel; // Opened by the first command.
 
     std::expected<void, BluetoothError> Connect(const DiscoveredController& controller);
     void RequestFasterLink();
     std::expected<gatt::GattCharacteristic, BluetoothError> FindCharacteristic(
         const winrt::guid& wanted, const std::string& what) const;
-    std::expected<CommandChannel, BluetoothError> OpenCommandChannel() const;
+    std::expected<const CommandChannel*, BluetoothError> OpenCommandChannel();
+    void RequestReportRate();
     // Both return the reply, once the controller has accepted the command.
     std::expected<std::vector<std::byte>, BluetoothError> SendCommand(
-        const CommandChannel& channel, std::span<const std::byte> command) const;
+        std::span<const std::byte> command);
     std::expected<std::vector<std::byte>, BluetoothError> WaitForReply(
         std::span<const std::byte> command) const;
-    std::expected<void, BluetoothError> EnableMotion() const;
+    std::expected<void, BluetoothError> EnableMotion();
     std::expected<protocol::StickCalibration, BluetoothError> ReadStickCalibration(
-        const CommandChannel& channel, protocol::Stick stick) const;
-    std::expected<StickCalibrations, BluetoothError> ReadStickCalibration() const;
-    std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset() const;
+        protocol::Stick stick);
+    std::expected<StickCalibrations, BluetoothError> ReadStickCalibration();
+    std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset();
+    std::expected<protocol::ControllerData, BluetoothError> ReadControllerData();
+    std::expected<std::vector<std::uint64_t>, BluetoothError> ReadPairedHosts();
+    std::expected<void, BluetoothError> PairWith(std::uint64_t hostAddress);
     std::expected<void, BluetoothError> SendRumble(const protocol::RumbleReport& report);
     std::expected<void, BluetoothError> Subscribe(InputReportKind kind, InputCallback callback);
     void StopInput() noexcept;
@@ -371,6 +382,31 @@ std::expected<gatt::GattCharacteristic, BluetoothError> ControllerConnection::Im
                        .detail = "this controller does not offer the characteristic"});
 }
 
+// Optional: a failure is only remembered, so that the caller can report it.
+void ControllerConnection::Impl::RequestReportRate()
+{
+    reportRateAccepted = false;
+    try
+    {
+        const auto found = Await(inputCharacteristic.GetDescriptorsForUuidAsync(
+                                     kReportRateUuid, wdb::BluetoothCacheMode::Uncached),
+                                 kGattTimeout, "finding the report rate", stopToken);
+        if (!found || found->Status() != gatt::GattCommunicationStatus::Success ||
+            found->Descriptors().Size() == 0)
+        {
+            return;
+        }
+        const auto written =
+            Await(found->Descriptors().GetAt(0).WriteValueAsync(ToBuffer(kFullReportRate)),
+                  kGattTimeout, "setting the report rate", stopToken);
+        reportRateAccepted = written && *written == gatt::GattCommunicationStatus::Success;
+    }
+    catch (const winrt::hresult_error&)
+    {
+        reportRateAccepted = false;
+    }
+}
+
 std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(InputReportKind kind,
                                                                           InputCallback callback)
 {
@@ -400,6 +436,10 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(InputR
             }
         });
 
+    if (kind == InputReportKind::ProController)
+    {
+        RequestReportRate();
+    }
     const auto written =
         Await(inputCharacteristic.WriteClientCharacteristicConfigurationDescriptorAsync(
                   gatt::GattClientCharacteristicConfigurationDescriptorValue::Notify),
@@ -448,13 +488,18 @@ std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl
 }
 
 std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::SendCommand(
-    const CommandChannel& channel, std::span<const std::byte> command) const
+    std::span<const std::byte> command)
 {
+    const auto opened = OpenCommandChannel();
+    if (!opened)
+    {
+        return std::unexpected(opened.error());
+    }
     {
         const std::scoped_lock lock(shared->replyMutex);
         shared->replies.clear();
     }
-    const auto sent = Await(channel.commands.WriteValueAsync(
+    const auto sent = Await((*opened)->commands.WriteValueAsync(
                                 ToBuffer(command), gatt::GattWriteOption::WriteWithoutResponse),
                             kGattTimeout, "sending a command", stopToken);
     if (!sent)
@@ -468,12 +513,17 @@ std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl
     return WaitForReply(command);
 }
 
-std::expected<CommandChannel, BluetoothError> ControllerConnection::Impl::OpenCommandChannel() const
+std::expected<const CommandChannel*, BluetoothError> ControllerConnection::Impl::
+    OpenCommandChannel()
 {
-    const auto channel = FindCharacteristic(kCommandUuid, "finding the command channel");
-    if (!channel)
+    if (channel)
     {
-        return std::unexpected(channel.error());
+        return &*channel;
+    }
+    const auto commands = FindCharacteristic(kCommandUuid, "finding the command channel");
+    if (!commands)
+    {
+        return std::unexpected(commands.error());
     }
     const auto replies = FindCharacteristic(kCommandReplyUuid, "finding the reply channel");
     if (!replies)
@@ -504,31 +554,25 @@ std::expected<CommandChannel, BluetoothError> ControllerConnection::Impl::OpenCo
     {
         return std::unexpected(status.error());
     }
-    return CommandChannel{.commands = *channel, .replies = *replies, .handler = std::move(handler)};
+    return &channel.emplace(*commands, *replies, std::move(handler));
 }
 
-std::expected<void, BluetoothError> ControllerConnection::Impl::EnableMotion() const
+std::expected<void, BluetoothError> ControllerConnection::Impl::EnableMotion()
 {
-    const auto channel = OpenCommandChannel();
-    if (!channel)
-    {
-        return std::unexpected(channel.error());
-    }
-
     constexpr std::uint8_t kFeatures =
         protocol::kButtonFeature | protocol::kStickFeature | protocol::kMotionFeature;
-    if (const auto masked = SendCommand(*channel, protocol::MakeSetFeatureMask(kFeatures)); !masked)
+    if (const auto masked = SendCommand(protocol::MakeSetFeatureMask(kFeatures)); !masked)
     {
         return std::unexpected(masked.error());
     }
-    return SendCommand(*channel, protocol::MakeEnableFeatures(kFeatures))
+    return SendCommand(protocol::MakeEnableFeatures(kFeatures))
         .transform([](const auto& /*reply*/) {});
 }
 
 std::expected<protocol::StickCalibration, BluetoothError> ControllerConnection::Impl::
-    ReadStickCalibration(const CommandChannel& channel, protocol::Stick stick) const
+    ReadStickCalibration(protocol::Stick stick)
 {
-    const auto reply = SendCommand(channel, protocol::MakeReadStickCalibration(stick));
+    const auto reply = SendCommand(protocol::MakeReadStickCalibration(stick));
     if (!reply)
     {
         return std::unexpected(reply.error());
@@ -544,19 +588,13 @@ std::expected<protocol::StickCalibration, BluetoothError> ControllerConnection::
 }
 
 std::expected<StickCalibrations, BluetoothError> ControllerConnection::Impl::ReadStickCalibration()
-    const
 {
-    const auto channel = OpenCommandChannel();
-    if (!channel)
-    {
-        return std::unexpected(channel.error());
-    }
-    const auto left = ReadStickCalibration(*channel, protocol::Stick::Left);
+    const auto left = ReadStickCalibration(protocol::Stick::Left);
     if (!left)
     {
         return std::unexpected(left.error());
     }
-    const auto right = ReadStickCalibration(*channel, protocol::Stick::Right);
+    const auto right = ReadStickCalibration(protocol::Stick::Right);
     if (!right)
     {
         return std::unexpected(right.error());
@@ -565,14 +603,9 @@ std::expected<StickCalibrations, BluetoothError> ControllerConnection::Impl::Rea
 }
 
 std::expected<protocol::RotationOffset, BluetoothError> ControllerConnection::Impl::
-    ReadRotationOffset() const
+    ReadRotationOffset()
 {
-    const auto channel = OpenCommandChannel();
-    if (!channel)
-    {
-        return std::unexpected(channel.error());
-    }
-    const auto reply = SendCommand(*channel, protocol::MakeReadRotationOffset());
+    const auto reply = SendCommand(protocol::MakeReadRotationOffset());
     if (!reply)
     {
         return std::unexpected(reply.error());
@@ -585,6 +618,106 @@ std::expected<protocol::RotationOffset, BluetoothError> ControllerConnection::Im
                            .detail = "unusable motion calibration" + FormatBytes(*reply)});
     }
     return *offset;
+}
+
+std::expected<protocol::ControllerData, BluetoothError> ControllerConnection::Impl::
+    ReadControllerData()
+{
+    protocol::ControllerData data;
+    for (std::size_t i = 0; i < protocol::kHostMemoryAddresses.size(); ++i)
+    {
+        const auto reply = SendCommand(protocol::MakeReadHostMemory(i));
+        if (reply)
+        {
+            data.memory.at(i) = protocol::ParseHostMemoryReply(i, *reply);
+        }
+        else if (const auto code = reply.error().code;
+                 shared->link.WasDropped() || (code != BluetoothErrorCode::CommandRejected &&
+                                               code != BluetoothErrorCode::Timeout))
+        {
+            return std::unexpected(reply.error());
+        }
+    }
+    for (const std::uint32_t address : {0x13080U, 0x130C0U})
+    {
+        const auto block = data.BlockAt(address);
+        if (!block || !protocol::ParseStickCalibration(*block))
+        {
+            return std::unexpected(BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                                                  .detail = "unusable stick calibration"});
+        }
+    }
+    if (const auto reply = SendCommand(protocol::MakeReadFirmware()); reply)
+    {
+        data.firmware = protocol::ParseFirmwareReply(*reply).value_or(std::vector<std::byte>{});
+    }
+    return data;
+}
+
+std::expected<std::vector<std::uint64_t>, BluetoothError> ControllerConnection::Impl::
+    ReadPairedHosts()
+{
+    const auto reply = SendCommand(protocol::MakeReadPairedHosts());
+    if (!reply)
+    {
+        return std::unexpected(reply.error());
+    }
+    auto hosts = protocol::ParsePairedHostsReply(*reply);
+    if (!hosts)
+    {
+        // The reply is not shown, because it holds a secret key.
+        return std::unexpected(BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                                              .detail = "the pairing data has an unknown form"});
+    }
+    return std::move(*hosts);
+}
+
+std::expected<void, BluetoothError> ControllerConnection::Impl::PairWith(std::uint64_t hostAddress)
+{
+    const auto wrongAnswer = [](std::string_view what) {
+        return std::unexpected(
+            BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                           .detail = std::format("{}; nothing was stored", what)});
+    };
+    const auto hostKey = MakeRandomKey();
+    if (!hostKey)
+    {
+        return std::unexpected(hostKey.error());
+    }
+    const auto challenge = MakeRandomKey();
+    if (!challenge)
+    {
+        return std::unexpected(challenge.error());
+    }
+    const auto expected = Encrypt(protocol::MakeChallengeInput(*hostKey, *challenge));
+    if (!expected)
+    {
+        return std::unexpected(expected.error());
+    }
+
+    if (const auto sent = SendCommand(protocol::MakeSendHostAddress(hostAddress)); !sent)
+    {
+        return std::unexpected(sent.error());
+    }
+    const auto keyReply = SendCommand(protocol::MakeSendHostKey(*hostKey));
+    if (!keyReply)
+    {
+        return std::unexpected(keyReply.error());
+    }
+    if (!protocol::HasControllerKey(*keyReply))
+    {
+        return wrongAnswer("the controller gave an unknown key");
+    }
+    const auto answer = SendCommand(protocol::MakeSendChallenge(*challenge));
+    if (!answer)
+    {
+        return std::unexpected(answer.error());
+    }
+    if (!protocol::HasAnswer(*answer, *expected))
+    {
+        return wrongAnswer("the controller did not confirm the key");
+    }
+    return SendCommand(protocol::MakeFinishPairing()).transform([](const auto& /*reply*/) {});
 }
 
 std::expected<void, BluetoothError> ControllerConnection::Impl::SendRumble(
@@ -647,6 +780,7 @@ void ControllerConnection::Impl::Close() noexcept
     StopInput();
     try
     {
+        channel.reset();
         // Windows keeps the link open until every one of these has been closed.
         for (const auto& service : services)
         {
@@ -840,6 +974,60 @@ std::expected<protocol::RotationOffset, BluetoothError> ControllerConnection::Re
 void ControllerConnection::StopInput() noexcept
 {
     impl_->StopInput();
+}
+
+bool ControllerConnection::ReportRateAccepted() const
+{
+    return impl_->reportRateAccepted;
+}
+
+std::expected<protocol::ControllerData, BluetoothError> ControllerConnection::ReadControllerData()
+{
+    try
+    {
+        return impl_->ReadControllerData();
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
+}
+
+std::expected<void, BluetoothError> ControllerConnection::SetPlayerLights(std::uint8_t lights)
+{
+    try
+    {
+        return impl_->SendCommand(protocol::MakeSetPlayerLights(lights))
+            .transform([](const auto& /*reply*/) {});
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
+}
+
+std::expected<std::vector<std::uint64_t>, BluetoothError> ControllerConnection::ReadPairedHosts()
+{
+    try
+    {
+        return impl_->ReadPairedHosts();
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
+}
+
+std::expected<void, BluetoothError> ControllerConnection::PairWith(std::uint64_t hostAddress)
+{
+    try
+    {
+        return impl_->PairWith(hostAddress);
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
 }
 
 std::expected<void, BluetoothError> ControllerConnection::SendRumble(

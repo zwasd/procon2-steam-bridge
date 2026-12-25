@@ -22,18 +22,21 @@ struct DeviceSelector
 // Accepts "5F" or "01:02:03:04:05:5F".
 [[nodiscard]] std::expected<DeviceSelector, std::string> ParseDeviceSelector(std::string_view text);
 
-// True for a controller in pairing mode that the selector, if any, allows.
+// True for a controller that the selector, if any, allows, and that is in pairing mode or looking
+// for this PC. `ownAddress` is this PC's Bluetooth address, or zero to accept only pairing mode.
 [[nodiscard]] bool IsReadyToConnect(const bluetooth::DiscoveredController& controller,
-                                    const std::optional<DeviceSelector>& selector);
+                                    const std::optional<DeviceSelector>& selector,
+                                    std::uint64_t ownAddress = 0);
 
 // The same, but only for the model that the virtual controller imitates.
 [[nodiscard]] bool IsProControllerReady(const bluetooth::DiscoveredController& controller,
-                                        const std::optional<DeviceSelector>& selector);
+                                        const std::optional<DeviceSelector>& selector,
+                                        std::uint64_t ownAddress = 0);
 
-// Without a selector, accepts only a single controller that is in pairing mode, so that a
+// Without a selector, accepts only a single controller that is ready in the same sense, so that a
 // neighbour's controller looking for its own console is never used by accident.
 [[nodiscard]] std::expected<bluetooth::DiscoveredController, std::string> ChooseController(
     std::span<const bluetooth::DiscoveredController> found,
-    const std::optional<DeviceSelector>& selector);
+    const std::optional<DeviceSelector>& selector, std::uint64_t ownAddress = 0);
 
 } // namespace switch2::diagnostic

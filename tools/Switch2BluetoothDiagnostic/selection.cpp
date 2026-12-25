@@ -34,6 +34,12 @@ bool Matches(const DiscoveredController& controller, const DeviceSelector& selec
     return address == selector.address;
 }
 
+bool IsAvailable(const protocol::ControllerAdvertisement& advertisement, std::uint64_t ownAddress)
+{
+    return advertisement.kind == protocol::AdvertisementKind::Standard ||
+           (ownAddress != 0 && protocol::HostAddressOf(advertisement) == ownAddress);
+}
+
 } // namespace
 
 std::expected<DeviceSelector, std::string> ParseDeviceSelector(std::string_view text)
@@ -67,21 +73,22 @@ std::expected<DeviceSelector, std::string> ParseDeviceSelector(std::string_view 
 }
 
 bool IsReadyToConnect(const DiscoveredController& controller,
-                      const std::optional<DeviceSelector>& selector)
+                      const std::optional<DeviceSelector>& selector, std::uint64_t ownAddress)
 {
-    return controller.advertisement.kind == protocol::AdvertisementKind::Standard &&
+    return IsAvailable(controller.advertisement, ownAddress) &&
            (!selector || Matches(controller, *selector));
 }
 
 bool IsProControllerReady(const DiscoveredController& controller,
-                          const std::optional<DeviceSelector>& selector)
+                          const std::optional<DeviceSelector>& selector, std::uint64_t ownAddress)
 {
     return controller.advertisement.model == protocol::ControllerModel::ProController2 &&
-           IsReadyToConnect(controller, selector);
+           IsReadyToConnect(controller, selector, ownAddress);
 }
 
 std::expected<DiscoveredController, std::string> ChooseController(
-    std::span<const DiscoveredController> found, const std::optional<DeviceSelector>& selector)
+    std::span<const DiscoveredController> found, const std::optional<DeviceSelector>& selector,
+    std::uint64_t ownAddress)
 {
     if (found.empty())
     {
@@ -94,7 +101,7 @@ std::expected<DiscoveredController, std::string> ChooseController(
         {
             return std::unexpected("several controllers found; choose one with --device");
         }
-        if (found.front().advertisement.kind != protocol::AdvertisementKind::Standard)
+        if (!IsAvailable(found.front().advertisement, ownAddress))
         {
             return std::unexpected(
                 "the controller found is looking for another host and may not be "

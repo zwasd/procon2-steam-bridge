@@ -32,6 +32,15 @@ TEST(CommandTest, BuildsExactlyTheApprovedBytes)
         enable, Bytes({0x0C, 0x91, 0x01, 0x04, 0x00, 0x04, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00})));
 }
 
+TEST(CommandTest, SetsOnlyTheFourPlayerLights)
+{
+    const auto expected = [](unsigned lights) {
+        return Bytes({0x09, 0x91, 0x01, 0x07, 0, 8, 0, 0, lights, 0, 0, 0, 0, 0, 0, 0});
+    };
+    EXPECT_TRUE(std::ranges::equal(MakeSetPlayerLights(0x01), expected(0x01)));
+    EXPECT_TRUE(std::ranges::equal(MakeSetPlayerLights(0xFF), expected(0x0F)));
+}
+
 TEST(CommandTest, AcceptsPublishedReply)
 {
     const auto reply = Bytes({0x0C, 0x01, 0x01, 0x02, 0x10, 0x78, 0x00, 0x00, 0, 0, 0, 0});

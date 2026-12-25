@@ -16,10 +16,14 @@ inline constexpr std::uint8_t kMotionFeature = 0x04;
 
 using FeatureCommand = std::array<std::byte, 12>;
 using ReadCommand = std::array<std::byte, 16>;
+using LightCommand = std::array<std::byte, 16>;
 
 // Chooses which features MakeEnableFeatures may turn on. It must be sent first.
 [[nodiscard]] FeatureCommand MakeSetFeatureMask(std::uint8_t features);
 [[nodiscard]] FeatureCommand MakeEnableFeatures(std::uint8_t features);
+
+// Turns on the player lights chosen by the lowest four bits, and the others off.
+[[nodiscard]] LightCommand MakeSetPlayerLights(std::uint8_t lights);
 
 enum class ReplyError : std::uint8_t
 {

@@ -84,6 +84,18 @@ TEST(OptionsTest, RumbleTakesOnlyADevice)
     EXPECT_TRUE(options->device.has_value());
 }
 
+TEST(OptionsTest, PairChangesNothingUnlessAsked)
+{
+    const auto look = ParseOptions(Arguments{"pair"});
+    const auto replace = ParseOptions(Arguments{"pair", "--replace-console", "--device", "5F"});
+
+    ASSERT_TRUE(look.has_value());
+    ASSERT_TRUE(replace.has_value());
+    EXPECT_EQ(look->command, Command::Pair);
+    EXPECT_FALSE(look->replaceConsole);
+    EXPECT_TRUE(replace->replaceConsole);
+}
+
 class InvalidOptionsTest : public testing::TestWithParam<Arguments>
 {
 };
@@ -98,7 +110,7 @@ TEST_P(InvalidOptionsTest, IsRejected)
 
 INSTANTIATE_TEST_SUITE_P(
     BadInput, InvalidOptionsTest,
-    testing::Values(Arguments{"pair"}, Arguments{"scan", "--seconds"},
+    testing::Values(Arguments{"unpair"}, Arguments{"scan", "--seconds"},
                     Arguments{"scan", "--seconds", "0"}, Arguments{"scan", "--seconds", "-1"},
                     Arguments{"scan", "--seconds", "5x"}, Arguments{"scan", "--seconds", ""},
                     Arguments{"scan", "--seconds", "99999999999"},
@@ -107,7 +119,7 @@ INSTANTIATE_TEST_SUITE_P(
                     Arguments{"scan", "--seconds", "86401"}, Arguments{"capture", "--report", "07"},
                     Arguments{"capture", "--output", ""}, Arguments{"scan", "--unknown", "1"},
                     Arguments{"inspect", "--motion"}, Arguments{"rumble", "--seconds", "5"},
-                    Arguments{"capture", "--motion", "--report", "09"}));
+                    Arguments{"capture", "--replace-console"}));
 
 } // namespace
 } // namespace switch2::diagnostic

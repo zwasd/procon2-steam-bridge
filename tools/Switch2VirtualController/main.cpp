@@ -1,7 +1,7 @@
 #include "controller_input.h"
 
-#include "switch2/core/latest_input.h"
-#include "switch2/core/latest_rumble.h"
+#include "usbip_client.h"
+
 #include "switch2/emulation/usbip_session.h"
 
 #include <winsock2.h>
@@ -52,18 +52,26 @@ constexpr SOCKET kNoSocket = INVALID_SOCKET;
 constexpr std::string_view kUsage =
     R"(Switch2VirtualController: a virtual Switch 2 Pro Controller for USB/IP clients
 
-Accepts connections from this PC only. It installs nothing, and needs a separate
-USB/IP client to attach the controller to Windows.
+Accepts connections from this PC only. It installs nothing. A separate USB/IP
+client, such as usbip-win2, must attach the controller to Windows.
 
 Options:
   --port N   Port to listen on (default 3241)
   --bluetooth
              Use the buttons, sticks, motion and rumble of a real Pro Controller 2,
-             once it is in pairing mode. Only that one is accepted until a restart.
+             once it is in pairing mode, or once you press a button if it is paired
+             with this PC. Only that one is accepted until a restart.
+             The host sees a made-up serial number and calibration.
              Steam may turn these into mouse clicks and key presses.
   --device 5A
              The same, but only for the controller whose address ends like this.
              A full address is safer if other controllers are nearby.
+  --attach   Attach the controller with usbip-win2, which must already be installed.
+             With --bluetooth, this waits until the controller is connected.
+  --native-input
+             With --bluetooth, forward the controller's own reports, serial number and
+             calibration. For testing only: Steam cannot read most of the motion data,
+             which the controller sends in another form over Bluetooth.
   --demo     Press each button in turn and move the sticks. Steam may turn these
              into mouse clicks and key presses, so close other programs first.
 
@@ -75,6 +83,8 @@ struct Options
     std::uint16_t port{kDefaultPort};
     bool demo{};
     bool bluetooth{};
+    bool attach{};
+    InputMode mode{InputMode::Rebuilt};
     std::optional<diagnostic::DeviceSelector> device;
     bool help{};
 };
@@ -114,6 +124,14 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         {
             options.bluetooth = true;
         }
+        else if (name == "--attach")
+        {
+            options.attach = true;
+        }
+        else if (name == "--native-input")
+        {
+            options.mode = InputMode::Native;
+        }
         else if (name == "--device" && i + 1 < arguments.size())
         {
             const auto device = diagnostic::ParseDeviceSelector(arguments[++i]);
@@ -147,6 +165,10 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
     if (options.demo && options.bluetooth)
     {
         return std::unexpected("--demo cannot be combined with --bluetooth or --device");
+    }
+    if (options.mode == InputMode::Native && !options.bluetooth)
+    {
+        return std::unexpected("--native-input needs --bluetooth or --device");
     }
     return options;
 }
@@ -312,18 +334,56 @@ core::ControllerState DemoState(Clock::duration elapsed)
     return {.input = state, .motion = {}};
 }
 
-// What the host sees when no controller is connected.
-core::ControllerState RestingState()
+// Chooses the next input report. False if the host should wait, because there is nothing new.
+bool PrepareReport(VirtualController& controller, const Options& options, ControllerLink& link,
+                   Clock::duration elapsed)
 {
-    protocol::CommonInputReport state;
-    state.leftStick = {.x = 2048, .y = 2048};
-    state.rightStick = {.x = 2048, .y = 2048};
-    state.batteryMillivolts = 4000;
-    return {.input = state, .motion = {}};
+    if (options.demo)
+    {
+        controller.SetState(DemoState(elapsed));
+        return true;
+    }
+    if (!options.bluetooth)
+    {
+        return true;
+    }
+    const auto now = Clock::now();
+    if (options.mode == InputMode::Rebuilt)
+    {
+        if (const auto state = link.input.Get(now); state)
+        {
+            controller.SetState(*state);
+        }
+        else
+        {
+            controller.SetResting();
+        }
+        return true;
+    }
+    if (auto report = link.reports.Take(); report)
+    {
+        controller.Forward(std::move(*report));
+        return true;
+    }
+    controller.SetResting();
+    return link.reports.IsSilent(now);
 }
 
-void Serve(const Socket& client, const Options& options, const core::LatestInput& input,
-           core::LatestRumble& rumble)
+// Hands on what the host asked for.
+void CopyRequests(VirtualController& controller, ControllerLink& link)
+{
+    if (const auto wanted = controller.TakeRumble(); wanted)
+    {
+        link.rumble.Set(*wanted, Clock::now());
+    }
+    link.selectedReport = controller.SelectedReport();
+    if (const auto lights = controller.PlayerLights(); lights)
+    {
+        link.playerLights = *lights;
+    }
+}
+
+void Serve(const Socket& client, const Options& options, ControllerLink& link)
 {
     const DWORD sendTimeout = kSendTimeoutMilliseconds;
     const BOOL noDelay = TRUE;
@@ -332,6 +392,10 @@ void Serve(const Socket& client, const Options& options, const core::LatestInput
 
     const FineTimer fineTimer;
     UsbipSession session;
+    if (const auto data = link.data.load(); data)
+    {
+        session.Controller().UseControllerData(data);
+    }
     bool announced = false;
     const auto start = Clock::now();
     auto nextReport = start;
@@ -354,25 +418,15 @@ void Serve(const Socket& client, const Options& options, const core::LatestInput
                 break;
             }
         }
-        if (const auto wanted = session.Controller().TakeRumble(); wanted)
-        {
-            rumble.Set(*wanted, Clock::now());
-        }
+        CopyRequests(session.Controller(), link);
         if (!session.IsAttached() && Clock::now() - start > kAttachTimeout)
         {
             break;
         }
         if (Clock::now() >= nextReport)
         {
-            if (options.demo)
-            {
-                session.Controller().SetState(DemoState(Clock::now() - start));
-            }
-            else if (options.bluetooth)
-            {
-                session.Controller().SetState(input.Get(Clock::now()).value_or(RestingState()));
-            }
-            if (!client.SendAll(session.Tick()))
+            if (PrepareReport(session.Controller(), options, link, Clock::now() - start) &&
+                !client.SendAll(session.Tick()))
             {
                 break;
             }
@@ -389,7 +443,7 @@ void Serve(const Socket& client, const Options& options, const core::LatestInput
             std::println("  {}", message);
         }
     }
-    rumble.Clear();
+    link.rumble.Clear();
     if (announced)
     {
         std::println("Detached.");
@@ -413,6 +467,13 @@ class StopOnExit
 
 std::expected<void, std::string> Run(const Options& options)
 {
+    if (options.attach)
+    {
+        if (const auto client = FindUsbipClient(); !client)
+        {
+            return std::unexpected(client.error());
+        }
+    }
     const Winsock winsock;
     if (!winsock.IsReady())
     {
@@ -429,18 +490,39 @@ std::expected<void, std::string> Run(const Options& options)
     }
     std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
                  kBusId);
-    const auto input = std::make_shared<core::LatestInput>();
-    core::LatestRumble rumble; // Outlives the thread below.
+    const auto link = std::make_shared<ControllerLink>();
     std::jthread bluetoothThread;
     if (options.bluetooth)
     {
-        bluetoothThread = std::jthread([device = options.device, input, &rumble] {
-            RunControllerInput(StopSource().get_token(), device, input, rumble);
+        bluetoothThread = std::jthread([&options, link] {
+            RunControllerInput(StopSource().get_token(), options.device, options.mode, link);
         });
     }
     const StopOnExit stopOnExit; // Destroyed before the thread, which waits for this.
+    std::optional<AttachProcess> attaching;
+    bool attached = !options.attach;
     while (!StopRequested())
     {
+        // The host reads the controller's data as soon as it attaches, so have it ready.
+        if (options.bluetooth && options.mode == InputMode::Native && !link->data.load())
+        {
+            std::this_thread::sleep_for(100ms);
+            continue;
+        }
+        if (!attached)
+        {
+            attached = true;
+            auto started = AttachProcess::Start(options.port, kBusId);
+            if (!started)
+            {
+                return std::unexpected(started.error());
+            }
+            attaching.emplace(std::move(*started));
+        }
+        if (attaching && attaching->HasFailed())
+        {
+            std::println("Warning: usbip-win2 could not attach the controller.");
+        }
         if (!listener->WaitForInput(200ms))
         {
             continue;
@@ -448,7 +530,7 @@ std::expected<void, std::string> Run(const Options& options)
         const Socket client(accept(listener->Get(), nullptr, nullptr));
         if (client.IsValid())
         {
-            Serve(client, options, *input, rumble);
+            Serve(client, options, *link);
         }
     }
     std::println("Stopped.");

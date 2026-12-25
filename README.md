@@ -5,7 +5,14 @@ An open-source Windows 11 project for wireless Nintendo Switch 2 Pro Controller 
 
 ## Project status
 
-Currently in architecture planning and feasibility investigation.
+Not ready for use. What exists today are two command line programs:
+
+- `Switch2BluetoothDiagnostic` finds, inspects, records and pairs a controller.
+- `Switch2VirtualController` presents a wireless controller as a wired one through USB/IP. Buttons, sticks,
+  motion and rumble work between a real controller and our test client.
+
+Not tried yet: Steam, pairing and reconnection. There is no GUI,
+installer or driver of our own. See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
 
 ## Goals
 
@@ -40,6 +47,13 @@ See [SECURITY.md](docs/SECURITY.md).
 ## Development
 
 See [BUILD_GUIDE.md](docs/BUILD_GUIDE.md).
+
+## Credits
+
+- [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research): the protocol.
+- [SDL](https://github.com/libsdl-org/SDL): how a host uses the controller.
+- [Pad2Link](https://github.com/Akkeoss/Pad2Link) (MIT licence): pairing, report rate, and how to use
+  `usbip-win2`. We used its findings, not its code.
 
 ## Disclaimer
 

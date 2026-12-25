@@ -46,20 +46,25 @@ ReadCommand MakeReadStickCalibration(Stick stick)
     return MakeMemoryRead(AddressOf(stick));
 }
 
-std::optional<StickCalibration> ParseStickCalibrationReply(Stick stick,
-                                                           std::span<const std::byte> reply)
+std::optional<StickCalibration> ParseStickCalibration(std::span<const std::byte> block)
 {
-    const auto block = FindMemoryBlock(AddressOf(stick), reply);
-    if (!block)
+    if (block.size() < kCalibrationOffset + 9)
     {
         return std::nullopt;
     }
-    const StickCalibration calibration{.x = ReadAxis(*block, false), .y = ReadAxis(*block, true)};
+    const StickCalibration calibration{.x = ReadAxis(block, false), .y = ReadAxis(block, true)};
     if (!IsPlausible(calibration.x) || !IsPlausible(calibration.y))
     {
         return std::nullopt;
     }
     return calibration;
+}
+
+std::optional<StickCalibration> ParseStickCalibrationReply(Stick stick,
+                                                           std::span<const std::byte> reply)
+{
+    const auto block = FindMemoryBlock(AddressOf(stick), reply);
+    return block ? ParseStickCalibration(*block) : std::nullopt;
 }
 
 } // namespace switch2::protocol

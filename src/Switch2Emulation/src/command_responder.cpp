@@ -5,6 +5,7 @@
 #include "switch2/emulation/stick_scaling.h"
 
 #include <array>
+#include <utility>
 
 namespace switch2::emulation
 {
@@ -39,7 +40,7 @@ Bytes StickCalibrationBlock()
     return block;
 }
 
-Bytes FlashBlock(std::uint32_t address)
+Bytes MadeUpBlock(std::uint32_t address)
 {
     Bytes block;
     switch (address)
@@ -74,19 +75,62 @@ Bytes MakeReply(std::span<const std::byte> command, std::span<const std::byte> d
     return reply;
 }
 
+Bytes MemoryAt(const protocol::ControllerData* data, std::uint32_t address)
+{
+    if (data != nullptr)
+    {
+        if (const auto found = data->BlockAt(address); found)
+        {
+            return ToByteVector(*found);
+        }
+    }
+    return MadeUpBlock(address);
+}
+
+bool IsWellFormed(std::span<const std::byte> command)
+{
+    return command.size() >= kHeaderSize && At(command, 1) == 0x91 &&
+           command.size() - kHeaderSize == At(command, 5);
+}
+
 } // namespace
+
+CommandResponder::CommandResponder(std::shared_ptr<const protocol::ControllerData> data)
+    : data_(std::move(data))
+{
+}
+
+void CommandResponder::Reset()
+{
+    *this = CommandResponder(std::move(data_));
+}
+
+std::optional<std::vector<std::byte>> CommandResponder::AcknowledgeUnknown(
+    std::span<const std::byte> command)
+{
+    if (!IsWellFormed(command))
+    {
+        return std::nullopt;
+    }
+    switch (At(command, 0))
+    {
+    case 0x02: // Memory.
+    case 0x03: // Connection, which includes stored pairings.
+    case 0x0D: // Firmware update.
+    case 0x15: // Pairing.
+        return std::nullopt;
+    default:
+        return MakeReply(command, Bytes(4));
+    }
+}
 
 std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const std::byte> command)
 {
-    if (command.size() < kHeaderSize || At(command, 1) != 0x91)
+    if (!IsWellFormed(command))
     {
         return std::nullopt;
     }
     const auto data = command.subspan(kHeaderSize);
-    if (data.size() != At(command, 5))
-    {
-        return std::nullopt;
-    }
     const auto reply = [command](const auto&... values) {
         return MakeReply(
             command, std::array<std::byte, sizeof...(values)>{static_cast<std::byte>(values)...});
@@ -107,7 +151,7 @@ std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const s
         Bytes result;
         AppendLittle32(result, kFlashBlockSize);
         AppendLittle32(result, address);
-        Append(result, FlashBlock(address));
+        Append(result, MemoryAt(data_.get(), address));
         return MakeReply(command, result);
     }
     case Key(0x03, 0x0A): // Select the input report.
@@ -124,9 +168,19 @@ std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const s
         return reply(0);
     case Key(0x01, 0x01): // SDL sends this one, but no reply is published. We only acknowledge it.
     case Key(0x08, 0x02): // Charging grip buttons.
-    case Key(0x09, 0x07): // Player lights.
     case Key(0x0A, 0x08): // Vibration setup.
         return reply();
+    case Key(0x09, 0x07): // Player lights.
+        if (data.empty())
+        {
+            return std::nullopt;
+        }
+        playerLights_ = static_cast<std::uint8_t>(At(data, 0) & 0x0FU);
+        return reply();
+    case Key(0x10, 0x01): // Firmware version, if a real controller gave us one.
+        return data_ && !data_->firmware.empty()
+                   ? std::optional(MakeReply(command, data_->firmware))
+                   : std::nullopt;
     case Key(0x0C, 0x02): // Allow features.
     case Key(0x0C, 0x04): // Enable features.
     case Key(0x0C, 0x05): // Disable features.
@@ -171,6 +225,11 @@ std::uint8_t CommandResponder::SelectedReport() const
 std::uint8_t CommandResponder::EnabledFeatures() const
 {
     return enabledFeatures_;
+}
+
+std::optional<std::uint8_t> CommandResponder::PlayerLights() const
+{
+    return playerLights_;
 }
 
 } // namespace switch2::emulation

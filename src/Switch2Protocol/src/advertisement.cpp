@@ -73,6 +73,16 @@ std::expected<ControllerAdvertisement, AdvertisementError> ParseControllerAdvert
     return result;
 }
 
+std::uint64_t HostAddressOf(const ControllerAdvertisement& advertisement)
+{
+    std::uint64_t address = 0;
+    for (const std::byte value : advertisement.hostAddress)
+    {
+        address = (address << 8U) | std::to_integer<std::uint64_t>(value);
+    }
+    return address;
+}
+
 std::string_view ToString(ControllerModel model)
 {
     switch (model)

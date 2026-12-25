@@ -72,6 +72,12 @@ std::expected<CommonInputReport, InputReportError> ParseCommonInputReport(
                              .motion = ReadMotion(data.subspan(kMotionOffset))};
 }
 
+bool ProReportHasMotion(std::span<const std::byte> data)
+{
+    constexpr std::size_t kMotionLengthOffset = 14; // Published.
+    return data.size() > kMotionLengthOffset && data[kMotionLengthOffset] != std::byte{0};
+}
+
 std::string_view ToString(Button button)
 {
     switch (button)

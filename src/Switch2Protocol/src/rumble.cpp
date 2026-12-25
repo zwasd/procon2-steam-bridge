@@ -12,8 +12,16 @@ constexpr std::size_t kUsbReportSize = 64;
 constexpr std::byte kUsbReportId{0x02};
 constexpr std::size_t kLeftMotor = 1;
 constexpr std::size_t kRightMotor = 17;
-constexpr std::size_t kMotorSize = 16;
-constexpr unsigned kSequenceMarker = 0x50;
+constexpr std::size_t kMotorSize = MotorRumble{}.size();
+constexpr std::size_t kEntries = 3;
+constexpr std::size_t kEntrySize = 5;
+static_assert(kMotorSize == 1 + (kEntries * kEntrySize));
+constexpr std::byte kMarker{0x50};
+// Every known marker has this bit. Its other high bits may count the entries in use.
+constexpr std::byte kMarkerBit{0x40};
+constexpr std::byte kCounterBits{0x0F};
+
+using Entry = std::array<std::byte, kEntrySize>;
 
 struct Tone
 {
@@ -27,7 +35,7 @@ struct Tones
     Tone low;
 };
 
-MotorRumble Pack(const Tones& tones)
+Entry Pack(const Tones& tones)
 {
     const auto& [high, low] = tones;
     return {
@@ -39,29 +47,51 @@ MotorRumble Pack(const Tones& tones)
     };
 }
 
-Tones Unpack(const MotorRumble& motor)
+Tones Unpack(std::span<const std::byte> entry)
 {
-    const auto at = [&motor](std::size_t i) { return std::to_integer<unsigned>(motor.at(i)); };
+    const auto at = [entry](std::size_t i) { return std::to_integer<unsigned>(entry[i]); };
     return {.high = {.frequency = at(0) | ((at(1) & 0x03U) << 8U),
                      .amplitude = ((at(1) & 0xFCU) << 4U) | ((at(2) & 0x0FU) << 12U)},
             .low = {.frequency = (at(2) >> 4U) | ((at(3) & 0x3FU) << 4U),
                     .amplitude = (at(3) & 0xC0U) | (at(4) << 8U)}};
 }
 
+template <typename Motor> auto EntryOf(Motor& motor, std::size_t index)
+{
+    return std::span(motor).subspan(1 + (index * kEntrySize), kEntrySize);
+}
+
 std::optional<MotorRumble> ParseMotor(std::span<const std::byte> bytes)
 {
-    const auto isZero = [](std::byte value) { return value == std::byte{0}; };
-    if ((std::to_integer<unsigned>(bytes[0]) & 0xF0U) != kSequenceMarker ||
-        !std::ranges::all_of(bytes.subspan(1 + MotorRumble{}.size()), isZero))
+    if ((bytes[0] & kMarkerBit) == std::byte{} || (bytes[0] & std::byte{0x80}) != std::byte{})
     {
         return std::nullopt;
     }
     MotorRumble motor{};
-    std::ranges::copy(bytes.subspan(1, motor.size()), motor.begin());
-    Tones tones = Unpack(motor);
-    tones.high.amplitude = std::min<unsigned>(tones.high.amplitude, kMaximumRumbleAmplitude);
-    tones.low.amplitude = std::min<unsigned>(tones.low.amplitude, kMaximumRumbleAmplitude);
-    return Pack(tones);
+    std::ranges::copy(bytes, motor.begin());
+    motor[0] &= ~kCounterBits;
+    for (std::size_t i = 0; i < kEntries; ++i)
+    {
+        const auto entry = EntryOf(motor, i);
+        Tones tones = Unpack(entry);
+        tones.high.amplitude = std::min<unsigned>(tones.high.amplitude, kMaximumRumbleAmplitude);
+        tones.low.amplitude = std::min<unsigned>(tones.low.amplitude, kMaximumRumbleAmplitude);
+        std::ranges::copy(Pack(tones), entry.begin());
+    }
+    return motor;
+}
+
+bool IsSilent(const MotorRumble& motor)
+{
+    for (std::size_t i = 0; i < kEntries; ++i)
+    {
+        const Tones tones = Unpack(EntryOf(motor, i));
+        if ((tones.high.amplitude | tones.low.amplitude) != 0)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -69,27 +99,26 @@ std::optional<MotorRumble> ParseMotor(std::span<const std::byte> bytes)
 Rumble MakeRumble(std::uint16_t amplitude)
 {
     const unsigned limited = std::min(amplitude, kMaximumRumbleAmplitude);
-    const MotorRumble motor = Pack({.high = {.frequency = 0x187, .amplitude = limited},
-                                    .low = {.frequency = 0x112, .amplitude = limited}});
+    MotorRumble motor{kMarker};
+    std::ranges::copy(Pack({.high = {.frequency = 0x187, .amplitude = limited},
+                            .low = {.frequency = 0x112, .amplitude = limited}}),
+                      EntryOf(motor, 0).begin());
     return {.left = motor, .right = motor};
 }
 
 bool IsSilent(const Rumble& rumble)
 {
-    const Tones left = Unpack(rumble.left);
-    const Tones right = Unpack(rumble.right);
-    return (left.high.amplitude | left.low.amplitude | right.high.amplitude |
-            right.low.amplitude) == 0;
+    return IsSilent(rumble.left) && IsSilent(rumble.right);
 }
 
 RumbleReport MakeRumbleReport(std::uint8_t sequence, const Rumble& rumble)
 {
     RumbleReport report{};
-    const auto marker = static_cast<std::byte>(kSequenceMarker | (sequence & 0x0FU));
-    report.at(kLeftMotor) = marker;
-    report.at(kRightMotor) = marker;
-    std::ranges::copy(rumble.left, std::span(report).subspan(kLeftMotor + 1).begin());
-    std::ranges::copy(rumble.right, std::span(report).subspan(kRightMotor + 1).begin());
+    std::ranges::copy(rumble.left, std::span(report).subspan(kLeftMotor).begin());
+    std::ranges::copy(rumble.right, std::span(report).subspan(kRightMotor).begin());
+    const auto counter = std::byte{sequence} & kCounterBits;
+    report.at(kLeftMotor) |= counter;
+    report.at(kRightMotor) |= counter;
     return report;
 }
 

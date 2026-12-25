@@ -6,14 +6,32 @@ Nothing here has been installed. Each step that installs something needs the use
 
 ## Decision
 
-- Do not install `usbip-win2` 0.9.8.1 on the main PC. We found no sign of malware, but it has a confirmed
-  crash bug and a fault that breaks a Steam controller.
-- Wait for the next release, expected in January 2027. Review it the same way, and check that it fixes
-  issues #203 and #209.
-- Then install it on the main PC, after saving all work and creating a restore point. Secure Boot and
-  Memory Integrity stay on. Remove it after the test if it is not wanted.
+Changed on 2026-12-26. The user accepts installing `usbip-win2` 0.9.8.1 on the main PC, in the way that
+Pad2Link does. **It is not installed yet**, and the crash bug below is still there.
+
+- Use only the official installer, unchanged, with the SHA-256 recorded below.
+- Install only the drivers and the command line program.
+- Attach in low-latency mode. It may avoid the crash (issue #209), but nobody has confirmed that.
+- First save all work and create a restore point. Secure Boot and Memory Integrity stay on.
+- Move to the next release once it fixes issues #203 and #209, after reviewing it the same way.
 - A virtual machine is safer but takes much more setup. It becomes necessary only for test versions of our
   own driver, which would not have Microsoft's signature.
+
+### Installing
+
+Run from the folder that holds the downloaded file. It installs only if the hash matches.
+
+```powershell
+$file = '.\USBip-0.9.8.1-x64.exe'
+if ((Get-FileHash $file).Hash -ne '38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a48fbeca1a2752a8518a') { throw 'Wrong file' }
+& $file /SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS /COMPONENTS="main,client"
+```
+
+Restart Windows afterwards. Then this waits for the controller and attaches it:
+
+```powershell
+.\build\release\tools\Switch2VirtualController\Switch2VirtualController.exe --device 5A --attach
+```
 
 ## What Steam needs
 
@@ -48,7 +66,8 @@ Unknown:
 - The real controller's descriptors that ask for WinUSB. Ours follow Microsoft's specification, and use the
   request code and interface ID that Windows recorded for the real one.
 - Whether our motion data in report `0x09` is right. It follows how SDL reads it; a few fields are unknown.
-- How a real controller answers a command it does not know. Ours stays silent and prints the command.
+- How a real controller answers a command it does not know. Ours acknowledges it, as Pad2Link does, and
+  prints it. It stays silent if the command would change memory, firmware or pairing.
 - The real reply to command `01`/`01`, which SDL sends. Ours only acknowledges it.
 
 ## Steps
@@ -65,9 +84,12 @@ Unknown:
    gravity confirmed the two tilts. At rest it drifted less than 0.1 degrees per second.
    Rumble in SDL's form reached both motors and stopped on time. Unknown: whether Steam sends the same form.
    The program prints the first report it does not recognise.
+   With `--native-input` it forwards the controller's own report `0x09` instead, with its real calibration and
+   serial number. Tested on 2026-12-26: button A and both sticks worked, but most motion data came in a form
+   that SDL ignores. So this is not the default, and Steam's motion test would probably fail with it.
    It accepts only a Pro Controller 2, and after connecting only that same one until a restart. This is not
    full protection: Bluetooth addresses can be faked, and the link is not paired.
-3. **Steam test.** Once the new release passes review, install `usbip-win2` as described above, attach the virtual
+3. **Steam test.** Install `usbip-win2` as described above, attach the virtual
    controller, and record what Steam shows. Use Steam's own controller test for the buttons, sticks, motion
    and rumble. Before calibrating anything in Steam, check whether it looks right without that.
 4. **Decide.** Only then plan our own UDE driver, or stop.
@@ -146,3 +168,4 @@ machine, restore the snapshot instead.
 - <https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs>
 - <https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_switch2.c>
 - <https://github.com/ndeadly/switch2_controller_research/blob/master/descriptors.md>
+- <https://github.com/Akkeoss/Pad2Link>, version 1.1.0
