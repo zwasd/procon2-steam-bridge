@@ -106,8 +106,8 @@ std::expected<void, std::string> ApplyOption(Options& options, std::string_view 
         {
             return std::unexpected("--report must be 05 or 09");
         }
-        options.report = value == "09" ? bluetooth::InputReportKind::ProController
-                                       : bluetooth::InputReportKind::Common;
+        options.report = value == "09" ? protocol::InputReportKind::ProController
+                                       : protocol::InputReportKind::Common;
         return {};
     }
     return std::unexpected(std::format("unknown option '{}'", name));

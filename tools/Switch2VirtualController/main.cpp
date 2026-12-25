@@ -2,6 +2,7 @@
 
 #include "usbip_client.h"
 
+#include "switch2/emulation/stick_scaling.h"
 #include "switch2/emulation/usbip_session.h"
 
 #include <winsock2.h>
@@ -322,7 +323,7 @@ core::ControllerState DemoState(Clock::duration elapsed)
     const bool pressed = milliseconds % 500 < 250;
     const double angle = static_cast<double>(milliseconds % 4000) / 4000.0 * 2.0 * std::numbers::pi;
     const auto position = [](double value) {
-        return static_cast<std::uint16_t>(2048 + std::lround(1400.0 * value));
+        return static_cast<std::uint16_t>(kStickCentre + std::lround(1400.0 * value));
     };
 
     protocol::CommonInputReport state;

@@ -17,7 +17,7 @@ constexpr std::size_t kBlockSize = 0x40;
 
 ReadCommand MakeMemoryRead(std::uint32_t address)
 {
-    ReadCommand command{std::byte{0x02}, std::byte{0x91}, std::byte{0x01},
+    ReadCommand command{std::byte{0x02}, kCommandRequest, std::byte{0x01},
                         std::byte{0x01}, std::byte{0x00}, std::byte{0x08}};
     command[12] = static_cast<std::byte>(address & 0xFFU);
     command[13] = static_cast<std::byte>((address >> 8U) & 0xFFU);

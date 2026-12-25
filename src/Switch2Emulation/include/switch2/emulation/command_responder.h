@@ -1,6 +1,7 @@
 #pragma once
 
 #include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/input_report.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -34,7 +35,7 @@ class CommandResponder
     void Reset();
 
     [[nodiscard]] bool IsInputStarted() const;
-    [[nodiscard]] std::uint8_t SelectedReport() const;
+    [[nodiscard]] protocol::InputReportKind SelectedReport() const;
     [[nodiscard]] std::uint8_t EnabledFeatures() const;
     // Empty until the host has set the player lights.
     [[nodiscard]] std::optional<std::uint8_t> PlayerLights() const;
@@ -42,7 +43,7 @@ class CommandResponder
   private:
     std::shared_ptr<const protocol::ControllerData> data_;
     bool inputStarted_{};
-    std::uint8_t selectedReport_{0x09};
+    protocol::InputReportKind selectedReport_{protocol::InputReportKind::ProController};
     std::uint8_t featureMask_{};
     std::uint8_t enabledFeatures_{};
     std::optional<std::uint8_t> playerLights_;

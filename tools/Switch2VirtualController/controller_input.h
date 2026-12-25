@@ -6,6 +6,7 @@
 #include "switch2/core/latest_rumble.h"
 #include "switch2/core/raw_input_queue.h"
 #include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/input_report.h"
 
 #include <atomic>
 #include <cstdint>
@@ -38,7 +39,7 @@ struct ControllerLink
 
     // From the host to the controller.
     core::LatestRumble rumble;
-    std::atomic<std::uint8_t> selectedReport{0x09};
+    std::atomic<protocol::InputReportKind> selectedReport{protocol::InputReportKind::ProController};
     std::atomic<std::uint8_t> playerLights{0x01};
 };
 

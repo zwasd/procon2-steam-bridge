@@ -28,7 +28,7 @@ TEST(OptionsTest, UsesSafeDefaults)
     ASSERT_TRUE(options.has_value());
     EXPECT_EQ(options->command, Command::Capture);
     EXPECT_EQ(options->duration, 30s);
-    EXPECT_EQ(options->report, bluetooth::InputReportKind::Common);
+    EXPECT_EQ(options->report, protocol::InputReportKind::Common);
     EXPECT_FALSE(options->device.has_value());
     EXPECT_FALSE(options->showAddresses);
 }
@@ -43,7 +43,7 @@ TEST(OptionsTest, ReadsEveryOption)
     EXPECT_EQ(options->duration, 600s);
     ASSERT_TRUE(options->device.has_value());
     EXPECT_EQ(options->device->address, 0x5FU);
-    EXPECT_EQ(options->report, bluetooth::InputReportKind::ProController);
+    EXPECT_EQ(options->report, protocol::InputReportKind::ProController);
     EXPECT_EQ(options->output, "a.csv");
     EXPECT_TRUE(options->showAddresses);
 }
@@ -59,7 +59,7 @@ TEST(OptionsTest, AcceptsBoundariesAndExplicitDefaults)
     ASSERT_TRUE(help.has_value());
     EXPECT_EQ(scan->duration, 10s);
     EXPECT_EQ(longest->duration, 86400s);
-    EXPECT_EQ(longest->report, bluetooth::InputReportKind::Common);
+    EXPECT_EQ(longest->report, protocol::InputReportKind::Common);
     EXPECT_EQ(help->command, Command::Help);
 }
 

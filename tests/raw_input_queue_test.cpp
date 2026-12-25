@@ -13,7 +13,8 @@ constexpr RawInputQueue::Clock::time_point kStart{10s};
 
 RawInput Report(unsigned value)
 {
-    return {.reportId = 0x09, .body = {static_cast<std::byte>(value)}};
+    return {.kind = protocol::InputReportKind::ProController,
+            .body = {static_cast<std::byte>(value)}};
 }
 
 TEST(RawInputQueueTest, GivesEachReportOnceInOrder)

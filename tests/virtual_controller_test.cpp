@@ -302,7 +302,8 @@ TEST(VirtualControllerTest, AnswersWithTheRealControllersData)
 TEST(VirtualControllerTest, ForwardsTheSelectedReportUnchanged)
 {
     VirtualController controller;
-    core::RawInput input{.reportId = 0x09, .body = std::vector(63, std::byte{0x5A})};
+    core::RawInput input{.kind = protocol::InputReportKind::ProController,
+                         .body = std::vector(63, std::byte{0x5A})};
     controller.Forward(input);
     EXPECT_FALSE(controller.NextInputReport().has_value()); // The host has not started input.
 
@@ -321,7 +322,7 @@ TEST(VirtualControllerTest, ForwardsTheSelectedReportUnchanged)
         EXPECT_EQ(controller.NextInputReport().value_or(std::vector<std::byte>{}).size(), 64U);
     }
 
-    input.reportId = 0x05;
+    input.kind = protocol::InputReportKind::Common;
     controller.Forward(input);
     EXPECT_FALSE(controller.NextInputReport().has_value());
 }

@@ -429,7 +429,7 @@ Result Capture(const Options& options)
         {
             statistics.Add(report.receivedAt);
             file.Write(FormatReport(report, fileStart));
-            if (options.report != bluetooth::InputReportKind::Common)
+            if (options.report != protocol::InputReportKind::Common)
             {
                 motionReports += protocol::ProReportHasMotion(report.data) ? 1U : 0U;
                 continue;

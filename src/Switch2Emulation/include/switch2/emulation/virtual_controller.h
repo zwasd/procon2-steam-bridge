@@ -3,7 +3,9 @@
 #include "switch2/core/controller_state.h"
 #include "switch2/core/raw_input_queue.h"
 #include "switch2/emulation/command_responder.h"
+#include "switch2/emulation/stick_scaling.h"
 #include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/input_report.h"
 #include "switch2/protocol/rumble.h"
 
 #include <cstddef>
@@ -56,17 +58,18 @@ class VirtualController
     void SetState(const core::ControllerState& state);
 
     // What the host chose. The lights are empty until it has set them.
-    [[nodiscard]] std::uint8_t SelectedReport() const;
+    [[nodiscard]] protocol::InputReportKind SelectedReport() const;
     [[nodiscard]] std::optional<std::uint8_t> PlayerLights() const;
 
     // Messages about what the host did, for diagnosis.
     [[nodiscard]] std::vector<std::string> TakeMessages();
 
   private:
-    static constexpr core::ControllerState kResting{.input = {.leftStick = {.x = 2048, .y = 2048},
-                                                              .rightStick = {.x = 2048, .y = 2048},
-                                                              .batteryMillivolts = 4000},
-                                                    .motion = {}};
+    static constexpr core::ControllerState kResting{
+        .input = {.leftStick = {.x = kStickCentre, .y = kStickCentre},
+                  .rightStick = {.x = kStickCentre, .y = kStickCentre},
+                  .batteryMillivolts = 4000},
+        .motion = {}};
 
     [[nodiscard]] std::optional<std::vector<std::byte>> HandleStandard(const SetupPacket& setup);
     [[nodiscard]] static std::optional<std::vector<std::byte>> GetDescriptor(

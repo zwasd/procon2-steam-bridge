@@ -9,7 +9,6 @@ namespace switch2::protocol
 namespace
 {
 
-constexpr std::size_t kHeaderSize = 8;
 constexpr std::size_t kAddressSize = 6;
 
 constexpr PairingKey kControllerKey{
@@ -26,14 +25,15 @@ constexpr std::size_t kMaximumHosts = 2; // The controller never stores more.
 
 template <std::size_t Size> std::array<std::byte, Size> MakePairingCommand(std::uint8_t subcommand)
 {
-    return {std::byte{0x15},       std::byte{0x91}, std::byte{0x01},
-            std::byte{subcommand}, std::byte{},     static_cast<std::byte>(Size - kHeaderSize)};
+    return {std::byte{0x15}, kCommandRequest,
+            std::byte{0x01}, std::byte{subcommand},
+            std::byte{},     static_cast<std::byte>(Size - kCommandHeaderSize)};
 }
 
 std::array<std::byte, 25> MakeKeyCommand(std::uint8_t subcommand, const PairingKey& key)
 {
     auto command = MakePairingCommand<25>(subcommand);
-    std::ranges::copy(key, std::span(command).subspan(kHeaderSize + 1).begin());
+    std::ranges::copy(key, std::span(command).subspan(kCommandHeaderSize + 1).begin());
     return command;
 }
 
@@ -48,11 +48,13 @@ PairingKey Reversed(PairingKey key)
 std::array<std::byte, 22> MakeSendHostAddress(std::uint64_t hostAddress)
 {
     auto command = MakePairingCommand<22>(0x01);
-    command[kHeaderSize + 1] = std::byte{2}; // Two addresses. We have one, so we send it twice.
+    command[kCommandHeaderSize + 1] =
+        std::byte{2}; // Two addresses. We have one, so we send it twice.
     for (std::size_t i = 0; i < 2 * kAddressSize; ++i)
     {
         const std::size_t shift = 8 * (i % kAddressSize);
-        command.at(kHeaderSize + 2 + i) = static_cast<std::byte>((hostAddress >> shift) & 0xFFU);
+        command.at(kCommandHeaderSize + 2 + i) =
+            static_cast<std::byte>((hostAddress >> shift) & 0xFFU);
     }
     return command;
 }
@@ -75,8 +77,8 @@ std::array<std::byte, 9> MakeFinishPairing()
 bool HasAnswer(std::span<const std::byte> reply, const PairingKey& answer)
 {
     // Sources disagree by a byte about where it starts, so look for it anywhere after the header.
-    return reply.size() > kHeaderSize &&
-           !std::ranges::search(reply.subspan(kHeaderSize), answer).empty();
+    return reply.size() > kCommandHeaderSize &&
+           !std::ranges::search(reply.subspan(kCommandHeaderSize), answer).empty();
 }
 
 bool HasControllerKey(std::span<const std::byte> reply)

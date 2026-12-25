@@ -2,6 +2,7 @@
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/input_report.h"
 #include "switch2/protocol/motion_calibration.h"
 #include "switch2/protocol/rumble.h"
 #include "switch2/protocol/stick_calibration.h"
@@ -49,12 +50,6 @@ struct LinkParameters
     std::uint16_t peripheralLatency{};
 };
 
-enum class InputReportKind : std::uint8_t
-{
-    Common = 0x05,        // Offered by every Switch 2 controller.
-    ProController = 0x09, // Pro Controller 2 only.
-};
-
 struct InputReport
 {
     std::chrono::steady_clock::time_point receivedAt;
@@ -97,7 +92,7 @@ class ControllerConnection
     [[nodiscard]] bool WasDisconnected() const;
 
     // For the ProController kind, this first asks for its full report rate, as the console does.
-    [[nodiscard]] std::expected<void, BluetoothError> StartInput(InputReportKind kind,
+    [[nodiscard]] std::expected<void, BluetoothError> StartInput(protocol::InputReportKind kind,
                                                                  InputCallback callback);
     void StopInput() noexcept;
     // False if the controller refused the full report rate. Input still works, perhaps more slowly.

@@ -12,9 +12,9 @@ namespace switch2::emulation
 namespace
 {
 
+using protocol::InputReportKind;
+
 // Commands and replies are published by github.com/ndeadly/switch2_controller_research.
-constexpr std::size_t kHeaderSize = 8;
-constexpr std::size_t kFlashBlockSize = 0x40;
 
 constexpr unsigned Key(unsigned command, unsigned subcommand)
 {
@@ -45,24 +45,24 @@ Bytes MadeUpBlock(std::uint32_t address)
     Bytes block;
     switch (address)
     {
-    case 0x13000:
+    case protocol::kIdentityAddress:
         AppendLittle16(block, 1);
         AppendPadded(block, "S2WVIRTUAL0001", 16);
         AppendLittle16(block, kVendorId);
         AppendLittle16(block, kProductId);
         break;
-    case 0x13040: // Gyroscope bias: none.
-    case 0x13100: // Accelerometer bias: none.
-        block.resize(kFlashBlockSize);
+    case protocol::kRotationCalibrationAddress:     // No bias.
+    case protocol::kAccelerationCalibrationAddress: // No bias.
+        block.resize(protocol::kMemoryBlockSize);
         break;
-    case 0x13080:
-    case 0x130C0:
+    case protocol::kLeftStickCalibrationAddress:
+    case protocol::kRightStickCalibrationAddress:
         block = StickCalibrationBlock();
         break;
     default: // Never written, which includes the user's own calibration.
         break;
     }
-    block.resize(kFlashBlockSize, std::byte{0xFF});
+    block.resize(protocol::kMemoryBlockSize, std::byte{0xFF});
     return block;
 }
 
@@ -87,10 +87,23 @@ Bytes MemoryAt(const protocol::ControllerData* data, std::uint32_t address)
     return MadeUpBlock(address);
 }
 
+std::optional<InputReportKind> ToInputReportKind(std::byte id)
+{
+    for (const auto kind : {InputReportKind::Common, InputReportKind::ProController})
+    {
+        if (std::byte{std::to_underlying(kind)} == id)
+        {
+            return kind;
+        }
+    }
+    return std::nullopt;
+}
+
 bool IsWellFormed(std::span<const std::byte> command)
 {
-    return command.size() >= kHeaderSize && At(command, 1) == 0x91 &&
-           command.size() - kHeaderSize == At(command, 5);
+    return command.size() >= protocol::kCommandHeaderSize &&
+           command[1] == protocol::kCommandRequest &&
+           command.size() - protocol::kCommandHeaderSize == At(command, 5);
 }
 
 } // namespace
@@ -130,7 +143,7 @@ std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const s
     {
         return std::nullopt;
     }
-    const auto data = command.subspan(kHeaderSize);
+    const auto data = command.subspan(protocol::kCommandHeaderSize);
     const auto reply = [command](const auto&... values) {
         return MakeReply(
             command, std::array<std::byte, sizeof...(values)>{static_cast<std::byte>(values)...});
@@ -149,18 +162,21 @@ std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const s
         const std::uint32_t address =
             At(data, 4) | (At(data, 5) << 8U) | (At(data, 6) << 16U) | (At(data, 7) << 24U);
         Bytes result;
-        AppendLittle32(result, kFlashBlockSize);
+        AppendLittle32(result, protocol::kMemoryBlockSize);
         AppendLittle32(result, address);
         Append(result, MemoryAt(data_.get(), address));
         return MakeReply(command, result);
     }
     case Key(0x03, 0x0A): // Select the input report.
-        if (data.empty() || (At(data, 0) != 0x05 && At(data, 0) != 0x09))
+    {
+        const auto kind = data.empty() ? std::nullopt : ToInputReportKind(data[0]);
+        if (!kind)
         {
             return std::nullopt;
         }
-        selectedReport_ = std::to_integer<std::uint8_t>(data[0]);
+        selectedReport_ = *kind;
         return reply();
+    }
     case Key(0x03, 0x0D): // Start sending input.
         inputStarted_ = true;
         return reply(1, 0, 0, 0);
@@ -217,7 +233,7 @@ bool CommandResponder::IsInputStarted() const
     return inputStarted_;
 }
 
-std::uint8_t CommandResponder::SelectedReport() const
+InputReportKind CommandResponder::SelectedReport() const
 {
     return selectedReport_;
 }

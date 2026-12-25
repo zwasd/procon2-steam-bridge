@@ -9,6 +9,11 @@
 namespace switch2::protocol
 {
 
+// Every command and reply starts with a header of this size. The second byte of a command is always
+// kCommandRequest.
+inline constexpr std::size_t kCommandHeaderSize = 8;
+inline constexpr std::byte kCommandRequest{0x91};
+
 // Bits that choose what the controller includes in its input reports.
 inline constexpr std::uint8_t kButtonFeature = 0x01;
 inline constexpr std::uint8_t kStickFeature = 0x02;

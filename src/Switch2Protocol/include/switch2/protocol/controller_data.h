@@ -1,6 +1,7 @@
 #pragma once
 
 #include "switch2/protocol/command.h"
+#include "switch2/protocol/memory_map.h"
 
 #include <array>
 #include <cstddef>
@@ -17,8 +18,14 @@ using MemoryBlock = std::array<std::byte, kMemoryBlockSize>;
 
 // What a USB host reads when it opens the controller: serial number and colours, motion
 // calibration, stick calibration, and the user's own calibration.
-inline constexpr std::array<std::uint32_t, 8> kHostMemoryAddresses{
-    0x13000, 0x13040, 0x13080, 0x130C0, 0x13100, 0x13140, 0x1FC040, 0x1FC080};
+inline constexpr std::array<std::uint32_t, 8> kHostMemoryAddresses{kIdentityAddress,
+                                                                   kRotationCalibrationAddress,
+                                                                   kLeftStickCalibrationAddress,
+                                                                   kRightStickCalibrationAddress,
+                                                                   kAccelerationCalibrationAddress,
+                                                                   0x13140,
+                                                                   0x1FC040,
+                                                                   0x1FC080};
 
 // The real controller's own answers, so that a virtual one can give the same. This includes its
 // serial number: do not log it.

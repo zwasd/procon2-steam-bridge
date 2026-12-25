@@ -4,6 +4,7 @@ add_library(Switch2Protocol STATIC
     include/switch2/protocol/command.h
     include/switch2/protocol/controller_data.h
     include/switch2/protocol/input_report.h
+    include/switch2/protocol/memory_map.h
     include/switch2/protocol/motion_calibration.h
     include/switch2/protocol/pairing.h
     include/switch2/protocol/rumble.h

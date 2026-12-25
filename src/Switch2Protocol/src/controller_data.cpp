@@ -9,7 +9,6 @@ namespace switch2::protocol
 namespace
 {
 
-constexpr std::size_t kHeaderSize = 8;
 constexpr std::size_t kMaximumFirmwareSize = 32; // Published replies hold 12 bytes.
 
 } // namespace
@@ -46,16 +45,17 @@ std::optional<MemoryBlock> ParseHostMemoryReply(std::size_t index, std::span<con
 // Published by github.com/ndeadly/switch2_controller_research.
 ShortCommand MakeReadFirmware()
 {
-    return {std::byte{0x10}, std::byte{0x91}, std::byte{0x01}, std::byte{0x01}};
+    return {std::byte{0x10}, kCommandRequest, std::byte{0x01}, std::byte{0x01}};
 }
 
 std::optional<std::vector<std::byte>> ParseFirmwareReply(std::span<const std::byte> reply)
 {
-    if (reply.size() <= kHeaderSize || reply.size() > kHeaderSize + kMaximumFirmwareSize)
+    if (reply.size() <= kCommandHeaderSize ||
+        reply.size() > kCommandHeaderSize + kMaximumFirmwareSize)
     {
         return std::nullopt;
     }
-    const auto data = reply.subspan(kHeaderSize);
+    const auto data = reply.subspan(kCommandHeaderSize);
     return std::vector(data.begin(), data.end());
 }
 

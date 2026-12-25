@@ -277,7 +277,8 @@ struct ControllerConnection::Impl
     std::expected<std::vector<std::uint64_t>, BluetoothError> ReadPairedHosts();
     std::expected<void, BluetoothError> PairWith(std::uint64_t hostAddress);
     std::expected<void, BluetoothError> SendRumble(const protocol::RumbleReport& report);
-    std::expected<void, BluetoothError> Subscribe(InputReportKind kind, InputCallback callback);
+    std::expected<void, BluetoothError> Subscribe(protocol::InputReportKind kind,
+                                                  InputCallback callback);
     void StopInput() noexcept;
     void Close() noexcept;
 };
@@ -407,13 +408,14 @@ void ControllerConnection::Impl::RequestReportRate()
     }
 }
 
-std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(InputReportKind kind,
-                                                                          InputCallback callback)
+std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(
+    protocol::InputReportKind kind, InputCallback callback)
 {
     StopInput();
-    const auto characteristic = FindCharacteristic(
-        kind == InputReportKind::ProController ? kProControllerInputUuid : kCommonInputUuid,
-        "finding the input characteristic");
+    const auto characteristic = FindCharacteristic(kind == protocol::InputReportKind::ProController
+                                                       ? kProControllerInputUuid
+                                                       : kCommonInputUuid,
+                                                   "finding the input characteristic");
     if (!characteristic)
     {
         return std::unexpected(characteristic.error());
@@ -436,7 +438,7 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(InputR
             }
         });
 
-    if (kind == InputReportKind::ProController)
+    if (kind == protocol::InputReportKind::ProController)
     {
         RequestReportRate();
     }
@@ -638,7 +640,8 @@ std::expected<protocol::ControllerData, BluetoothError> ControllerConnection::Im
             return std::unexpected(reply.error());
         }
     }
-    for (const std::uint32_t address : {0x13080U, 0x130C0U})
+    for (const std::uint32_t address :
+         {protocol::kLeftStickCalibrationAddress, protocol::kRightStickCalibrationAddress})
     {
         const auto block = data.BlockAt(address);
         if (!block || !protocol::ParseStickCalibration(*block))
@@ -922,7 +925,7 @@ bool ControllerConnection::WasDisconnected() const
     return impl_->shared->link.WasDropped();
 }
 
-std::expected<void, BluetoothError> ControllerConnection::StartInput(InputReportKind kind,
+std::expected<void, BluetoothError> ControllerConnection::StartInput(protocol::InputReportKind kind,
                                                                      InputCallback callback)
 {
     try

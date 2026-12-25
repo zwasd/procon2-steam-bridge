@@ -5,6 +5,7 @@
 #include "switch2/protocol/command.h"
 
 #include <array>
+#include <utility>
 
 namespace switch2::emulation
 {
@@ -40,7 +41,7 @@ void AppendStick(Bytes& bytes, StickPosition stick)
 std::vector<std::byte> MakeCommonReport(const protocol::CommonInputReport& state,
                                         std::uint8_t enabledFeatures)
 {
-    Bytes report{std::byte{0x05}};
+    Bytes report{std::byte{std::to_underlying(protocol::InputReportKind::Common)}};
     AppendLittle32(report, state.timestampMilliseconds);
     AppendLittle32(report, state.buttons);
     AppendZeros(report, 2);
@@ -76,7 +77,7 @@ std::vector<std::byte> MakeProReport(const protocol::CommonInputReport& state, s
         buttons |= state.IsPressed(kProButtons.at(bit)) ? 1U << bit : 0U;
     }
 
-    Bytes report{std::byte{0x09}};
+    Bytes report{std::byte{std::to_underlying(protocol::InputReportKind::ProController)}};
     AppendByte(report, counter);
     AppendByte(report, kPluggedInAndFull);
     AppendLittle16(report, buttons);

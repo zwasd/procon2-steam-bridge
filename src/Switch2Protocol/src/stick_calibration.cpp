@@ -2,19 +2,19 @@
 
 #include "byte_reader.h"
 #include "memory_read.h"
+#include "switch2/protocol/memory_map.h"
 
 namespace switch2::protocol
 {
 namespace
 {
 
-// The addresses are published by github.com/ndeadly/switch2_controller_research. The order of the
-// values comes from SDL's Switch 2 driver.
+// The order of the values comes from SDL's Switch 2 driver.
 constexpr std::size_t kCalibrationOffset = 0x28;
 
 std::uint32_t AddressOf(Stick stick)
 {
-    return stick == Stick::Left ? 0x13080 : 0x130C0;
+    return stick == Stick::Left ? kLeftStickCalibrationAddress : kRightStickCalibrationAddress;
 }
 
 // Reads one of two 12-bit values that share three bytes.

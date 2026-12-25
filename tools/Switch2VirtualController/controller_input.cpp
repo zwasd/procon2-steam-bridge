@@ -127,21 +127,14 @@ void StartMotion(ControllerConnection& connection, core::MotionTracker& tracker)
     tracker.SetRotationOffset(*offset);
 }
 
-bluetooth::InputReportKind SelectedKind(const ControllerLink& link)
-{
-    return link.selectedReport == 0x05 ? bluetooth::InputReportKind::Common
-                                       : bluetooth::InputReportKind::ProController;
-}
-
 std::expected<void, BluetoothError> StartNativeInput(ControllerConnection& connection,
-                                                     bluetooth::InputReportKind kind,
+                                                     protocol::InputReportKind kind,
                                                      const std::shared_ptr<ControllerLink>& link)
 {
     // Shared, because the callback may outlive this function by a moment.
-    const auto started = connection.StartInput(
-        kind, [link, id = std::to_underlying(kind)](bluetooth::InputReport report) {
-            link->reports.Push({.reportId = id, .body = std::move(report.data)}, report.receivedAt);
-        });
+    const auto started = connection.StartInput(kind, [link, kind](bluetooth::InputReport report) {
+        link->reports.Push({.kind = kind, .body = std::move(report.data)}, report.receivedAt);
+    });
     if (started && !connection.ReportRateAccepted())
     {
         std::println("Warning: the controller refused the full report rate.");
@@ -156,7 +149,7 @@ std::expected<void, BluetoothError> StartRebuiltInput(
     const auto calibration = ReadCalibration(connection);
     StartMotion(connection, *tracker);
     return connection.StartInput(
-        bluetooth::InputReportKind::Common,
+        protocol::InputReportKind::Common,
         [link, tracker, calibration](const bluetooth::InputReport& report) {
             if (auto state = protocol::ParseCommonInputReport(report.data); state)
             {
@@ -177,7 +170,7 @@ std::expected<void, BluetoothError> StartRebuiltInput(
 // ends any vibration.
 std::expected<void, BluetoothError> FollowHost(const std::stop_token& stopToken,
                                                ControllerConnection& connection, InputMode mode,
-                                               bluetooth::InputReportKind kind,
+                                               protocol::InputReportKind kind,
                                                const std::shared_ptr<ControllerLink>& link)
 {
     core::RumbleSequence sequence;
@@ -212,9 +205,9 @@ std::expected<void, BluetoothError> FollowHost(const std::stop_token& stopToken,
                 std::println("Warning: player lights failed ({}).", Describe(set.error()));
             }
         }
-        else if (mode == InputMode::Native && SelectedKind(*link) != kind)
+        else if (mode == InputMode::Native && link->selectedReport.load() != kind)
         {
-            kind = SelectedKind(*link);
+            kind = link->selectedReport.load();
             if (const auto started = StartNativeInput(connection, kind, link); !started)
             {
                 return started;
@@ -228,7 +221,7 @@ std::expected<void, BluetoothError> FollowHost(const std::stop_token& stopToken,
 // The first time, also reads what the host will ask for. Later connections are to the same
 // controller, so its data is still right.
 std::expected<void, BluetoothError> PrepareNativeInput(ControllerConnection& connection,
-                                                       bluetooth::InputReportKind kind,
+                                                       protocol::InputReportKind kind,
                                                        const std::shared_ptr<ControllerLink>& link)
 {
     std::shared_ptr<const protocol::ControllerData> newData;
@@ -271,7 +264,7 @@ std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
         return std::unexpected(Describe(connection.error()));
     }
     // The host can change this at any time, so choose once. FollowHost notices a later change.
-    const auto kind = SelectedKind(*link);
+    const auto kind = link->selectedReport.load();
     const auto started = mode == InputMode::Native ? PrepareNativeInput(*connection, kind, link)
                                                    : StartRebuiltInput(*connection, link, tracker);
     if (!started)

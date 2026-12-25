@@ -1,8 +1,9 @@
 #pragma once
 
+#include "switch2/protocol/input_report.h"
+
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <deque>
 #include <mutex>
 #include <optional>
@@ -14,7 +15,7 @@ namespace switch2::core
 // An input report exactly as the controller sent it.
 struct RawInput
 {
-    std::uint8_t reportId{};
+    protocol::InputReportKind kind{protocol::InputReportKind::Common};
     std::vector<std::byte> body; // Without the report ID.
 };
 

@@ -198,7 +198,8 @@ void VirtualController::HandleCommand(std::span<const std::byte> command)
     }
     if (!wasStarted && responder_.IsInputStarted())
     {
-        Report(std::format("the host started input report {:02x}", responder_.SelectedReport()));
+        Report(std::format("the host started input report {:02x}",
+                           std::to_underlying(responder_.SelectedReport())));
     }
     for (std::span<const std::byte> rest(*reply); !rest.empty();)
     {
@@ -255,16 +256,16 @@ std::optional<std::vector<std::byte>> VirtualController::NextInputReport()
     }
     if (forwarded)
     {
-        if (forwarded->reportId != responder_.SelectedReport())
+        if (forwarded->kind != responder_.SelectedReport())
         {
             return std::nullopt; // Sent before the host changed its choice.
         }
-        Bytes report{std::byte{forwarded->reportId}};
+        Bytes report{std::byte{std::to_underlying(forwarded->kind)}};
         Append(report, forwarded->body);
         report.resize(kPacketSize);
         return report;
     }
-    if (responder_.SelectedReport() == 0x05)
+    if (responder_.SelectedReport() == protocol::InputReportKind::Common)
     {
         return MakeCommonReport(state_.input, responder_.EnabledFeatures());
     }
@@ -309,8 +310,8 @@ void VirtualController::UseControllerData(std::shared_ptr<const protocol::Contro
                 stick = {.x = calibration->x.centre, .y = calibration->y.centre};
             }
         };
-        centre(0x13080, resting_.input.leftStick);
-        centre(0x130C0, resting_.input.rightStick);
+        centre(protocol::kLeftStickCalibrationAddress, resting_.input.leftStick);
+        centre(protocol::kRightStickCalibrationAddress, resting_.input.rightStick);
     }
     responder_ = CommandResponder(std::move(data));
     SetResting();
@@ -326,7 +327,7 @@ void VirtualController::SetResting()
     state_ = resting_;
 }
 
-std::uint8_t VirtualController::SelectedReport() const
+protocol::InputReportKind VirtualController::SelectedReport() const
 {
     return responder_.SelectedReport();
 }
