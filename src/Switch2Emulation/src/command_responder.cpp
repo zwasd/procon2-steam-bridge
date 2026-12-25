@@ -1,0 +1,174 @@
+#include "switch2/emulation/command_responder.h"
+
+#include "byte_writer.h"
+#include "switch2/emulation/descriptors.h"
+
+#include <array>
+
+namespace switch2::emulation
+{
+namespace
+{
+
+// Commands and replies are published by github.com/ndeadly/switch2_controller_research.
+constexpr std::size_t kHeaderSize = 8;
+constexpr std::size_t kFlashBlockSize = 0x40;
+
+constexpr unsigned Key(unsigned command, unsigned subcommand)
+{
+    return (command << 8U) | subcommand;
+}
+
+unsigned At(std::span<const std::byte> bytes, std::size_t offset)
+{
+    return std::to_integer<unsigned>(bytes[offset]);
+}
+
+// Centre 2048, and 1500 to either side. Matches the order in which SDL reads it.
+Bytes StickCalibrationBlock()
+{
+    Bytes block(0x28);
+    for (const unsigned value : {2048U, 1500U, 1500U})
+    {
+        // The same value for X and Y, 12 bits each.
+        AppendByte(block, value);
+        AppendByte(block, (value >> 8U) | (value << 4U));
+        AppendByte(block, value >> 4U);
+    }
+    return block;
+}
+
+Bytes FlashBlock(std::uint32_t address)
+{
+    Bytes block;
+    switch (address)
+    {
+    case 0x13000:
+        AppendLittle16(block, 1);
+        AppendPadded(block, "S2WVIRTUAL0001", 16);
+        AppendLittle16(block, kVendorId);
+        AppendLittle16(block, kProductId);
+        break;
+    case 0x13040: // Gyroscope bias: none.
+    case 0x13100: // Accelerometer bias: none.
+        block.resize(kFlashBlockSize);
+        break;
+    case 0x13080:
+    case 0x130C0:
+        block = StickCalibrationBlock();
+        break;
+    default: // Never written, which includes the user's own calibration.
+        break;
+    }
+    block.resize(kFlashBlockSize, std::byte{0xFF});
+    return block;
+}
+
+Bytes MakeReply(std::span<const std::byte> command, std::span<const std::byte> data)
+{
+    // 0xF8 is what published USB replies contain, where Bluetooth ones have 0x78.
+    Bytes reply{command[0],  std::byte{0x01}, command[2],  command[3],
+                std::byte{}, std::byte{0xF8}, std::byte{}, std::byte{}};
+    Append(reply, data);
+    return reply;
+}
+
+} // namespace
+
+std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const std::byte> command)
+{
+    if (command.size() < kHeaderSize || At(command, 1) != 0x91)
+    {
+        return std::nullopt;
+    }
+    const auto data = command.subspan(kHeaderSize);
+    if (data.size() != At(command, 5))
+    {
+        return std::nullopt;
+    }
+    const auto reply = [command](const auto&... values) {
+        return MakeReply(
+            command, std::array<std::byte, sizeof...(values)>{static_cast<std::byte>(values)...});
+    };
+
+    switch (Key(At(command, 0), At(command, 3)))
+    {
+    case Key(0x01, 0x0C):
+        return reply(0x61, 0x12, 0x50, 0x0D);
+    case Key(0x02, 0x01): // Read a block of flash memory.
+    {
+        if (data.size() != 8)
+        {
+            return std::nullopt;
+        }
+        const std::uint32_t address =
+            At(data, 4) | (At(data, 5) << 8U) | (At(data, 6) << 16U) | (At(data, 7) << 24U);
+        Bytes result;
+        AppendLittle32(result, kFlashBlockSize);
+        AppendLittle32(result, address);
+        Append(result, FlashBlock(address));
+        return MakeReply(command, result);
+    }
+    case Key(0x03, 0x0A): // Select the input report.
+        if (data.empty() || (At(data, 0) != 0x05 && At(data, 0) != 0x09))
+        {
+            return std::nullopt;
+        }
+        selectedReport_ = std::to_integer<std::uint8_t>(data[0]);
+        return reply();
+    case Key(0x03, 0x0D): // Start sending input.
+        inputStarted_ = true;
+        return reply(1, 0, 0, 0);
+    case Key(0x07, 0x01):
+        return reply(0);
+    case Key(0x01, 0x01): // SDL sends this one, but no reply is published. We only acknowledge it.
+    case Key(0x08, 0x02): // Charging grip buttons.
+    case Key(0x09, 0x07): // Player lights.
+    case Key(0x0A, 0x08): // Vibration setup.
+        return reply();
+    case Key(0x0C, 0x02): // Allow features.
+    case Key(0x0C, 0x04): // Enable features.
+    case Key(0x0C, 0x05): // Disable features.
+    {
+        if (data.empty())
+        {
+            return std::nullopt;
+        }
+        const auto features = std::to_integer<std::uint8_t>(data[0]);
+        if (At(command, 3) == 0x02)
+        {
+            featureMask_ = features;
+        }
+        else if (At(command, 3) == 0x04)
+        {
+            enabledFeatures_ |= static_cast<std::uint8_t>(features & featureMask_);
+        }
+        else
+        {
+            enabledFeatures_ &= static_cast<std::uint8_t>(~(features & featureMask_));
+        }
+        return reply(0, 0, 0, 0);
+    }
+    case Key(0x11, 0x01):
+        return reply(1, 0, 0, 0);
+    default:
+        return std::nullopt;
+    }
+}
+
+bool CommandResponder::IsInputStarted() const
+{
+    return inputStarted_;
+}
+
+std::uint8_t CommandResponder::SelectedReport() const
+{
+    return selectedReport_;
+}
+
+std::uint8_t CommandResponder::EnabledFeatures() const
+{
+    return enabledFeatures_;
+}
+
+} // namespace switch2::emulation

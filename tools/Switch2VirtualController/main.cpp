@@ -1,0 +1,411 @@
+#include "switch2/emulation/usbip_session.h"
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <windows.h>
+
+#include <timeapi.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <exception>
+#include <expected>
+#include <memory>
+#include <numbers>
+#include <print>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace switch2::emulation
+{
+namespace
+{
+
+using namespace std::chrono_literals;
+using Clock = std::chrono::steady_clock;
+
+// Port 3240 is the usual one, but usbipd-win may already be using it.
+constexpr std::uint16_t kDefaultPort = 3241;
+// How often the published descriptors let the host ask for input.
+constexpr auto kReportInterval = 4ms;
+constexpr DWORD kSendTimeoutMilliseconds = 5000;
+constexpr SOCKET kNoSocket = INVALID_SOCKET;
+
+constexpr std::string_view kUsage =
+    R"(Switch2VirtualController: a virtual Switch 2 Pro Controller for USB/IP clients
+
+Accepts connections from this PC only. It installs nothing, and needs a separate
+USB/IP client to attach the controller to Windows.
+
+Options:
+  --port N   Port to listen on (default 3241)
+  --demo     Press each button in turn and move the sticks. Steam may turn these
+             into mouse clicks and key presses, so close other programs first.
+
+Press Ctrl+C to stop.
+)";
+
+struct Options
+{
+    std::uint16_t port{kDefaultPort};
+    bool demo{};
+    bool help{};
+};
+
+std::atomic<bool>& StopRequested()
+{
+    static std::atomic<bool> stop;
+    return stop;
+}
+
+BOOL WINAPI HandleConsoleEvent(DWORD event)
+{
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT)
+    {
+        return FALSE;
+    }
+    // A second press lets Windows end the program.
+    return StopRequested().exchange(true) ? FALSE : TRUE;
+}
+
+std::expected<Options, std::string> ParseOptions(std::span<const std::string_view> arguments)
+{
+    Options options;
+    for (std::size_t i = 0; i < arguments.size(); ++i)
+    {
+        const std::string_view name = arguments[i];
+        if (name == "--demo")
+        {
+            options.demo = true;
+        }
+        else if (name == "--help" || name == "-h" || name == "help")
+        {
+            options.help = true;
+        }
+        else if (name == "--port" && i + 1 < arguments.size())
+        {
+            const std::string_view text = arguments[++i];
+            const char* const end = std::to_address(text.end());
+            const auto [stopped, error] =
+                std::from_chars(std::to_address(text.begin()), end, options.port);
+            if (error != std::errc{} || stopped != end || options.port == 0)
+            {
+                return std::unexpected("--port needs a number from 1 to 65535");
+            }
+        }
+        else
+        {
+            return std::unexpected("unknown or incomplete option '" + std::string(name) + "'");
+        }
+    }
+    return options;
+}
+
+std::string LastSocketError(std::string_view action)
+{
+    return std::string(action) + ": " + std::system_category().message(WSAGetLastError());
+}
+
+// Winsock takes most data as untyped characters.
+const char* AsChars(const void* data)
+{
+    return static_cast<const char*>(data);
+}
+
+const sockaddr* AsSocketAddress(const void* address)
+{
+    return static_cast<const sockaddr*>(address);
+}
+
+class Socket
+{
+  public:
+    explicit Socket(SOCKET handle) : handle_(handle) {}
+    ~Socket()
+    {
+        if (IsValid())
+        {
+            closesocket(handle_);
+        }
+    }
+    Socket(Socket&& other) noexcept : handle_(std::exchange(other.handle_, kNoSocket)) {}
+    Socket(const Socket&) = delete;
+    Socket& operator=(const Socket&) = delete;
+    Socket& operator=(Socket&&) = delete;
+
+    [[nodiscard]] bool IsValid() const
+    {
+        return handle_ != kNoSocket;
+    }
+    [[nodiscard]] SOCKET Get() const
+    {
+        return handle_;
+    }
+
+    // True if there is something to read, or the other side has gone.
+    [[nodiscard]] bool WaitForInput(std::chrono::milliseconds timeout) const
+    {
+        WSAPOLLFD entry{.fd = handle_, .events = POLLRDNORM, .revents = 0};
+        return WSAPoll(&entry, 1, static_cast<INT>(timeout.count())) != 0;
+    }
+
+    [[nodiscard]] bool SendAll(std::span<const std::byte> data) const
+    {
+        while (!data.empty())
+        {
+            const int sent = send(handle_, AsChars(data.data()), static_cast<int>(data.size()), 0);
+            if (sent <= 0)
+            {
+                return false;
+            }
+            data = data.subspan(static_cast<std::size_t>(sent));
+        }
+        return true;
+    }
+
+  private:
+    SOCKET handle_;
+};
+
+class Winsock
+{
+  public:
+    Winsock() : error_(WSAStartup(MAKEWORD(2, 2), &data_)) {}
+    ~Winsock()
+    {
+        if (IsReady())
+        {
+            WSACleanup();
+        }
+    }
+    Winsock(const Winsock&) = delete;
+    Winsock& operator=(const Winsock&) = delete;
+    Winsock(Winsock&&) = delete;
+    Winsock& operator=(Winsock&&) = delete;
+
+    [[nodiscard]] bool IsReady() const
+    {
+        return error_ == 0;
+    }
+
+  private:
+    WSADATA data_{};
+    int error_;
+};
+
+// Windows normally wakes a waiting program only about every 16 ms.
+class FineTimer
+{
+  public:
+    FineTimer() : active_(timeBeginPeriod(1) == TIMERR_NOERROR) {}
+    ~FineTimer()
+    {
+        if (active_)
+        {
+            timeEndPeriod(1);
+        }
+    }
+    FineTimer(const FineTimer&) = delete;
+    FineTimer& operator=(const FineTimer&) = delete;
+    FineTimer(FineTimer&&) = delete;
+    FineTimer& operator=(FineTimer&&) = delete;
+
+  private:
+    bool active_;
+};
+
+std::expected<Socket, std::string> Listen(std::uint16_t port)
+{
+    Socket listener(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
+    if (!listener.IsValid())
+    {
+        return std::unexpected(LastSocketError("creating a socket"));
+    }
+    // Stops another program from quietly sharing the port.
+    const BOOL exclusive = TRUE;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK); // Never reachable from the network.
+    if (setsockopt(listener.Get(), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, AsChars(&exclusive),
+                   sizeof(exclusive)) != 0 ||
+        bind(listener.Get(), AsSocketAddress(&address), sizeof(address)) != 0 ||
+        listen(listener.Get(), 1) != 0)
+    {
+        return std::unexpected(LastSocketError("listening on port " + std::to_string(port)));
+    }
+    return listener;
+}
+
+protocol::CommonInputReport DemoState(Clock::duration elapsed)
+{
+    using enum protocol::Button;
+    static constexpr std::array kButtons{A,       B, X,  Y,  Up,        Down,      Left,
+                                         Right,   L, R,  Zl, Zr,        Minus,     Plus,
+                                         Capture, C, Gl, Gr, LeftStick, RightStick};
+    // Home is left out, because it opens Steam's own menus.
+    const auto milliseconds =
+        std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    const auto step = static_cast<std::size_t>(milliseconds / 500);
+    const bool pressed = milliseconds % 500 < 250;
+    const double angle = static_cast<double>(milliseconds % 4000) / 4000.0 * 2.0 * std::numbers::pi;
+    const auto position = [](double value) {
+        return static_cast<std::uint16_t>(2048 + std::lround(1400.0 * value));
+    };
+
+    protocol::CommonInputReport state;
+    state.timestampMilliseconds = static_cast<std::uint32_t>(milliseconds);
+    state.buttons = pressed ? std::to_underlying(kButtons.at(step % kButtons.size())) : 0U;
+    state.leftStick = {.x = position(std::cos(angle)), .y = position(std::sin(angle))};
+    state.rightStick = {.x = position(std::sin(angle)), .y = position(std::cos(angle))};
+    state.batteryMillivolts = 4000;
+    return state;
+}
+
+void Serve(const Socket& client, const Options& options)
+{
+    const DWORD sendTimeout = kSendTimeoutMilliseconds;
+    const BOOL noDelay = TRUE;
+    setsockopt(client.Get(), SOL_SOCKET, SO_SNDTIMEO, AsChars(&sendTimeout), sizeof(sendTimeout));
+    setsockopt(client.Get(), IPPROTO_TCP, TCP_NODELAY, AsChars(&noDelay), sizeof(noDelay));
+
+    const FineTimer fineTimer;
+    UsbipSession session;
+    bool announced = false;
+    const auto start = Clock::now();
+    auto nextReport = start;
+    std::array<char, 4096> buffer{};
+    while (!StopRequested() && !session.IsFinished())
+    {
+        const auto wait = std::chrono::ceil<std::chrono::milliseconds>(nextReport - Clock::now());
+        if (client.WaitForInput(std::clamp<std::chrono::milliseconds>(wait, 0ms, kReportInterval)))
+        {
+            const int received =
+                recv(client.Get(), buffer.data(), static_cast<int>(buffer.size()), 0);
+            if (received <= 0)
+            {
+                break;
+            }
+            const auto data =
+                std::as_bytes(std::span(buffer)).first(static_cast<std::size_t>(received));
+            if (!client.SendAll(session.Receive(data)))
+            {
+                break;
+            }
+        }
+        if (Clock::now() >= nextReport)
+        {
+            if (options.demo)
+            {
+                session.Controller().SetState(DemoState(Clock::now() - start));
+            }
+            if (!client.SendAll(session.Tick()))
+            {
+                break;
+            }
+            // After a delay, carry on from now instead of sending a burst.
+            nextReport = std::max(nextReport + kReportInterval, Clock::now());
+        }
+        if (!announced && session.IsAttached())
+        {
+            announced = true;
+            std::println("Attached.");
+        }
+        for (const auto& message : session.Controller().TakeMessages())
+        {
+            std::println("  {}", message);
+        }
+    }
+    if (announced)
+    {
+        std::println("Detached.");
+    }
+}
+
+std::expected<void, std::string> Run(const Options& options)
+{
+    const Winsock winsock;
+    if (!winsock.IsReady())
+    {
+        return std::unexpected("Windows networking is unavailable");
+    }
+    const auto listener = Listen(options.port);
+    if (!listener)
+    {
+        return std::unexpected(listener.error());
+    }
+    if (SetConsoleCtrlHandler(HandleConsoleEvent, TRUE) == FALSE)
+    {
+        std::println(stderr, "Warning: Ctrl+C will not stop cleanly.");
+    }
+    std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
+                 kBusId);
+    while (!StopRequested())
+    {
+        if (!listener->WaitForInput(200ms))
+        {
+            continue;
+        }
+        const Socket client(accept(listener->Get(), nullptr, nullptr));
+        if (client.IsValid())
+        {
+            Serve(client, options);
+        }
+    }
+    std::println("Stopped.");
+    return {};
+}
+
+int RunFromArguments(std::span<const std::string_view> arguments)
+{
+    const auto options = ParseOptions(arguments);
+    if (!options)
+    {
+        std::println(stderr, "Error: {}\n\n{}", options.error(), kUsage);
+        return 2;
+    }
+    if (options->help)
+    {
+        std::print("{}", kUsage);
+        return 0;
+    }
+    if (const auto result = Run(*options); !result)
+    {
+        std::println(stderr, "Error: {}", result.error());
+        return 1;
+    }
+    return 0;
+}
+
+} // namespace
+} // namespace switch2::emulation
+
+int main(int argc, char* argv[])
+{
+    try
+    {
+        const std::span programArguments(argv, static_cast<std::size_t>(argc));
+        const std::vector<std::string_view> arguments(programArguments.begin() + 1,
+                                                      programArguments.end());
+        return switch2::emulation::RunFromArguments(arguments);
+    }
+    catch (const std::exception& error)
+    {
+        static_cast<void>(std::fputs(error.what(), stderr));
+    }
+    catch (...)
+    {
+        static_cast<void>(std::fputs("Unexpected error", stderr));
+    }
+    return 1;
+}

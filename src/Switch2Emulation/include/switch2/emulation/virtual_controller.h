@@ -1,0 +1,65 @@
+#pragma once
+
+#include "switch2/emulation/command_responder.h"
+#include "switch2/protocol/input_report.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace switch2::emulation
+{
+
+struct SetupPacket
+{
+    std::uint8_t requestType{};
+    std::uint8_t request{};
+    std::uint16_t value{};
+    std::uint16_t index{};
+    std::uint16_t length{};
+};
+
+// A Pro Controller 2 as a USB host sees it. An empty result means that the device refuses
+// ("stalls") the transfer.
+class VirtualController
+{
+  public:
+    // Returns the data for a request that reads, and nothing for one that writes.
+    [[nodiscard]] std::optional<std::vector<std::byte>> HandleControl(
+        const SetupPacket& setup, std::span<const std::byte> data);
+    // Returns false for an endpoint that does not exist.
+    [[nodiscard]] bool HandleOut(std::uint8_t endpoint, std::span<const std::byte> data);
+
+    // Up to `maximumSize` bytes of a command reply, or nothing if none is waiting.
+    [[nodiscard]] std::optional<std::vector<std::byte>> TakeCommandReply(std::size_t maximumSize);
+    // The next input report, or nothing until the host has asked for input.
+    [[nodiscard]] std::optional<std::vector<std::byte>> NextInputReport();
+
+    void SetState(const protocol::CommonInputReport& state);
+
+    // Messages about what the host did, for diagnosis.
+    [[nodiscard]] std::vector<std::string> TakeMessages();
+
+  private:
+    [[nodiscard]] std::optional<std::vector<std::byte>> HandleStandard(const SetupPacket& setup);
+    [[nodiscard]] static std::optional<std::vector<std::byte>> GetDescriptor(
+        const SetupPacket& setup);
+    void HandleCommand(std::span<const std::byte> command);
+    void Report(std::string message);
+
+    CommandResponder responder_;
+    protocol::CommonInputReport state_{.leftStick = {.x = 2048, .y = 2048},
+                                       .rightStick = {.x = 2048, .y = 2048},
+                                       .batteryMillivolts = 4000};
+    std::deque<std::vector<std::byte>> replies_; // One entry for each USB packet.
+    std::vector<std::string> messages_;
+    std::uint8_t configuration_{};
+    std::uint8_t counter_{};
+    bool rumbleSeen_{};
+};
+
+} // namespace switch2::emulation

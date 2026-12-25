@@ -32,7 +32,9 @@ include(cmake/ProjectOptions.cmake)
 
 add_subdirectory(src/Switch2Protocol)
 add_subdirectory(src/Switch2Bluetooth)
+add_subdirectory(src/Switch2Emulation)
 add_subdirectory(tools/Switch2BluetoothDiagnostic)
+add_subdirectory(tools/Switch2VirtualController)
 
 if(SWITCH2_BUILD_TESTS)
     enable_testing()

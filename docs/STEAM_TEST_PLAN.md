@@ -47,13 +47,16 @@ Unknown:
 
 - The extra descriptors that ask for WinUSB. The published notes do not show them.
 - The packed motion format in report `0x09`.
+- How a real controller answers a command it does not know. Ours stays silent and prints the command.
+- The real reply to command `01`/`01`, which SDL sends. Ours only acknowledges it.
 
 ## Steps
 
 1. **Baseline, no installation.** Done: Steam accepts the real controller over USB. Still to record: its
    full descriptors.
-2. **Virtual controller, no driver.** Write a USB/IP server that listens only on `127.0.0.1`, and test its
-   replies with unit tests. Use made-up calibration and serial values.
+2. **Virtual controller, no driver.** Built: `Switch2VirtualController` listens only on `127.0.0.1`, and
+   uses made-up calibration and serial values. Unit tests and a local test client pass. No USB/IP driver
+   or Steam has used it yet. Not included: motion, rumble output, audio, and input from the real controller.
 3. **Steam test.** Once the new release passes review, install `usbip-win2` as described above, attach the virtual
    controller, and record what Steam shows.
 4. **Decide.** Only then plan our own UDE driver, or stop.
