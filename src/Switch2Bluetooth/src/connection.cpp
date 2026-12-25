@@ -1,7 +1,6 @@
 #include "switch2/bluetooth/connection.h"
 
 #include "command_channel.h"
-#include "controller_commands.h"
 #include "gatt_listing.h"
 #include "gatt_support.h"
 #include "switch2/bluetooth/link_monitor.h"
@@ -10,7 +9,7 @@
 
 #include <array>
 #include <mutex>
-#include <type_traits>
+#include <optional>
 #include <utility>
 
 namespace switch2::bluetooth
@@ -67,26 +66,14 @@ struct ControllerConnection::Impl
     std::expected<gatt::GattCharacteristic, BluetoothError> FindCharacteristic(
         const winrt::guid& wanted, const std::string& what) const;
     std::expected<const CommandChannel*, BluetoothError> OpenCommandChannel();
+    std::expected<std::vector<std::byte>, BluetoothError> SendCommand(
+        std::span<const std::byte> command);
     void RequestReportRate();
     std::expected<void, BluetoothError> SendRumble(const protocol::RumbleReport& report);
     std::expected<void, BluetoothError> Subscribe(protocol::InputReportKind kind,
                                                   InputCallback callback);
     void StopInput() noexcept;
     void Close() noexcept;
-
-    // Calls `function` with the command channel, which is opened first if necessary.
-    template <typename Function>
-    std::invoke_result_t<Function, const CommandChannel&> WithCommands(const Function& function)
-    {
-        return CatchErrors([&]() -> std::invoke_result_t<Function, const CommandChannel&> {
-            const auto opened = OpenCommandChannel();
-            if (!opened)
-            {
-                return std::unexpected(opened.error());
-            }
-            return function(**opened);
-        });
-    }
 };
 
 std::expected<void, BluetoothError> ControllerConnection::Impl::Connect(
@@ -267,6 +254,23 @@ std::expected<const CommandChannel*, BluetoothError> ControllerConnection::Impl:
     return &channel.emplace(std::move(*opened));
 }
 
+std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::SendCommand(
+    std::span<const std::byte> command)
+{
+    const auto opened = OpenCommandChannel();
+    if (!opened)
+    {
+        return std::unexpected(opened.error());
+    }
+    auto reply = (*opened)->Send(command);
+    if (!reply && reply.error().code == BluetoothErrorCode::Timeout && shared->link.WasDropped())
+    {
+        // Other commands would only time out as well.
+        reply.error().code = BluetoothErrorCode::DeviceUnreachable;
+    }
+    return reply;
+}
+
 std::expected<void, BluetoothError> ControllerConnection::Impl::SendRumble(
     const protocol::RumbleReport& report)
 {
@@ -429,22 +433,11 @@ std::expected<void, BluetoothError> ControllerConnection::StartInput(protocol::I
     return CatchErrors([&] { return impl_->Subscribe(kind, std::move(callback)); });
 }
 
-std::expected<void, BluetoothError> ControllerConnection::EnableMotion()
+ControllerCommands ControllerConnection::Commands()
 {
-    return impl_->WithCommands(
-        [&](const CommandChannel& commands) { return bluetooth::EnableMotion(commands); });
-}
-
-std::expected<StickCalibrations, BluetoothError> ControllerConnection::ReadStickCalibration()
-{
-    return impl_->WithCommands(
-        [&](const CommandChannel& commands) { return bluetooth::ReadStickCalibration(commands); });
-}
-
-std::expected<protocol::RotationOffset, BluetoothError> ControllerConnection::ReadRotationOffset()
-{
-    return impl_->WithCommands(
-        [&](const CommandChannel& commands) { return bluetooth::ReadRotationOffset(commands); });
+    return ControllerCommands([impl = impl_.get()](std::span<const std::byte> command) {
+        return CatchErrors([&] { return impl->SendCommand(command); });
+    });
 }
 
 void ControllerConnection::StopInput() noexcept
@@ -455,32 +448,6 @@ void ControllerConnection::StopInput() noexcept
 bool ControllerConnection::ReportRateAccepted() const
 {
     return impl_->reportRateAccepted;
-}
-
-std::expected<protocol::ControllerData, BluetoothError> ControllerConnection::ReadControllerData()
-{
-    return impl_->WithCommands([&](const CommandChannel& commands) {
-        return bluetooth::ReadControllerData(commands, impl_->shared->link);
-    });
-}
-
-std::expected<void, BluetoothError> ControllerConnection::SetPlayerLights(std::uint8_t lights)
-{
-    return impl_->WithCommands([&](const CommandChannel& commands) {
-        return bluetooth::SetPlayerLights(commands, lights);
-    });
-}
-
-std::expected<std::vector<std::uint64_t>, BluetoothError> ControllerConnection::ReadPairedHosts()
-{
-    return impl_->WithCommands(
-        [&](const CommandChannel& commands) { return bluetooth::ReadPairedHosts(commands); });
-}
-
-std::expected<void, BluetoothError> ControllerConnection::PairWith(std::uint64_t hostAddress)
-{
-    return impl_->WithCommands(
-        [&](const CommandChannel& commands) { return bluetooth::PairWith(commands, hostAddress); });
 }
 
 std::expected<void, BluetoothError> ControllerConnection::SendRumble(

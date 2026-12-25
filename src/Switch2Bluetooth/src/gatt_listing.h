@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gatt_support.h"
-#include "switch2/bluetooth/connection.h"
+#include "switch2/bluetooth/gatt_info.h"
 
 #include <span>
 #include <stop_token>

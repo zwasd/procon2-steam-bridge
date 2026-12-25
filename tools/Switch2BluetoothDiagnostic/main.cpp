@@ -448,7 +448,7 @@ Result Capture(const Options& options)
     if (options.motion)
     {
         std::println("Turning on motion data...");
-        if (const auto enabled = connection->EnableMotion(); !enabled)
+        if (const auto enabled = connection->Commands().EnableMotion(); !enabled)
         {
             return std::unexpected(Describe(enabled.error()));
         }
@@ -588,7 +588,7 @@ Result Pair(const Options& options)
                          host == *ownAddress ? "  (this PC)" : "");
         }
     };
-    const auto before = connection->ReadPairedHosts();
+    const auto before = connection->Commands().ReadPairedHosts();
     if (!before)
     {
         return std::unexpected(Describe(before.error()));
@@ -603,11 +603,11 @@ Result Pair(const Options& options)
     {
         return std::unexpected("stopped before pairing");
     }
-    if (const auto paired = connection->PairWith(*ownAddress); !paired)
+    if (const auto paired = connection->Commands().PairWith(*ownAddress); !paired)
     {
         return std::unexpected(Describe(paired.error()));
     }
-    const auto after = connection->ReadPairedHosts();
+    const auto after = connection->Commands().ReadPairedHosts();
     if (!after)
     {
         return std::unexpected("could not check the pairing: " + Describe(after.error()));

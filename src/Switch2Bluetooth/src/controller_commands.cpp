@@ -1,5 +1,6 @@
-#include "controller_commands.h"
+#include "switch2/bluetooth/controller_commands.h"
 
+#include "command_channel.h"
 #include "switch2/bluetooth/pairing_crypto.h"
 #include "switch2/protocol/command.h"
 #include "switch2/protocol/memory_map.h"
@@ -12,25 +13,24 @@
 namespace switch2::bluetooth
 {
 
-std::expected<void, BluetoothError> EnableMotion(const CommandChannel& channel)
+std::expected<void, BluetoothError> ControllerCommands::EnableMotion() const
 {
     constexpr std::uint8_t kFeatures =
         protocol::kButtonFeature | protocol::kStickFeature | protocol::kMotionFeature;
-    if (const auto masked = channel.Send(protocol::MakeSetFeatureMask(kFeatures)); !masked)
+    if (const auto masked = send_(protocol::MakeSetFeatureMask(kFeatures)); !masked)
     {
         return std::unexpected(masked.error());
     }
-    return channel.Send(protocol::MakeEnableFeatures(kFeatures))
-        .transform([](const auto& /*reply*/) {});
+    return send_(protocol::MakeEnableFeatures(kFeatures)).transform([](const auto& /*reply*/) {});
 }
 
 namespace
 {
 
-std::expected<protocol::StickCalibration, BluetoothError> ReadStick(const CommandChannel& channel,
+std::expected<protocol::StickCalibration, BluetoothError> ReadStick(const CommandSender& send,
                                                                     protocol::Stick stick)
 {
-    const auto reply = channel.Send(protocol::MakeReadStickCalibration(stick));
+    const auto reply = send(protocol::MakeReadStickCalibration(stick));
     if (!reply)
     {
         return std::unexpected(reply.error());
@@ -47,14 +47,14 @@ std::expected<protocol::StickCalibration, BluetoothError> ReadStick(const Comman
 
 } // namespace
 
-std::expected<StickCalibrations, BluetoothError> ReadStickCalibration(const CommandChannel& channel)
+std::expected<StickCalibrations, BluetoothError> ControllerCommands::ReadStickCalibration() const
 {
-    const auto left = ReadStick(channel, protocol::Stick::Left);
+    const auto left = ReadStick(send_, protocol::Stick::Left);
     if (!left)
     {
         return std::unexpected(left.error());
     }
-    const auto right = ReadStick(channel, protocol::Stick::Right);
+    const auto right = ReadStick(send_, protocol::Stick::Right);
     if (!right)
     {
         return std::unexpected(right.error());
@@ -62,10 +62,10 @@ std::expected<StickCalibrations, BluetoothError> ReadStickCalibration(const Comm
     return StickCalibrations{.left = *left, .right = *right};
 }
 
-std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset(
-    const CommandChannel& channel)
+std::expected<protocol::RotationOffset, BluetoothError> ControllerCommands::ReadRotationOffset()
+    const
 {
-    const auto reply = channel.Send(protocol::MakeReadRotationOffset());
+    const auto reply = send_(protocol::MakeReadRotationOffset());
     if (!reply)
     {
         return std::unexpected(reply.error());
@@ -80,20 +80,19 @@ std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset(
     return *offset;
 }
 
-std::expected<protocol::ControllerData, BluetoothError> ReadControllerData(
-    const CommandChannel& channel, const LinkMonitor& link)
+std::expected<protocol::ControllerData, BluetoothError> ControllerCommands::ReadControllerData()
+    const
 {
     protocol::ControllerData data;
     for (std::size_t i = 0; i < protocol::kHostMemoryAddresses.size(); ++i)
     {
-        const auto reply = channel.Send(protocol::MakeReadHostMemory(i));
+        const auto reply = send_(protocol::MakeReadHostMemory(i));
         if (reply)
         {
             data.memory.at(i) = protocol::ParseHostMemoryReply(i, *reply);
         }
         else if (const auto code = reply.error().code;
-                 link.WasDropped() || (code != BluetoothErrorCode::CommandRejected &&
-                                       code != BluetoothErrorCode::Timeout))
+                 code != BluetoothErrorCode::CommandRejected && code != BluetoothErrorCode::Timeout)
         {
             return std::unexpected(reply.error());
         }
@@ -108,17 +107,17 @@ std::expected<protocol::ControllerData, BluetoothError> ReadControllerData(
                                                   .detail = "unusable stick calibration"});
         }
     }
-    if (const auto reply = channel.Send(protocol::MakeReadFirmware()); reply)
+    if (const auto reply = send_(protocol::MakeReadFirmware()); reply)
     {
         data.firmware = protocol::ParseFirmwareReply(*reply).value_or(std::vector<std::byte>{});
     }
     return data;
 }
 
-std::expected<std::vector<std::uint64_t>, BluetoothError> ReadPairedHosts(
-    const CommandChannel& channel)
+std::expected<std::vector<std::uint64_t>, BluetoothError> ControllerCommands::ReadPairedHosts()
+    const
 {
-    const auto reply = channel.Send(protocol::MakeReadPairedHosts());
+    const auto reply = send_(protocol::MakeReadPairedHosts());
     if (!reply)
     {
         return std::unexpected(reply.error());
@@ -133,8 +132,7 @@ std::expected<std::vector<std::uint64_t>, BluetoothError> ReadPairedHosts(
     return std::move(*hosts);
 }
 
-std::expected<void, BluetoothError> PairWith(const CommandChannel& channel,
-                                             std::uint64_t hostAddress)
+std::expected<void, BluetoothError> ControllerCommands::PairWith(std::uint64_t hostAddress) const
 {
     const auto wrongAnswer = [](std::string_view what) {
         return std::unexpected(
@@ -157,11 +155,11 @@ std::expected<void, BluetoothError> PairWith(const CommandChannel& channel,
         return std::unexpected(expected.error());
     }
 
-    if (const auto sent = channel.Send(protocol::MakeSendHostAddress(hostAddress)); !sent)
+    if (const auto sent = send_(protocol::MakeSendHostAddress(hostAddress)); !sent)
     {
         return std::unexpected(sent.error());
     }
-    const auto keyReply = channel.Send(protocol::MakeSendHostKey(*hostKey));
+    const auto keyReply = send_(protocol::MakeSendHostKey(*hostKey));
     if (!keyReply)
     {
         return std::unexpected(keyReply.error());
@@ -170,7 +168,7 @@ std::expected<void, BluetoothError> PairWith(const CommandChannel& channel,
     {
         return wrongAnswer("the controller gave an unknown key");
     }
-    const auto answer = channel.Send(protocol::MakeSendChallenge(*challenge));
+    const auto answer = send_(protocol::MakeSendChallenge(*challenge));
     if (!answer)
     {
         return std::unexpected(answer.error());
@@ -179,14 +177,12 @@ std::expected<void, BluetoothError> PairWith(const CommandChannel& channel,
     {
         return wrongAnswer("the controller did not confirm the key");
     }
-    return channel.Send(protocol::MakeFinishPairing()).transform([](const auto& /*reply*/) {});
+    return send_(protocol::MakeFinishPairing()).transform([](const auto& /*reply*/) {});
 }
 
-std::expected<void, BluetoothError> SetPlayerLights(const CommandChannel& channel,
-                                                    std::uint8_t lights)
+std::expected<void, BluetoothError> ControllerCommands::SetPlayerLights(std::uint8_t lights) const
 {
-    return channel.Send(protocol::MakeSetPlayerLights(lights)).transform([](const auto& /*reply*/) {
-    });
+    return send_(protocol::MakeSetPlayerLights(lights)).transform([](const auto& /*reply*/) {});
 }
 
 } // namespace switch2::bluetooth

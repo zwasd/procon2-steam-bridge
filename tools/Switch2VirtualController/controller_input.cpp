@@ -46,7 +46,7 @@ std::string Describe(const protocol::StickCalibration& calibration)
 // Nothing if it could not be read. The sticks still work then, but may rest slightly off centre.
 std::optional<bluetooth::StickCalibrations> ReadCalibration(ControllerConnection& connection)
 {
-    const auto calibration = connection.ReadStickCalibration();
+    const auto calibration = connection.Commands().ReadStickCalibration();
     if (!calibration)
     {
         std::println("Warning: using approximate stick calibration ({}).",
@@ -61,7 +61,7 @@ std::optional<bluetooth::StickCalibrations> ReadCalibration(ControllerConnection
 // Buttons and sticks still work if this fails.
 bool EnableMotion(ControllerConnection& connection)
 {
-    const auto motion = connection.EnableMotion();
+    const auto motion = connection.Commands().EnableMotion();
     if (!motion)
     {
         std::println("Warning: motion is unavailable ({}).", Describe(motion.error()));
@@ -77,7 +77,7 @@ void StartMotion(ControllerConnection& connection, core::MotionTracker& tracker)
     {
         return;
     }
-    const auto offset = connection.ReadRotationOffset();
+    const auto offset = connection.Commands().ReadRotationOffset();
     if (!offset)
     {
         std::println("Warning: motion may drift ({}).", Describe(offset.error()));
@@ -188,7 +188,7 @@ std::expected<void, BluetoothError> ControllerInput::StartNative(
     std::shared_ptr<const protocol::ControllerData> newData;
     if (link_->data.load() == nullptr)
     {
-        auto data = connection.ReadControllerData();
+        auto data = connection.Commands().ReadControllerData();
         if (!data)
         {
             return std::unexpected(data.error());
@@ -248,7 +248,7 @@ std::expected<void, BluetoothError> ControllerInput::FollowHost(
         }
         else if (const auto* const set = std::get_if<SetLights>(&request))
         {
-            if (const auto shown = connection.SetPlayerLights(set->lights); !shown)
+            if (const auto shown = connection.Commands().SetPlayerLights(set->lights); !shown)
             {
                 std::println("Warning: player lights failed ({}).", Describe(shown.error()));
             }

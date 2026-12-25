@@ -1,11 +1,10 @@
 #pragma once
 
+#include "switch2/bluetooth/controller_commands.h"
+#include "switch2/bluetooth/gatt_info.h"
 #include "switch2/bluetooth/types.h"
-#include "switch2/protocol/controller_data.h"
 #include "switch2/protocol/input_report.h"
-#include "switch2/protocol/motion_calibration.h"
 #include "switch2/protocol/rumble.h"
-#include "switch2/protocol/stick_calibration.h"
 
 #include <chrono>
 #include <cstddef>
@@ -13,36 +12,11 @@
 #include <expected>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <stop_token>
-#include <string>
 #include <vector>
 
 namespace switch2::bluetooth
 {
-
-struct GattDescriptorInfo
-{
-    std::string uuid;
-    std::uint16_t handle{};
-};
-
-struct GattCharacteristicInfo
-{
-    std::string uuid;
-    std::uint16_t handle{};
-    std::vector<std::string> properties;
-    std::vector<GattDescriptorInfo> descriptors;
-    std::optional<BluetoothError> error; // Set if Windows would not list the descriptors.
-};
-
-struct GattServiceInfo
-{
-    std::string uuid;
-    std::uint16_t handle{};
-    std::vector<GattCharacteristicInfo> characteristics;
-    std::optional<BluetoothError> error; // Set if Windows would not list the contents.
-};
 
 struct LinkParameters
 {
@@ -56,20 +30,14 @@ struct InputReport
     std::vector<std::byte> data; // Raw report, without a report ID.
 };
 
-struct StickCalibrations
-{
-    protocol::StickCalibration left;
-    protocol::StickCalibration right;
-};
-
 // Called on a Windows thread-pool thread. It must return quickly and must not call back into
 // the ControllerConnection.
 using InputCallback = std::function<void(InputReport)>;
 
 // A direct GATT connection. It never uses standard Bluetooth pairing, because these controllers
 // disconnect when a host starts it. Opening it changes nothing on the controller. Every write is
-// listed in docs/BLUETOOTH_PROTOCOL.md; only PairWith stores anything in the controller.
-// A stop request ends any operation that is waiting for the controller.
+// listed in docs/BLUETOOTH_PROTOCOL.md; only ControllerCommands::PairWith stores anything in the
+// controller. A stop request ends any operation that is waiting for the controller.
 class ControllerConnection
 {
   public:
@@ -98,28 +66,8 @@ class ControllerConnection
     // False if the controller refused the full report rate. Input still works, perhaps more slowly.
     [[nodiscard]] bool ReportRateAccepted() const;
 
-    // Asks for buttons, sticks and motion in input reports. Fails if the controller rejects a
-    // command or does not reply; the second command is sent only if the first is accepted.
-    [[nodiscard]] std::expected<void, BluetoothError> EnableMotion();
-
-    // Reads the factory calibration of both sticks. This changes nothing on the controller.
-    [[nodiscard]] std::expected<StickCalibrations, BluetoothError> ReadStickCalibration();
-    // Reads what the motion sensor reports while still. This changes nothing on the controller.
-    [[nodiscard]] std::expected<protocol::RotationOffset, BluetoothError> ReadRotationOffset();
-
-    // Reads what a USB host would read. Fails if either stick calibration is missing or unusable;
-    // other parts are left out if the controller does not give them.
-    [[nodiscard]] std::expected<protocol::ControllerData, BluetoothError> ReadControllerData();
-
-    // Turns on the player lights chosen by the lowest four bits, and the others off.
-    [[nodiscard]] std::expected<void, BluetoothError> SetPlayerLights(std::uint8_t lights);
-
-    // The addresses of the hosts that the controller knows. This only reads.
-    [[nodiscard]] std::expected<std::vector<std::uint64_t>, BluetoothError> ReadPairedHosts();
-    // Stores `hostAddress` in the controller, REPLACING the console it is paired with. Call this
-    // only when the user has asked for exactly that. It checks the controller's answers first and
-    // stores nothing if they are wrong.
-    [[nodiscard]] std::expected<void, BluetoothError> PairWith(std::uint64_t hostAddress);
+    // Everything that is asked by command. It must not be used after this connection has closed.
+    [[nodiscard]] ControllerCommands Commands();
 
     // Pro Controller 2 only; fails on others, which lack the characteristic. The controller does
     // not confirm it. Works after a stop request too, so that a vibration can always be ended.

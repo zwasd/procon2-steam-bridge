@@ -3,6 +3,7 @@ add_executable(Switch2Tests
     advertisement_test.cpp
     capture_test.cpp
     command_test.cpp
+    controller_commands_test.cpp
     controller_data_test.cpp
     input_report_test.cpp
     latest_input_test.cpp
