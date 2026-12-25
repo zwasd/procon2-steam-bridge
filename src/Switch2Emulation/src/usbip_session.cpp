@@ -94,6 +94,43 @@ void AppendRead(Bytes& output, std::uint32_t sequence, std::span<const std::byte
 
 } // namespace
 
+struct UsbipSession::UrbHeader
+{
+    std::uint32_t sequence{};
+    bool isRead{};
+    std::uint32_t endpoint{};
+    std::uint32_t length{};
+    SetupPacket setup; // Only for endpoint 0.
+
+    // Nothing if it is not a transfer that this device allows.
+    static std::optional<UrbHeader> Parse(std::span<const std::byte, kUrbHeaderSize> header);
+};
+
+std::optional<UsbipSession::UrbHeader> UsbipSession::UrbHeader::Parse(
+    std::span<const std::byte, kUrbHeaderSize> header)
+{
+    const std::uint32_t command = ReadBig32(header, 0);
+    const std::uint32_t direction = ReadBig32(header, 12);
+    const std::uint32_t length = ReadBig32(header, 24);
+    const std::uint32_t packets = ReadBig32(header, 32);
+    // This device has no isochronous endpoints, which are the only ones that count packets.
+    const bool isIsochronous = packets != 0 && packets != 0xFFFFFFFFU;
+    if (command != kSubmit || direction > 1 || length > kMaximumTransfer || isIsochronous)
+    {
+        return std::nullopt;
+    }
+    const auto setup = header.subspan<40>();
+    return UrbHeader{.sequence = ReadBig32(header, 4),
+                     .isRead = direction == 1,
+                     .endpoint = ReadBig32(header, 16),
+                     .length = length,
+                     .setup = {.requestType = std::to_integer<std::uint8_t>(setup[0]),
+                               .request = std::to_integer<std::uint8_t>(setup[1]),
+                               .value = ReadLittle16(setup, 2),
+                               .index = ReadLittle16(setup, 4),
+                               .length = ReadLittle16(setup, 6)}};
+}
+
 std::vector<std::byte> UsbipSession::Receive(std::span<const std::byte> data)
 {
     Bytes output;
@@ -165,9 +202,8 @@ std::size_t UsbipSession::HandleUrb(std::span<const std::byte> input,
     {
         return 0;
     }
-    const auto header = input.first(kUrbHeaderSize);
-    const std::uint32_t command = ReadBig32(header, 0);
-    if (command == kUnlink)
+    const auto header = input.first<kUrbHeaderSize>();
+    if (ReadBig32(header, 0) == kUnlink)
     {
         const bool cancelled = Unlink(ReadBig32(header, 20));
         AppendBig32(output, kUnlinkReply);
@@ -178,42 +214,29 @@ std::size_t UsbipSession::HandleUrb(std::span<const std::byte> input,
         return kUrbHeaderSize;
     }
 
-    const std::uint32_t direction = ReadBig32(header, 12);
-    const std::uint32_t length = ReadBig32(header, 24);
-    const std::uint32_t packets = ReadBig32(header, 32);
-    // This device has no isochronous endpoints, which are the only ones that count packets.
-    const bool isIsochronous = packets != 0 && packets != 0xFFFFFFFFU;
-    if (command != kSubmit || direction > 1 || length > kMaximumTransfer || isIsochronous)
+    const auto urb = UrbHeader::Parse(header);
+    if (!urb)
     {
         phase_ = Phase::Finished;
         return 0;
     }
-    const std::size_t dataSize = direction == 0 ? length : 0;
+    const std::size_t dataSize = urb->isRead ? 0 : urb->length;
     if (input.size() < kUrbHeaderSize + dataSize)
     {
         return 0;
     }
-    Submit(header, input.subspan(kUrbHeaderSize, dataSize), output);
+    Submit(*urb, input.subspan(kUrbHeaderSize, dataSize), output);
     SendCommandReplies(output);
     return kUrbHeaderSize + dataSize;
 }
 
-void UsbipSession::Submit(std::span<const std::byte> header, std::span<const std::byte> data,
+void UsbipSession::Submit(const UrbHeader& urb, std::span<const std::byte> data,
                           std::vector<std::byte>& output)
 {
-    const std::uint32_t sequence = ReadBig32(header, 4);
-    const bool isRead = ReadBig32(header, 12) == 1;
-    const std::uint32_t endpoint = ReadBig32(header, 16);
-    const std::uint32_t length = ReadBig32(header, 24);
+    const auto& [sequence, isRead, endpoint, length, setup] = urb;
 
     if (endpoint == 0)
     {
-        const auto bytes = header.subspan(40);
-        const SetupPacket setup{.requestType = std::to_integer<std::uint8_t>(bytes[0]),
-                                .request = std::to_integer<std::uint8_t>(bytes[1]),
-                                .value = ReadLittle16(bytes, 2),
-                                .index = ReadLittle16(bytes, 4),
-                                .length = ReadLittle16(bytes, 6)};
         auto result = controller_.HandleControl(setup, data);
         if (!result)
         {

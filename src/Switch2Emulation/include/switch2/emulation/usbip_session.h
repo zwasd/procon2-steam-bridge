@@ -37,6 +37,7 @@ class UsbipSession
         Attached,
         Finished,
     };
+    struct UrbHeader; // A request to transfer data.
     // A read that is waiting for data.
     struct PendingRead
     {
@@ -48,7 +49,7 @@ class UsbipSession
     std::size_t HandleHandshake(std::span<const std::byte> input, std::vector<std::byte>& output);
     std::size_t HandleUrb(std::span<const std::byte> input, std::vector<std::byte>& output);
 
-    void Submit(std::span<const std::byte> header, std::span<const std::byte> data,
+    void Submit(const UrbHeader& urb, std::span<const std::byte> data,
                 std::vector<std::byte>& output);
     void Queue(std::deque<PendingRead>& reads, PendingRead read);
     [[nodiscard]] bool Unlink(std::uint32_t sequence);
