@@ -225,29 +225,37 @@ std::expected<void, BluetoothError> FollowHost(const std::stop_token& stopToken,
     return {};
 }
 
-// Reads what the host will ask for, before it can ask.
+// The first time, also reads what the host will ask for. Later connections are to the same
+// controller, so its data is still right.
 std::expected<void, BluetoothError> PrepareNativeInput(ControllerConnection& connection,
                                                        bluetooth::InputReportKind kind,
                                                        const std::shared_ptr<ControllerLink>& link)
 {
-    auto data = connection.ReadControllerData();
-    if (!data)
+    std::shared_ptr<const protocol::ControllerData> newData;
+    if (link->data.load() == nullptr)
     {
-        return std::unexpected(data.error());
+        auto data = connection.ReadControllerData();
+        if (!data)
+        {
+            return std::unexpected(data.error());
+        }
+        std::println("Read {} of {} memory blocks from the controller.",
+                     std::ranges::count_if(data->memory,
+                                           [](const auto& block) { return block.has_value(); }),
+                     data->memory.size());
+        newData = std::make_shared<const protocol::ControllerData>(std::move(*data));
     }
     if (const auto motion = connection.EnableMotion(); !motion)
     {
         std::println("Warning: motion is unavailable ({}).", Describe(motion.error()));
     }
-    if (link->data.load() == nullptr)
+    const auto started = StartNativeInput(connection, kind, link);
+    if (started && newData)
     {
-        std::println("Read {} of {} memory blocks from the controller.",
-                     std::ranges::count_if(data->memory,
-                                           [](const auto& block) { return block.has_value(); }),
-                     data->memory.size());
-        link->data = std::make_shared<const protocol::ControllerData>(std::move(*data));
+        // Only now, because until a connection succeeds the next one may be to another controller.
+        link->data = std::move(newData);
     }
-    return StartNativeInput(connection, kind, link);
+    return started;
 }
 
 std::expected<void, std::string> CopyInput(const std::stop_token& stopToken,
