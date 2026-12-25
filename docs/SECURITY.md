@@ -69,6 +69,7 @@ Requirements:
 - Avoid out-of-bounds access.
 - Handle disconnects during processing.
 - Test malformed and truncated reports.
+- Fuzz every parser of untrusted data.
 - Use safe memory ownership.
 
 ## 5. IPC and IOCTL security

@@ -5,6 +5,7 @@ add_executable(Switch2Tests
     command_test.cpp
     controller_commands_test.cpp
     controller_data_test.cpp
+    fuzz_corpus_test.cpp
     input_report_test.cpp
     latest_input_test.cpp
     link_monitor_test.cpp
@@ -24,8 +25,10 @@ add_executable(Switch2Tests
     virtual_controller_test.cpp)
 target_link_libraries(Switch2Tests PRIVATE
     Switch2Protocol Switch2Bluetooth Switch2ControllerCore Switch2DiagnosticSupport
-    Switch2Emulation Switch2ToolSupport Switch2VirtualControllerSupport GTest::gmock_main)
+    Switch2Emulation Switch2FuzzTargets Switch2ToolSupport Switch2VirtualControllerSupport GTest::gmock_main)
 switch2_configure_target(Switch2Tests)
+target_compile_definitions(Switch2Tests PRIVATE
+    SWITCH2_FUZZ_CORPUS="${PROJECT_SOURCE_DIR}/fuzz/corpus")
 # GoogleTest's own macros compare constants, which /analyze reports as C6326.
 target_compile_options(Switch2Tests PRIVATE /wd6326)
 gtest_discover_tests(Switch2Tests)

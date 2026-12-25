@@ -25,7 +25,7 @@ Checks:
   # Style preference: the project uses conventional return types.
   - '-modernize-use-trailing-return-type'
 WarningsAsErrors: '*'
-HeaderFilterRegex: '[/\\](src|tools|tests)[/\\]'
+HeaderFilterRegex: '[/\\](src|tools|tests|fuzz)[/\\]'
 CheckOptions:
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.ClassCase: CamelCase
