@@ -97,9 +97,10 @@ Rules:
 ### Saved controllers
 
 `%LOCALAPPDATA%\Switch2Windows\controllers.txt` lists the controllers used before: a number and the full Bluetooth
-address of each, and whether headphone sound is on for it. It holds no keys. Being on the list gives a controller no
-extra access, because the user still picks it each time. `volume.txt` next to it holds the last headphone volume. If
-it is damaged, the quiet default is used. An uninstaller must remove this folder.
+address of each, and its headphone sound and volume. It holds no keys. Being on the list gives a controller no
+extra access, because the user still picks it each time. `volume.txt` next to it holds the volume that earlier versions
+used for all controllers. If it is damaged, the quiet default is used. An uninstaller must remove this folder, and the value `Switch2Windows` in
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, which exists while Start with Windows is on.
 
 ## 5. IPC and IOCTL security
 

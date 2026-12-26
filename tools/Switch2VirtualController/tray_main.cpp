@@ -1,4 +1,5 @@
 #include "single_instance.h"
+#include "startup.h"
 #include "tray.h"
 
 #include <windows.h>
@@ -10,24 +11,43 @@
 #include <exception>
 #include <expected>
 #include <string>
+#include <string_view>
 
 namespace
 {
 
-std::expected<void, std::string> Run(HINSTANCE program)
+// Starting the program again shows the copy that runs. False if that is the text menu.
+bool OpenOtherPanel()
+{
+    const HWND other = FindWindowW(switch2::emulation::kTrayWindowClass, nullptr);
+    if (other == nullptr)
+    {
+        return false;
+    }
+    DWORD process = 0;
+    GetWindowThreadProcessId(other, &process);
+    AllowSetForegroundWindow(process); // Otherwise the panel could open behind other windows.
+    return PostMessageW(other, switch2::emulation::kOpenPanelMessage, 0, 0) != FALSE;
+}
+
+std::expected<void, std::string> Run(HINSTANCE program, bool atSignIn)
 {
     using switch2::emulation::SingleInstance;
     const auto instance = SingleInstance::Acquire();
     if (!instance)
     {
+        if (atSignIn || OpenOtherPanel())
+        {
+            return {};
+        }
         return std::unexpected(std::string(switch2::emulation::kAlreadyRunning));
     }
-    return switch2::emulation::RunTray(program);
+    return switch2::emulation::RunTray(program, !atSignIn);
 }
 
 } // namespace
 
-int WINAPI wWinMain(_In_ HINSTANCE program, _In_opt_ HINSTANCE /*unused*/, _In_ PWSTR /*arguments*/,
+int WINAPI wWinMain(_In_ HINSTANCE program, _In_opt_ HINSTANCE /*unused*/, _In_ PWSTR arguments,
                     _In_ int /*show*/)
 {
     // Without this it still works, but the menu can look blurred.
@@ -35,7 +55,8 @@ int WINAPI wWinMain(_In_ HINSTANCE program, _In_opt_ HINSTANCE /*unused*/, _In_ 
     std::expected<void, std::string> result;
     try
     {
-        result = Run(program);
+        result =
+            Run(program, std::wstring_view(arguments).contains(switch2::emulation::kSignInOption));
     }
     catch (const std::exception& error)
     {

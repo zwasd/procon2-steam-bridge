@@ -6,16 +6,15 @@
 #include "notification.h"
 #include "single_instance.h"
 
-#include "switch2/audio/volume.h"
-
 #include <windows.h>
 
 #include <conio.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <expected>
-#include <format>
 #include <memory>
 #include <optional>
 #include <print>
@@ -120,114 +119,89 @@ class Menu
     [[nodiscard]] std::string Format() const;
 
   private:
-    void UseNumber(unsigned number, ControllerList::NextKey purpose);
-    void ChangeVolume(int key);
-    void Move(bool down);
+    // Nothing if the list is empty.
+    [[nodiscard]] std::optional<ControllerView> Selected() const;
+    void UseKey(int key, const ControllerView& selected);
+    void Delete();
 
     ControllerManager* manager_;
     ControllerManager::PageState page_;
+    std::uint64_t deleting_{}; // The address that the user was asked about.
 };
+
+std::optional<ControllerView> Menu::Selected() const
+{
+    const auto controllers = manager_->View().controllers;
+    const auto found = std::ranges::find(controllers, page_.selected, &ControllerView::number);
+    return found == controllers.end() ? std::nullopt : std::optional(*found);
+}
 
 bool Menu::HandleKey(int key)
 {
-    using enum ControllerList::NextKey;
     page_.message.clear();
-    if (key == kUpKey || key == kDownKey)
-    {
-        Move(key == kDownKey); // A question such as which one to delete stays open.
-        return true;
-    }
-    const auto purpose = std::exchange(page_.nextKey, Toggles);
-    if (purpose == ShowsInformation)
-    {
-        page_.details = 0;
-    }
-    if (key >= '1' && key <= '9')
-    {
-        UseNumber(static_cast<unsigned>(key - '0'), purpose);
-        return true;
-    }
-    if (key == kEnterKey)
-    {
-        if (page_.selected != 0)
-        {
-            UseNumber(page_.selected, purpose);
-        }
-        return true;
-    }
     constexpr int kCtrlC = 3; // Read as a key if it is pressed at the wrong moment.
     if (key == kCtrlC)
     {
         return false;
     }
-    if (purpose != Toggles)
+    if (std::exchange(page_.asksToDelete, false))
     {
-        return true; // Any other key only cancels.
+        if (key == 'y' || key == 'Y')
+        {
+            Delete();
+        }
+        return true; // Any other key means no.
     }
-    if (key == 'd' || key == 'D')
+    if (key == kUpKey || key == kDownKey)
     {
-        page_.nextKey = Deletes;
-    }
-    else if (key == 'i' || key == 'I')
-    {
-        page_.nextKey = ShowsInformation;
-    }
-    else if (key == 'h' || key == 'H')
-    {
-        page_.nextKey = TogglesSound;
-    }
-    else if (key == '+' || key == '=' || key == '-') // Often + needs Shift, and = is that key.
-    {
-        ChangeVolume(key);
+        page_.selected =
+            MoveSelection(manager_->View().controllers, page_.selected, key == kDownKey);
     }
     else if (key == 's' || key == 'S')
     {
         manager_->ToggleSearch();
     }
+    else if (const auto selected = Selected(); selected)
+    {
+        UseKey(key, *selected);
+    }
     return key != 'q' && key != 'Q';
 }
 
-void Menu::UseNumber(unsigned number, ControllerList::NextKey purpose)
+void Menu::UseKey(int key, const ControllerView& selected)
 {
-    switch (purpose)
+    switch (key)
     {
-    case ControllerList::NextKey::Toggles:
-        manager_->Toggle(number);
+    case kEnterKey:
+        manager_->Toggle(selected.number);
         break;
-    case ControllerList::NextKey::Deletes:
-        manager_->Delete(number);
+    case 'd':
+    case 'D':
+        page_.asksToDelete = true;
+        deleting_ = selected.address;
         break;
-    case ControllerList::NextKey::ShowsInformation:
-        page_.details = number;
+    case 'h':
+    case 'H':
+        manager_->ToggleSound(selected.number);
         break;
-    case ControllerList::NextKey::TogglesSound:
-        manager_->ToggleSound(number);
+    case '-':
+        manager_->SetVolume(selected.number, selected.volume - std::min(selected.volume, 1U));
+        break;
+    case '+':
+    case '=': // Often + needs Shift, and this is that key.
+        manager_->SetVolume(selected.number, selected.volume + 1);
+        break;
+    default:
         break;
     }
 }
 
-void Menu::Move(bool down)
+void Menu::Delete()
 {
-    page_.selected = MoveSelection(manager_->View().controllers, page_.selected, down);
-    if (page_.details != 0)
+    // Another controller may have got its number since the question.
+    if (const auto selected = Selected(); selected && selected->address == deleting_)
     {
-        page_.details = page_.selected; // The information follows the mark.
-    }
-}
-
-void Menu::ChangeVolume(int key)
-{
-    const unsigned old = manager_->Volume();
-    if (key == '-' && old == 0)
-    {
-        return;
-    }
-    manager_->SetVolume(key == '-' ? old - 1 : old + 1);
-    if (const unsigned volume = manager_->Volume(); volume != old)
-    {
-        // Also shown while no sound is on, because it counts for the next time.
-        page_.message =
-            std::format("Headphone volume set to {} of {}", volume, audio::kMaximumVolume);
+        manager_->Delete(selected->number);
     }
 }
 
@@ -239,6 +213,10 @@ void Menu::Update()
         page_.message = std::move(message);
     }
     page_.selected = KeepSelection(manager_->View().controllers, page_.selected);
+    if (const auto selected = Selected(); !selected || selected->address != deleting_)
+    {
+        page_.asksToDelete = false;
+    }
 }
 
 std::string Menu::Format() const

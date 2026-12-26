@@ -46,8 +46,8 @@ Options:
              calibration. For testing only: Steam cannot read most of the motion data,
              which the controller sends in another form over Bluetooth.
   --sound    With --bluetooth, also play this PC's sound through the headphone jack
-             of the controller, at the volume last used in the menu. In the menu,
-             press H instead.
+             of the controller. With --device, at the volume set for it in the menu.
+             In the menu, press H instead.
   --demo     Press each button in turn and move the sticks. Steam may turn these
              into mouse clicks and key presses, so close other programs first.
 

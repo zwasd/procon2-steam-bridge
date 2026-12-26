@@ -17,6 +17,7 @@ add_executable(Switch2Tests
     motion_test.cpp
     options_test.cpp
     pairing_test.cpp
+    panel_layout_test.cpp
     raw_input_queue_test.cpp
     report_schedule_test.cpp
     report_statistics_test.cpp
@@ -29,6 +30,7 @@ add_executable(Switch2Tests
     session_status_test.cpp
     sound_file_test.cpp
     sound_test.cpp
+    startup_test.cpp
     stick_calibration_test.cpp
     tray_menu_test.cpp
     usbip_client_test.cpp

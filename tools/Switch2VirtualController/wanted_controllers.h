@@ -14,9 +14,9 @@ namespace switch2::emulation
 
 enum class SearchState : std::uint8_t
 {
-    Off,       // A controller is connected, and nobody asked for more.
+    Off,       // A controller is connected or nobody is looking, and nobody asked for more.
     Automatic, // None is connected, or a session waits for one.
-    Requested, // By the user, while another is connected.
+    Requested, // By the user.
 };
 
 // Lets several controllers share one scan, and decides when it runs. Each session says which
@@ -30,6 +30,10 @@ class WantedControllers
     // A requested search ends after this long, in case the user forgets it.
     static constexpr std::chrono::seconds kSearchTime{60};
 
+    // Whether the user can see the list now, as at first. Otherwise there is no automatic search
+    // unless a session waits, so that a program in the background does not search all day.
+    // A requested search ends with it, because the user no longer sees its result.
+    void SetWatched(bool watched);
     // This PC's Bluetooth address, or zero if it is unknown.
     void SetOwnAddress(std::uint64_t address);
 
@@ -54,6 +58,7 @@ class WantedControllers
 
     mutable std::mutex mutex_;
     std::uint64_t ownAddress_{};
+    bool watched_{true};
     std::map<std::uint64_t, std::optional<bluetooth::DiscoveredController>> wanted_;
     std::set<std::uint64_t> connected_;
     std::optional<Clock::time_point> searchEnd_;

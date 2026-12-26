@@ -39,19 +39,21 @@ class ControllerManager
     void Toggle(unsigned number); // Connects or disconnects.
     void Delete(unsigned number);
     void ToggleSound(unsigned number); // Remembers it for this controller.
-    void SetVolume(unsigned volume);   // Of the headphones. Remembers it.
+    // Of the headphones. Remembers it for this controller.
+    void SetVolume(unsigned number, unsigned volume);
     void ToggleSearch();
+    // Whether the user can see the list, as at first. See WantedControllers.
+    void SetWatched(bool watched);
 
     // Something new to tell the user, or empty. Each message is returned once.
     [[nodiscard]] std::string TakeMessage();
-    [[nodiscard]] unsigned Volume() const;
 
     struct Overview
     {
         std::vector<ControllerView> controllers;
+        bool bluetoothOff{}; // By the user, in Windows. `problem` says it too.
         std::string problem; // With Bluetooth. Empty if there is none.
         SearchState search{SearchState::Automatic};
-        unsigned volume{};
         unsigned maximumVolume{};
     };
     [[nodiscard]] Overview View() const;
@@ -60,9 +62,8 @@ class ControllerManager
     struct PageState
     {
         std::string message;
-        ControllerList::NextKey nextKey{ControllerList::NextKey::Toggles};
-        unsigned selected{}; // The controller that Enter uses, or zero.
-        unsigned details{};  // The controller to show information about, or zero.
+        unsigned selected{}; // The controller that the keys use, or zero.
+        bool asksToDelete{}; // Whether the user must confirm that.
     };
     [[nodiscard]] std::string FormatPage(const PageState& page) const;
 

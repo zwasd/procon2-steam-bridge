@@ -25,6 +25,8 @@ std::string_view ToString(BluetoothErrorCode code)
     {
     case BluetoothErrorCode::AdapterUnavailable:
         return "Bluetooth is unavailable";
+    case BluetoothErrorCode::TurnedOff:
+        return "Bluetooth is turned off";
     case BluetoothErrorCode::DeviceUnreachable:
         return "controller is unreachable";
     case BluetoothErrorCode::Timeout:

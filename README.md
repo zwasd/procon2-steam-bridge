@@ -21,30 +21,38 @@ Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](
 
 1. Build the project and start `Switch2VirtualController.exe`, without options.
 2. Hold the controller's sync button until the lights sweep.
-3. Press the number next to your controller, or mark it with the up and down arrow keys and press Enter. A moving
+3. Select your controller with the up and down arrow keys and press Enter. A moving
    mark means that it is waiting or connecting, and a green dot that it is connected. It then appears in Steam.
 4. To add another controller, press S to search again, then repeat steps 2 and 3. The search stops once a controller
    is connected. Several at once are not tested yet.
 5. Press Q when you stop playing.
 
-The program remembers controllers that were connected. Next time, press the number, then hold the sync button. Press I
-for information such as the input delay, and D to delete a controller from the list.
+The program remembers controllers that were connected. Next time, select one and press Enter, then hold the sync button.
+The page shows information about the selected controller, such as the input delay. Press D to delete it from the list;
+the program asks first.
 
 The battery level is next to each connected controller, in steps of about 11%. At 11% or less it turns red, and Windows
 shows a notification. Windows may hide notifications during full-screen games.
 
-To hear this PC's sound through wired headphones in the controller, press H and then its number. This is off at first,
-and quiet: press + for louder and - for quieter. The program remembers the volume, and which controllers
-had sound on. The sound arrives about 0.2 s late. The PC keeps playing it too, but you can mute the PC.
+To hear this PC's sound through wired headphones in the controller, select it and press H. This is off at first,
+and quiet: press + for louder and - for quieter. The program remembers both for each controller. The sound arrives about 0.2 s late. The PC keeps playing it too, but you can mute the PC.
 
 ### From an icon next to the clock
 
-Start `Switch2Tray.exe` instead, without a window. Click its icon to connect a controller, play sound, or quit. New icons
-may be behind the small arrow next to the clock; drag it out to keep it in view. The icon is grey when nothing is
+Start `Switch2Tray.exe` instead. A small panel opens next to the clock with your controllers. Click one to connect
+or disconnect it, and the gear next to it for its sound, volume and information, or to delete it. Start with Windows is
+under Settings. It searches for a minute each time it opens, and
+the button at the top right searches again. The panel closes when you click somewhere else, and opens again when you click the icon. Right-click
+the icon for the same as a menu. The panel also works with the arrow keys, Enter and Esc. New icons may be
+behind the small arrow next to the clock; drag it out to keep it in view. The icon is grey when nothing is
 connected, amber while waiting, green when connected, and red for a low battery or a problem. Point at it for details.
 
-It needs no administrator rights and does not start with Windows. Only one of the two programs can run at a time.
-Delay and firmware information are only in the text menu.
+The only notification is for a low battery. To start it whenever you sign in, turn on Start with Windows under Settings;
+it is off at first. It then waits quietly, and searches for controllers only while the panel is open or you are connecting
+one. Turn it off again before you move or delete the program.
+
+It needs no administrator rights. Only one of the two programs can run at a time.
+Information about the delay is only in the text menu.
 
 ## Goals
 

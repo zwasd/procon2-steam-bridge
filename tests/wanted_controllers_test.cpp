@@ -52,6 +52,36 @@ TEST(WantedControllersTest, PausesTheScanWhileOneConnects)
     EXPECT_FALSE(wanted.Find(0x10).has_value()); // The next attempt needs a new sighting.
 }
 
+TEST(WantedControllersTest, SearchesInTheBackgroundOnlyWhenAsked)
+{
+    WantedControllers wanted;
+    wanted.SetWatched(false);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+    wanted.ToggleSearch(kStart);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Requested);
+    wanted.ToggleSearch(kStart);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+
+    EXPECT_FALSE(wanted.Find(0x10).has_value()); // A session waits for it.
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
+    wanted.Release(0x10);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+    wanted.SetWatched(true);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
+}
+
+TEST(WantedControllersTest, EndsARequestedSearchWhenNobodyWatches)
+{
+    WantedControllers wanted;
+    wanted.SetConnected(0x10);
+    wanted.ToggleSearch(kStart);
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
+    wanted.SetWatched(false);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+    wanted.SetWatched(true);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
+}
+
 TEST(WantedControllersTest, StopsSearchingOnceAControllerIsConnected)
 {
     WantedControllers wanted;

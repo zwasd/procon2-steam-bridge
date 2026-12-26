@@ -30,6 +30,8 @@ struct ControllerView
     unsigned number{};
     std::uint64_t address{};
     Presence presence{Presence::Away};
+    bool sound{}; // Whether the user wants it, also while it is not connected.
+    unsigned volume{};
     std::optional<SessionView> session; // Nothing if it is not in use.
 };
 
@@ -70,6 +72,10 @@ class ControllerList
     // what is saved.
     bool SetSound(unsigned number, bool sound);
     [[nodiscard]] bool WantsSound(unsigned number) const;
+    bool SetVolume(unsigned number, unsigned volume); // The same for its volume.
+    [[nodiscard]] unsigned VolumeOf(unsigned number) const;
+    // For controllers without their own.
+    void SetFirstVolume(unsigned volume);
     // Takes it off the list too, once it is not in use. If it is still nearby, it appears again.
     bool Delete(unsigned number);
     [[nodiscard]] std::vector<SavedController> Saved() const;
@@ -77,24 +83,14 @@ class ControllerList
     [[nodiscard]] std::vector<ControllerView> View(std::uint64_t ownAddress,
                                                    Clock::time_point now) const;
 
-    // What the next number key does.
-    enum class NextKey : std::uint8_t
-    {
-        Toggles, // Connects or disconnects.
-        Deletes,
-        ShowsInformation,
-        TogglesSound,
-    };
     struct Surroundings
     {
         std::uint64_t ownAddress{}; // This PC's Bluetooth address, or zero if it is unknown.
         std::string problem;        // With Bluetooth. Empty if there is none.
         std::string message;        // The result of the last key press, or empty.
-        NextKey nextKey{NextKey::Toggles};
-        unsigned selected{}; // The controller that Enter uses, or zero.
-        unsigned details{};  // The controller to show information about, or zero.
+        unsigned selected{};        // The controller that the keys use, or zero.
+        bool asksToDelete{};        // Whether the user must confirm that.
         SearchState search{SearchState::Automatic};
-        unsigned volume{}; // Of the sound for the headphone jacks.
         unsigned maximumVolume{};
     };
     // With colours, and a mark that moves with `now` for each controller that must be waited for.
@@ -106,6 +102,7 @@ class ControllerList
         std::uint64_t address{};
         bool saved{};
         bool sound{};
+        std::optional<unsigned> volume;
         bool deleted{};
         std::optional<bluetooth::DiscoveredController> seen;
         Clock::time_point lastSeen;
@@ -116,11 +113,12 @@ class ControllerList
     [[nodiscard]] static std::string FormatEntry(const Entry& entry, unsigned number,
                                                  const Surroundings& surroundings,
                                                  Clock::time_point now);
-    [[nodiscard]] static std::string FormatDetails(const Entry& entry, unsigned number,
-                                                   Clock::time_point now);
-    [[nodiscard]] std::string FormatKeys(const Surroundings& surroundings, bool any) const;
+    [[nodiscard]] std::string FormatDetails(unsigned number, const Surroundings& surroundings,
+                                            Clock::time_point now) const;
+    [[nodiscard]] static std::string FormatKeys(const Surroundings& surroundings);
     [[nodiscard]] std::optional<Entry>* Find(unsigned number);
 
+    unsigned firstVolume_{};
     std::array<std::optional<Entry>, kMaximumControllers> entries_;
 };
 

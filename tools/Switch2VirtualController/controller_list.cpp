@@ -117,6 +117,48 @@ std::string_view DescribeSignal(int decibels)
     return decibels >= kMedium ? "medium signal" : "weak signal";
 }
 
+std::string DrawBar(unsigned value, unsigned maximum)
+{
+    std::string bar = "[";
+    for (unsigned step = 1; step <= maximum; ++step)
+    {
+        bar += step <= value ? '#' : '-';
+    }
+    return bar + "]";
+}
+
+std::string FormatSession(const SessionView& session)
+{
+    std::string text;
+    text +=
+        std::format("  Firmware    {}\n", session.firmware.empty() ? "unknown" : session.firmware);
+    if (session.power)
+    {
+        text += std::format("  Battery     {}%{}\n", BatteryPercent(*session.power),
+                            session.power->charging ? ", charging" : "");
+    }
+    if (session.batteryMillivolts > 0)
+    {
+        text += std::format("  Voltage     {:.2f} V\n", session.batteryMillivolts / 1000.0);
+    }
+    if (session.reportsPerSecond > 0)
+    {
+        text += std::format("  Input       {} reports per second\n", session.reportsPerSecond);
+    }
+    if (session.longestGap > std::chrono::microseconds::zero())
+    {
+        text += std::format("  Longest gap {:.1f} ms\n",
+                            std::chrono::duration<double, std::milli>(session.longestGap).count());
+    }
+    if (session.averageDelay > std::chrono::microseconds::zero())
+    {
+        text +=
+            std::format("  App delay   {:.2f} ms\n",
+                        std::chrono::duration<double, std::milli>(session.averageDelay).count());
+    }
+    return text + std::format("  In Steam    {}\n", session.attached ? "yes" : "not yet");
+}
+
 } // namespace
 
 unsigned KeepSelection(std::span<const ControllerView> view, unsigned selected)
@@ -146,11 +188,11 @@ unsigned MoveSelection(std::span<const ControllerView> view, unsigned selected, 
 
 ControllerList::ControllerList(std::span<const SavedController> saved)
 {
-    for (const auto& [number, address, sound] : saved)
+    for (const auto& [number, address, sound, volume] : saved)
     {
         if (auto* const entry = Find(number); entry != nullptr)
         {
-            *entry = Entry{.address = address, .saved = true, .sound = sound};
+            *entry = Entry{.address = address, .saved = true, .sound = sound, .volume = volume};
         }
     }
 }
@@ -237,6 +279,31 @@ bool ControllerList::WantsSound(unsigned number) const
     return entry && entry->sound;
 }
 
+bool ControllerList::SetVolume(unsigned number, unsigned volume)
+{
+    auto* const entry = Find(number);
+    if (entry == nullptr || !*entry)
+    {
+        return false;
+    }
+    return std::exchange((*entry)->volume, volume) != volume && (*entry)->saved;
+}
+
+unsigned ControllerList::VolumeOf(unsigned number) const
+{
+    if (number < 1 || number > entries_.size())
+    {
+        return firstVolume_;
+    }
+    const auto& entry = entries_.at(number - 1);
+    return entry ? entry->volume.value_or(firstVolume_) : firstVolume_;
+}
+
+void ControllerList::SetFirstVolume(unsigned volume)
+{
+    firstVolume_ = volume;
+}
+
 bool ControllerList::Delete(unsigned number)
 {
     auto* const entry = Find(number);
@@ -260,7 +327,10 @@ std::vector<SavedController> ControllerList::Saved() const
     {
         if (const auto& entry = entries_.at(number - 1); entry && entry->saved)
         {
-            saved.push_back({.number = number, .address = entry->address, .sound = entry->sound});
+            saved.push_back({.number = number,
+                             .address = entry->address,
+                             .sound = entry->sound,
+                             .volume = entry->volume});
         }
     }
     return saved;
@@ -289,6 +359,8 @@ std::vector<ControllerView> ControllerList::View(std::uint64_t ownAddress,
             view.push_back({.number = number,
                             .address = entry->address,
                             .presence = PresenceOf(*entry, ownAddress, now),
+                            .sound = entry->sound,
+                            .volume = entry->volume.value_or(firstVolume_),
                             .session = entry->session});
         }
     }
@@ -315,11 +387,12 @@ std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
     {
         look.text = "looking for another console or PC";
     }
-    auto text = std::format(
-        "{} {}{}  {}{} {}  {}{}", number == surroundings.selected ? std::format("{}>", kCyan) : " ",
-        number, kPlain, look.colour, look.mark,
-        bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full), look.text,
-        kPlain);
+    auto text =
+        std::format("{} Controller {}{}  {}{} {}  {}{}",
+                    number == surroundings.selected ? std::format("{}>", kCyan) : " ", number,
+                    kPlain, look.colour, look.mark,
+                    bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
+                    look.text, kPlain);
     if (entry.seen && presence != Presence::Away && !entry.session)
     {
         text += std::format(", {}", DescribeSignal(entry.seen->signalStrengthDbm));
@@ -395,26 +468,26 @@ std::string ControllerList::Format(const Surroundings& surroundings, Clock::time
     {
         text += std::format("{}{}.{}\n", kYellow, surroundings.message, kPlain);
     }
-    if (const auto number = surroundings.details; number >= 1 && number <= entries_.size())
-    {
-        if (const auto& entry = entries_.at(number - 1); entry)
-        {
-            text += FormatDetails(*entry, number, now);
-        }
-    }
-    return text + FormatKeys(surroundings, any);
+    return text + FormatDetails(surroundings.selected, surroundings, now) +
+           FormatKeys(surroundings);
 }
 
-std::string ControllerList::FormatDetails(const Entry& entry, unsigned number,
-                                          Clock::time_point now)
+std::string ControllerList::FormatDetails(unsigned number, const Surroundings& surroundings,
+                                          Clock::time_point now) const
 {
+    if (number < 1 || number > entries_.size() || !entries_.at(number - 1))
+    {
+        return {};
+    }
+    const Entry entry = entries_.at(number - 1).value_or(Entry{});
     auto text = std::format(
         "\nController {}\n"
-        "  Model       Switch 2 Pro Controller\n"
         "  Address     {}\n"
-        "  Saved       {}\n",
+        "  Sound       {}\n"
+        "  Volume      {}\n",
         number, bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
-        entry.saved ? "yes" : "no");
+        entry.sound ? "on, through its headphones" : "off",
+        DrawBar(VolumeOf(number), surroundings.maximumVolume));
     if (!entry.session || entry.session->state != SessionState::Connected)
     {
         if (entry.seen && now - entry.lastSeen <= kReadyTime)
@@ -423,72 +496,24 @@ std::string ControllerList::FormatDetails(const Entry& entry, unsigned number,
         }
         return text + "  Connect it to see its battery and firmware.\n";
     }
-    const auto& session = *entry.session;
-    text +=
-        std::format("  Firmware    {}\n", session.firmware.empty() ? "unknown" : session.firmware);
-    if (session.power)
-    {
-        text += std::format("  Battery     {}%{}\n", BatteryPercent(*session.power),
-                            session.power->charging ? ", charging" : "");
-    }
-    if (session.batteryMillivolts > 0)
-    {
-        text += std::format("  Voltage     {:.2f} V\n", session.batteryMillivolts / 1000.0);
-    }
-    if (session.reportsPerSecond > 0)
-    {
-        text += std::format("  Input       {} reports per second\n", session.reportsPerSecond);
-    }
-    if (session.longestGap > std::chrono::microseconds::zero())
-    {
-        text += std::format("  Longest gap {:.1f} ms\n",
-                            std::chrono::duration<double, std::milli>(session.longestGap).count());
-    }
-    if (session.averageDelay > std::chrono::microseconds::zero())
-    {
-        text +=
-            std::format("  App delay   {:.2f} ms\n",
-                        std::chrono::duration<double, std::milli>(session.averageDelay).count());
-    }
-    return text + std::format("  In Steam    {}\n", session.attached ? "yes" : "not yet");
+    return text + FormatSession(*entry.session);
 }
 
-std::string ControllerList::FormatKeys(const Surroundings& surroundings, bool any) const
+std::string ControllerList::FormatKeys(const Surroundings& surroundings)
 {
-    switch (surroundings.nextKey)
-    {
-    case NextKey::Deletes:
-        return "\nDelete which one? Press its number, or Enter for the marked one. Any other key "
-               "cancels.\n";
-    case NextKey::ShowsInformation:
-        return "\nInformation about which one? Press its number, or Enter for the marked one. Any "
-               "other key closes it.\n";
-    case NextKey::TogglesSound:
-        return "\nPlay this PC's sound through the headphone jack of which one? Press its number, "
-               "or Enter for the marked one.\nPick it again to stop. Any other key cancels.\n";
-    case NextKey::Toggles:
-        break;
-    }
-    if (!any)
+    if (surroundings.selected == 0)
     {
         return "\nQ: quit\n";
     }
-    std::string text;
-    if (std::ranges::any_of(entries_, [](const auto& entry) {
-            return entry && entry->session && PlaysSound(*entry->session);
-        }))
+    if (surroundings.asksToDelete)
     {
-        text += std::format("\nHeadphone volume: {} of {}   -: quieter   +: louder\n",
-                            surroundings.volume, surroundings.maximumVolume);
+        return std::format(
+            "\n{}Delete controller {} from the list?{}   Y: yes   Any other key: no\n", kYellow,
+            surroundings.selected, kPlain);
     }
-    text += "\nUp or Down, then Enter, or a number: connect or disconnect\nI: information   D: "
-            "delete   ";
-    if (std::ranges::any_of(entries_, [](const auto& entry) {
-            return entry && entry->session && entry->session->state == SessionState::Connected;
-        }))
-    {
-        text += "H: headphone sound   ";
-    }
+    std::string text =
+        "\nUp and Down: select   Enter: connect or disconnect   H: sound on or off   "
+        "- and +: volume\nD: delete   ";
     if (surroundings.search != SearchState::Automatic)
     {
         text += surroundings.search == SearchState::Off ? "S: search   " : "S: stop searching   ";

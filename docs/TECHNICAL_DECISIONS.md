@@ -162,7 +162,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Problem: over Bluetooth, Windows does not offer the controller's headphone jack as a sound device.
 - Selected: an option, off at first, that copies what the default sound device plays (WASAPI loopback), compresses it
   with Opus, and sends it as described in [BLUETOOTH_PROTOCOL.md](BLUETOOTH_PROTOCOL.md). Volume 4 of 10, or -24 dB,
-  at first. The sound itself is never stored; only the last volume and which controllers use sound are.
+  at first. The sound itself is never stored; only its volume and whether it is on are, for each controller.
 - The choice is remembered for each controller, and only the user changes it: a failure turns the sound off until the
   user connects it again or presses H, but not for good.
 - Sound starts only if the controller says that headphones are plugged in, and stops when they are taken out.
@@ -184,7 +184,14 @@ Status: Requires confirmation against the final driver package and current Micro
 - Not used: hiding the console window, because a program cannot do that reliably in Windows Terminal.
 - Only one of the two runs at a time, because they would compete for controllers, ports and files. A named lock
   for the sign-in session ensures that.
-- Security impact: no administrator rights, no new dependency and no start with Windows. It is easier to forget
+- A click opens a panel that we draw ourselves with Direct2D, because a menu cannot change while it is open. Screen
+  readers cannot read it, so a right-click still opens a menu with the same choices.
+- Notifications only for a low battery. The panel, the colour of the icon and its tooltip show the rest.
+- Start with Windows is off at first. It uses the `Run` key of the current user, with the full path in quotes.
+- In the background there is no automatic Bluetooth search. It runs while a chosen controller is awaited,
+  and when the panel opens: for a minute if a controller is connected, and never after the panel closes.
+- Security impact: no administrator rights and no new dependency. With Start with Windows on, any program that can
+  replace ours is started at each sign-in, so a future installer should use Program Files. It is easier to forget
   that it runs, so the icon and its tooltip show when a controller is connected and when sound is on.
 - Status: see the roadmap.
 
