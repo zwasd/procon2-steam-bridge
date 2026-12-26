@@ -14,5 +14,5 @@ switch2_configure_target(Switch2DiagnosticSupport)
 
 add_executable(Switch2BluetoothDiagnostic main.cpp)
 target_link_libraries(Switch2BluetoothDiagnostic PRIVATE
-    Switch2ControllerCore Switch2DiagnosticSupport windowsapp winmm)
+    Switch2ControllerCore Switch2DiagnosticSupport windowsapp)
 switch2_configure_target(Switch2BluetoothDiagnostic)

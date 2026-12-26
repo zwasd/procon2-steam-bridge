@@ -44,7 +44,9 @@ add_executable(Switch2VirtualController
     network.cpp
     network.h
     server.cpp
-    server.h)
+    server.h
+    sound_player.cpp
+    sound_player.h)
 target_link_libraries(Switch2VirtualController PRIVATE
-    Switch2VirtualControllerSupport windowsapp winmm ws2_32)
+    Switch2Audio Switch2VirtualControllerSupport windowsapp ws2_32)
 switch2_configure_target(Switch2VirtualController)

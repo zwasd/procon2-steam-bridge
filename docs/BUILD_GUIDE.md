@@ -82,7 +82,7 @@ Create a Visual Studio solution in `build\vs2026`:
 cmake --preset vs2026
 ```
 
-The first build downloads GoogleTest from GitHub and verifies its SHA-256 hash.
+The first build downloads GoogleTest from GitHub and Opus from xiph.org, and verifies their SHA-256 hashes.
 See [CODING_STANDARDS.md](CODING_STANDARDS.md) for what each check does.
 
 ## 5. First project

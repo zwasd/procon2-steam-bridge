@@ -52,6 +52,7 @@ class ControllerList
         Toggles, // Connects or disconnects.
         Deletes,
         ShowsInformation,
+        TogglesSound,
     };
     struct Surroundings
     {
@@ -61,6 +62,8 @@ class ControllerList
         NextKey nextKey{NextKey::Toggles};
         unsigned details{}; // The controller to show information about, or zero.
         SearchState search{SearchState::Automatic};
+        unsigned volume{}; // Of the sound for the headphone jacks.
+        unsigned maximumVolume{};
     };
     // With colours, and a mark that moves with `now` for each controller that must be waited for.
     [[nodiscard]] std::string Format(const Surroundings& surroundings, Clock::time_point now) const;
@@ -80,7 +83,7 @@ class ControllerList
                                                  Clock::time_point now);
     [[nodiscard]] static std::string FormatDetails(const Entry& entry, unsigned number,
                                                    Clock::time_point now);
-    [[nodiscard]] static std::string FormatKeys(const Surroundings& surroundings, bool any);
+    [[nodiscard]] std::string FormatKeys(const Surroundings& surroundings, bool any) const;
     [[nodiscard]] std::optional<Entry>* Find(unsigned number);
 
     std::array<std::optional<Entry>, kMaximumControllers> entries_;

@@ -43,6 +43,8 @@ Options:
              With --bluetooth, forward the controller's own reports, serial number and
              calibration. For testing only: Steam cannot read most of the motion data,
              which the controller sends in another form over Bluetooth.
+  --sound    With --bluetooth, also play this PC's sound through the headphone jack
+             of the controller, at a low volume. In the menu, press H instead.
   --demo     Press each button in turn and move the sticks. Steam may turn these
              into mouse clicks and key presses, so close other programs first.
 
@@ -55,6 +57,7 @@ struct Options
     bool demo{};
     bool bluetooth{};
     bool attach{};
+    bool sound{};
     InputMode mode{InputMode::Rebuilt};
     std::optional<tools::DeviceSelector> device;
     bool help{};

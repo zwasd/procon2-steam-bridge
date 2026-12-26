@@ -143,6 +143,61 @@ TEST(HostRequestsTest, EndsVibrationBeforeFinishing)
     EXPECT_TRUE(std::holds_alternative<Finished>(requests.Next(link, kStart, true)));
 }
 
+// Skips what every connection starts with.
+HostRequest NextOther(HostRequests& requests, const ControllerLink& link,
+                      std::chrono::steady_clock::time_point now, bool stopping = false)
+{
+    for (int i = 0; i < 100; ++i)
+    {
+        auto request = requests.Next(link, now, stopping);
+        if (!std::holds_alternative<protocol::RumbleReport>(request) &&
+            !std::holds_alternative<SetLights>(request))
+        {
+            return request;
+        }
+    }
+    return NothingToSend{};
+}
+
+TEST(HostRequestsTest, PlaysSoundOnlyWhenWantedAndWithHeadphones)
+{
+    constexpr auto kDelay = HostRequests::kHeadphonesDelay;
+    ControllerLink link;
+    HostRequests requests(InputMode::Rebuilt, InputReportKind::Common);
+    link.wantsSound = true;
+    EXPECT_TRUE(std::holds_alternative<NothingToSend>(NextOther(requests, link, kStart)));
+
+    link.hasHeadphones = true;
+    EXPECT_TRUE(std::holds_alternative<NothingToSend>(NextOther(requests, link, kStart)));
+    EXPECT_TRUE(std::holds_alternative<StartSound>(NextOther(requests, link, kStart + kDelay)));
+    EXPECT_TRUE(std::holds_alternative<NothingToSend>(NextOther(requests, link, kStart + kDelay)));
+
+    link.hasHeadphones = false;
+    EXPECT_TRUE(std::holds_alternative<StopSound>(NextOther(requests, link, kStart + kDelay)));
+    EXPECT_TRUE(std::holds_alternative<NothingToSend>(NextOther(requests, link, kStart + kDelay)));
+
+    // Plugged in again, so the delay starts again.
+    link.hasHeadphones = true;
+    const auto again = kStart + (2 * kDelay);
+    EXPECT_TRUE(std::holds_alternative<NothingToSend>(NextOther(requests, link, again)));
+    EXPECT_TRUE(std::holds_alternative<StartSound>(NextOther(requests, link, again + kDelay)));
+    link.wantsSound = false;
+    EXPECT_TRUE(std::holds_alternative<StopSound>(NextOther(requests, link, again + kDelay)));
+}
+
+TEST(HostRequestsTest, EndsSoundBeforeFinishing)
+{
+    constexpr auto kLater = kStart + HostRequests::kHeadphonesDelay;
+    ControllerLink link;
+    link.wantsSound = true;
+    link.hasHeadphones = true;
+    HostRequests requests(InputMode::Rebuilt, InputReportKind::Common);
+    EXPECT_TRUE(std::holds_alternative<NothingToSend>(NextOther(requests, link, kStart)));
+    EXPECT_TRUE(std::holds_alternative<StartSound>(NextOther(requests, link, kLater)));
+    EXPECT_TRUE(std::holds_alternative<StopSound>(NextOther(requests, link, kLater, true)));
+    EXPECT_TRUE(std::holds_alternative<Finished>(NextOther(requests, link, kLater, true)));
+}
+
 TEST(HostRequestsTest, SwitchesReportOnceInNativeMode)
 {
     ControllerLink link;

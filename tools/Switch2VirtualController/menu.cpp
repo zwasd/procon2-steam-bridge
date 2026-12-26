@@ -10,6 +10,7 @@
 #include "usbip_client.h"
 #include "wanted_controllers.h"
 
+#include "switch2/audio/volume.h"
 #include "switch2/bluetooth/scanner.h"
 #include "switch2/bluetooth/types.h"
 
@@ -19,6 +20,7 @@
 
 #include <conio.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -237,6 +239,8 @@ class Menu
     void UseNumber(unsigned number, ControllerList::NextKey purpose);
     void Toggle(unsigned number);
     void Delete(unsigned number);
+    void ToggleSound(unsigned number);
+    void ChangeVolume(int key);
     void Store();
     [[nodiscard]] std::unique_ptr<ControllerSession>& SessionOf(unsigned number)
     {
@@ -247,6 +251,7 @@ class Menu
     std::string message_;
     ControllerList::NextKey nextKey_{ControllerList::NextKey::Toggles};
     unsigned details_{}; // The controller to show information about, or zero.
+    unsigned volume_{audio::kDefaultVolume};
     std::array<std::unique_ptr<ControllerSession>, kMaximumControllers> sessions_;
 };
 
@@ -281,6 +286,14 @@ bool Menu::HandleKey(int key)
     {
         nextKey_ = ShowsInformation;
     }
+    else if (key == 'h' || key == 'H')
+    {
+        nextKey_ = TogglesSound;
+    }
+    else if (key == '+' || key == '=' || key == '-') // Often + needs Shift, and = is that key.
+    {
+        ChangeVolume(key);
+    }
     else if (key == 's' || key == 'S')
     {
         shared_->wanted.ToggleSearch(Clock::now());
@@ -301,6 +314,39 @@ void Menu::UseNumber(unsigned number, ControllerList::NextKey purpose)
     case ControllerList::NextKey::ShowsInformation:
         details_ = number;
         break;
+    case ControllerList::NextKey::TogglesSound:
+        ToggleSound(number);
+        break;
+    }
+}
+
+void Menu::ToggleSound(unsigned number)
+{
+    if (const auto& session = SessionOf(number);
+        session && session->View().state == SessionState::Connected)
+    {
+        session->ToggleSound();
+        return;
+    }
+    message_ = std::format("Controller {} is not connected", number);
+}
+
+void Menu::ChangeVolume(int key)
+{
+    if (key == '-')
+    {
+        volume_ -= volume_ > 0 ? 1U : 0U;
+    }
+    else
+    {
+        volume_ = std::min(volume_ + 1, audio::kMaximumVolume);
+    }
+    for (const auto& session : sessions_)
+    {
+        if (session)
+        {
+            session->SetVolume(volume_);
+        }
     }
 }
 
@@ -325,6 +371,7 @@ void Menu::Toggle(unsigned number)
         return;
     }
     session = std::move(*started);
+    session->SetVolume(volume_);
     // At once, so that the list cannot give its number to another controller.
     shared_->list.SetSession(number, session->View());
 }
@@ -404,7 +451,9 @@ std::string Menu::Format() const
                                  .message = message_,
                                  .nextKey = nextKey_,
                                  .details = details_,
-                                 .search = search},
+                                 .search = search,
+                                 .volume = volume_,
+                                 .maximumVolume = audio::kMaximumVolume},
                                 now);
 }
 

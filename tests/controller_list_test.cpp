@@ -222,6 +222,24 @@ TEST(ControllerListTest, ShowsTheBatteryNextToAConnectedController)
     EXPECT_THAT(shown(SessionState::Waiting, {.level = 9}), Not(HasSubstr("battery")));
 }
 
+TEST(ControllerListTest, ShowsHeadphoneSoundOnlyWhileConnected)
+{
+    ControllerList list(Saved{{.number = 1, .address = 0x10}});
+    const auto shown = [&list](SessionState state, SoundState sound) {
+        list.SetSession(1, SessionView{.state = state, .sound = sound});
+        return list.Format({.volume = 4, .maximumVolume = 10}, kStart);
+    };
+    constexpr auto kConnected = SessionState::Connected;
+    EXPECT_THAT(shown(kConnected, SoundState::Off),
+                AllOf(HasSubstr("H: headphone"), Not(HasSubstr("volume")),
+                      Not(HasSubstr("headphone sound on"))));
+    EXPECT_THAT(shown(kConnected, SoundState::On),
+                AllOf(HasSubstr("headphone sound on"), HasSubstr("volume: 4 of 10")));
+    EXPECT_THAT(shown(kConnected, SoundState::NeedsHeadphones), HasSubstr("plug in wired"));
+    EXPECT_THAT(shown(SessionState::Waiting, SoundState::On),
+                AllOf(Not(HasSubstr("sound")), Not(HasSubstr("volume"))));
+}
+
 TEST(ControllerListTest, SaysWhetherItSearches)
 {
     const ControllerList list(Saved{{.number = 1, .address = 0x10}});

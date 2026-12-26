@@ -43,6 +43,10 @@ add_subdirectory(src/Switch2Bluetooth)
 add_subdirectory(src/Switch2ControllerCore)
 add_subdirectory(src/Switch2Emulation)
 add_subdirectory(tools/Common)
+if(NOT SWITCH2_BUILD_FUZZERS)
+    include(cmake/Opus.cmake)
+    add_subdirectory(src/Switch2Audio)
+endif()
 add_subdirectory(tools/Switch2VirtualController) # With fuzzers, only its library.
 add_subdirectory(fuzz)
 

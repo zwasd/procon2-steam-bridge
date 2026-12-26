@@ -29,6 +29,9 @@ Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](
 The program remembers controllers that were connected. Next time, press the number, then hold the sync button. Press I
 for information such as the battery level and the input delay, and D to delete a controller from the list.
 
+To hear this PC's sound through wired headphones in the controller, press H and then its number. This is off at first,
+and quiet: press + for louder and - for quieter. The sound arrives about 0.2 s late, and the PC keeps playing it too.
+
 ## Goals
 
 - Wireless Bluetooth connectivity.
@@ -67,8 +70,9 @@ See [BUILD_GUIDE.md](docs/BUILD_GUIDE.md).
 
 - [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research): the protocol.
 - [SDL](https://github.com/libsdl-org/SDL): how a host uses the controller.
-- [Pad2Link](https://github.com/Akkeoss/Pad2Link) (MIT licence): pairing, report rate, and how to use
-  `usbip-win2`. We used its findings, not its code.
+- [Pad2Link](https://github.com/Akkeoss/Pad2Link) (MIT licence): pairing, report rate, headphone sound, and how to
+  use `usbip-win2`. We used its findings, not its code.
+- [Opus](https://opus-codec.org/) (BSD licence): compresses the sound. See [DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ## Disclaimer
 

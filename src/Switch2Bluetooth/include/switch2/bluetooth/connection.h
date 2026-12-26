@@ -84,9 +84,11 @@ class ControllerConnection
     [[nodiscard]] std::expected<void, BluetoothError> PrepareSound();
     // Sends half a packet of sound to the headphone jack, after ControllerCommands::StartSound. It
     // does not wait, because the next half may be due before this one has left. Fails if an earlier
-    // half failed or too many are still waiting.
+    // half failed or too many are still waiting. Another thread may use this and WaitingSounds
+    // while one uses the rest, once PrepareSound has returned.
     [[nodiscard]] std::expected<void, BluetoothError> SendSound(const protocol::HeadsetWrite& half);
-    [[nodiscard]] std::size_t WaitingSounds() const;
+    // How many halves Windows has not sent yet. The error says that an earlier one failed.
+    [[nodiscard]] std::expected<std::size_t, BluetoothError> WaitingSounds();
 
   private:
     struct Impl;

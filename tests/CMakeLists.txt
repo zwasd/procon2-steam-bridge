@@ -26,13 +26,14 @@ add_executable(Switch2Tests
     session_input_test.cpp
     session_status_test.cpp
     sound_file_test.cpp
+    sound_test.cpp
     stick_calibration_test.cpp
     usbip_client_test.cpp
     usbip_session_test.cpp
     virtual_controller_test.cpp
     wanted_controllers_test.cpp)
 target_link_libraries(Switch2Tests PRIVATE
-    Switch2Protocol Switch2Bluetooth Switch2ControllerCore Switch2DiagnosticSupport
+    Opus::opus Switch2Audio Switch2Protocol Switch2Bluetooth Switch2ControllerCore Switch2DiagnosticSupport
     Switch2Emulation Switch2FuzzTargets Switch2ToolSupport Switch2VirtualControllerSupport GTest::gmock_main)
 switch2_configure_target(Switch2Tests)
 target_compile_definitions(Switch2Tests PRIVATE

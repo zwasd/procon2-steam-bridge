@@ -23,7 +23,15 @@ TEST(ServerOptionsTest, UsesSafeDefaults)
     EXPECT_FALSE(options->bluetooth);
     EXPECT_FALSE(options->attach);
     EXPECT_FALSE(options->demo);
+    EXPECT_FALSE(options->sound);
     EXPECT_FALSE(options->help);
+}
+
+TEST(ServerOptionsTest, ReadsSound)
+{
+    const auto options = ParseOptions(Arguments{"--bluetooth", "--sound"});
+    ASSERT_TRUE(options.has_value());
+    EXPECT_TRUE(options->sound);
 }
 
 TEST(ServerOptionsTest, ReadsEveryOption)
@@ -56,7 +64,8 @@ INSTANTIATE_TEST_SUITE_P(BadInput, InvalidServerOptionsTest,
                                          Arguments{"--device"}, Arguments{"--device", "xyz"},
                                          Arguments{"--unknown"}, Arguments{"--native-input"},
                                          Arguments{"--demo", "--bluetooth"},
-                                         Arguments{"--device", "5A"},
+                                         Arguments{"--device", "5A"}, Arguments{"--sound"},
+                                         Arguments{"--bluetooth", "--native-input", "--sound"},
                                          Arguments{"--demo", "--device", "01:02:03:04:05:5A"}));
 
 } // namespace
