@@ -6,12 +6,14 @@
 #include "switch2/core/controller_state.h"
 #include "switch2/core/latest_rumble.h"
 #include "switch2/emulation/descriptors.h"
+#include "switch2/protocol/controller_data.h"
 #include "switch2/protocol/input_report.h"
 #include "switch2/protocol/rumble.h"
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <variant>
 #include <vector>
 
@@ -86,6 +88,29 @@ TEST(SessionInputTest, NativeInputWaitsBetweenReportsAndRestsAfterSilence)
     EXPECT_EQ(session.Report(options).at(kFirstButtons), std::byte{0x5A});
     EXPECT_TRUE(session.Report(options, kStart + 10ms).empty());
     EXPECT_EQ(session.Report(options, kStart + 1s).at(kFirstButtons), std::byte{});
+}
+
+TEST(SessionInputTest, ControllerIsConnectedOnlyWhileItSendsInput)
+{
+    ControllerLink link;
+    const Options rebuilt{.bluetooth = true};
+    EXPECT_FALSE(IsControllerConnected(rebuilt, link, kStart));
+    link.input.Update({}, kStart);
+    EXPECT_TRUE(IsControllerConnected(rebuilt, link, kStart));
+    EXPECT_FALSE(IsControllerConnected(rebuilt, link, kStart + 1s));
+
+    EXPECT_TRUE(IsControllerConnected(Options{.demo = true}, link, kStart + 1s));
+}
+
+TEST(SessionInputTest, NativeControllerIsConnectedOnlyOnceItsDataIsRead)
+{
+    ControllerLink link;
+    const Options native{.bluetooth = true, .mode = InputMode::Native};
+    link.reports.Push({.kind = InputReportKind::ProController, .body = {}}, kStart);
+    EXPECT_FALSE(IsControllerConnected(native, link, kStart));
+    link.data = std::make_shared<const protocol::ControllerData>();
+    EXPECT_TRUE(IsControllerConnected(native, link, kStart));
+    EXPECT_FALSE(IsControllerConnected(native, link, kStart + 1s));
 }
 
 TEST(HostRequestsTest, SendsStopsThenLightsThenNothing)

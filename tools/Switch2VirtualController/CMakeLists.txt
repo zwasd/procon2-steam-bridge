@@ -1,5 +1,7 @@
 # Everything that can be tested without a controller or a USB/IP driver.
 add_library(Switch2VirtualControllerSupport STATIC
+    attach_schedule.cpp
+    attach_schedule.h
     controller_link.h
     host_requests.cpp
     host_requests.h

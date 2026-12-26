@@ -1,6 +1,7 @@
 add_executable(Switch2Tests
     address_test.cpp
     advertisement_test.cpp
+    attach_schedule_test.cpp
     capture_test.cpp
     command_test.cpp
     controller_commands_test.cpp

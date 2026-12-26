@@ -29,8 +29,8 @@ if ((Get-FileHash $file).Hash -ne '38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a
 & $file /SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS /COMPONENTS="main,client"
 ```
 
-Restart Windows afterwards. Then this attaches the virtual controller. By default it does so at once, before the
-real controller has connected; with `--native-input` it waits for it:
+Restart Windows afterwards. Then this attaches the virtual controller once the real one has connected. If the
+real one is away for 30 seconds, it removes the virtual one until the real one is back:
 
 ```powershell
 .\build\release\tools\Switch2VirtualController\Switch2VirtualController.exe --device 5A --attach

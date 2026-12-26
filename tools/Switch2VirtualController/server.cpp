@@ -1,5 +1,6 @@
 #include "server.h"
 
+#include "attach_schedule.h"
 #include "console.h"
 #include "controller_link.h"
 #include "network.h"
@@ -52,9 +53,18 @@ class FineTimer
     bool active_;
 };
 
+// False once the client has left.
+bool AnswerClient(const Socket& client, UsbipSession& session)
+{
+    std::array<char, 4096> buffer{};
+    const auto received = client.Receive(buffer);
+    return !received.empty() && client.SendAll(session.Receive(received));
+}
+
 } // namespace
 
-void Serve(const Socket& client, const Options& options, ControllerLink& link)
+void Serve(const Socket& client, const Options& options, ControllerLink& link,
+           AttachSchedule& schedule)
 {
     if (!client.PrepareForSession())
     {
@@ -69,24 +79,21 @@ void Serve(const Socket& client, const Options& options, ControllerLink& link)
     bool announced = false;
     const auto start = Clock::now();
     auto nextReport = start;
-    std::array<char, 4096> buffer{};
     while (!tools::StopRequested() && !session.IsFinished())
     {
         const auto wait = std::chrono::ceil<std::chrono::milliseconds>(nextReport - Clock::now());
         if (client.WaitForInput(std::clamp<std::chrono::milliseconds>(wait, 0ms, kReportInterval)))
         {
-            const auto received = client.Receive(buffer);
-            if (received.empty())
-            {
-                break;
-            }
-            if (!client.SendAll(session.Receive(received)))
+            if (!AnswerClient(client, session))
             {
                 break;
             }
         }
-        CopyRequests(session.Controller(), link, Clock::now());
-        if (!session.IsAttached() && Clock::now() - start > kAttachTimeout)
+        const auto now = Clock::now();
+        CopyRequests(session.Controller(), link, now);
+        schedule.Update(IsControllerConnected(options, link, now), now);
+        if ((options.attach && schedule.IsGone()) ||
+            (!session.IsAttached() && now - start > kAttachTimeout))
         {
             break;
         }

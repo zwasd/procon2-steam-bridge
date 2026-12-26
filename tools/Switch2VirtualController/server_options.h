@@ -34,7 +34,8 @@ Options:
              The same, but only for the controller whose address ends like this.
              A full address is safer if other controllers are nearby.
   --attach   Attach the controller with usbip-win2, which must already be installed.
-             With --bluetooth, this waits until the controller is connected.
+             With --bluetooth, this waits until the controller is connected. If the
+             controller is away for 30 seconds, it is removed until it comes back.
   --native-input
              With --bluetooth, forward the controller's own reports, serial number and
              calibration. For testing only: Steam cannot read most of the motion data,

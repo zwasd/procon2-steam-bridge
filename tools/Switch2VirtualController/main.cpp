@@ -1,9 +1,11 @@
+#include "attach_schedule.h"
 #include "console.h"
 #include "controller_input.h"
 #include "controller_link.h"
 #include "network.h"
 #include "server.h"
 #include "server_options.h"
+#include "session_input.h"
 #include "usbip_client.h"
 
 #include "switch2/emulation/usbip_session.h"
@@ -51,18 +53,21 @@ std::expected<void, std::string> ServeClients(const Socket& listener, const Opti
                                               ControllerLink& link)
 {
     std::optional<AttachProcess> attaching;
-    bool attached = !options.attach;
+    AttachSchedule schedule;
     while (!StopRequested())
     {
+        const auto now = std::chrono::steady_clock::now();
+        schedule.Update(IsControllerConnected(options, link, now), now);
         // The host reads the controller's data as soon as it attaches, so have it ready.
-        if (options.bluetooth && options.mode == InputMode::Native && !link.data.load())
+        const bool lacksData =
+            options.bluetooth && options.mode == InputMode::Native && !link.data.load();
+        if (lacksData || (options.attach && schedule.IsGone()))
         {
             std::this_thread::sleep_for(100ms);
             continue;
         }
-        if (!attached)
+        if (options.attach && schedule.TakeAttach())
         {
-            attached = true;
             auto started = AttachProcess::Start(options.port, kBusId);
             if (!started)
             {
@@ -81,7 +86,11 @@ std::expected<void, std::string> ServeClients(const Socket& listener, const Opti
         const Socket client(accept(listener.Get(), nullptr, nullptr));
         if (client.IsValid())
         {
-            Serve(client, options, link);
+            Serve(client, options, link, schedule);
+            if (options.attach && schedule.IsGone())
+            {
+                std::println("Removed from Windows until the controller is back.");
+            }
         }
     }
     return {};

@@ -44,6 +44,21 @@ core::ControllerState DemoState(std::chrono::steady_clock::duration elapsed)
     return {.input = state, .motion = {}};
 }
 
+bool IsControllerConnected(const Options& options, const ControllerLink& link,
+                           std::chrono::steady_clock::time_point now)
+{
+    if (!options.bluetooth)
+    {
+        return true;
+    }
+    if (options.mode == InputMode::Rebuilt)
+    {
+        return link.input.Get(now).has_value();
+    }
+    // The host reads the controller's data as soon as it attaches, so that must be ready too.
+    return link.data.load() != nullptr && !link.reports.IsSilent(now);
+}
+
 bool PrepareReport(VirtualController& controller, const Options& options, ControllerLink& link,
                    std::chrono::steady_clock::time_point start,
                    std::chrono::steady_clock::time_point now)
