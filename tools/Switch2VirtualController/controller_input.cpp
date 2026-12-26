@@ -51,6 +51,9 @@ using tools::Describe;
 
 constexpr auto kRetryDelay = 2s;
 constexpr auto kPowerInterval = 60s;
+// Asking holds up rumble until it times out, so ask less often and then give up.
+constexpr auto kPowerRetryInterval = 5min;
+constexpr int kPowerAttempts = 3;
 
 std::string Describe(const protocol::StickCalibration& calibration)
 {
@@ -279,7 +282,7 @@ void ControllerInput::EndSound(ControllerConnection& connection,
     }
 }
 
-// Only for the user to see. False if the controller did not say.
+// For the user to see, and for the low battery warning. False if the controller did not say.
 bool ControllerInput::UpdatePower(ControllerConnection& connection) const
 {
     const auto report = connection.ReceiveProReport();
@@ -299,8 +302,8 @@ std::expected<void, BluetoothError> ControllerInput::FollowHost(
     HostRequests requests(mode_, kind);
     std::unique_ptr<SoundPlayer> player;
     bool warned = false;
-    std::optional<std::chrono::steady_clock::time_point> nextPower =
-        std::chrono::steady_clock::now();
+    auto nextPower = std::chrono::steady_clock::now();
+    int powerFailures = 0; // In a row.
     while (!connection.WasDisconnected())
     {
         const auto now = std::chrono::steady_clock::now();
@@ -344,11 +347,10 @@ std::expected<void, BluetoothError> ControllerInput::FollowHost(
         {
             EndSound(connection, player);
         }
-        else if (nextPower && now >= *nextPower) // Nothing more urgent to send.
+        else if (powerFailures < kPowerAttempts && now >= nextPower) // Nothing more urgent.
         {
-            // If it fails, the controller probably never answers, so do not hold up rumble again.
-            nextPower =
-                UpdatePower(connection) ? std::optional(now + kPowerInterval) : std::nullopt;
+            powerFailures = UpdatePower(connection) ? 0 : powerFailures + 1;
+            nextPower = now + (powerFailures == 0 ? kPowerInterval : kPowerRetryInterval);
         }
         std::this_thread::sleep_until(now + core::RumbleSequence::kInterval);
     }

@@ -12,6 +12,7 @@ it to Steam through `usbip-win2`.
   on request, all on one page. Written but not tried: several controllers at once.
 - Done, tried with one real controller: the battery level next to each controller, and the PC's sound through the
   headphone jack as an option in the menu, without pairing. Long sessions with sound are not tried.
+- Written but not tried with a real low battery: a warning on the page and a Windows notification at about 11%.
 - Optional: reconnecting with any other button. It needs pairing, which is not tried yet and replaces the
   console's pairing. The risks are in [SECURITY.md](SECURITY.md).
 - Postponed: the WinUI app, the background service, our own driver and the installer. The phases below are the

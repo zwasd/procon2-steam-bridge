@@ -1,10 +1,12 @@
 #include "menu.h"
 
+#include "battery_warning.h"
 #include "console.h"
 #include "controller_input.h"
 #include "controller_list.h"
 #include "controller_session.h"
 #include "network.h"
+#include "notification.h"
 #include "saved_controllers.h"
 #include "saved_volume.h"
 #include "session_status.h"
@@ -243,6 +245,7 @@ class Menu
     void ToggleSound(unsigned number);
     void ChangeVolume(int key);
     void Store();
+    void WarnAboutBattery(unsigned number, const SessionView& view);
     [[nodiscard]] std::unique_ptr<ControllerSession>& SessionOf(unsigned number)
     {
         return sessions_.at(number - 1);
@@ -254,6 +257,8 @@ class Menu
     unsigned details_{}; // The controller to show information about, or zero.
     unsigned volume_{LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume)};
     std::array<std::unique_ptr<ControllerSession>, kMaximumControllers> sessions_;
+    std::array<BatteryWarning, kMaximumControllers> batteryWarnings_;
+    Notifier notifier_;
 };
 
 bool Menu::HandleKey(int key)
@@ -418,6 +423,18 @@ void Menu::Store()
     }
 }
 
+void Menu::WarnAboutBattery(unsigned number, const SessionView& view)
+{
+    if (view.state == SessionState::Connected && view.power &&
+        batteryWarnings_.at(number - 1).Update(view.power))
+    {
+        // If Windows refuses, the page still shows the warning.
+        static_cast<void>(notifier_.Show(
+            std::format("Controller {} battery: {}%", number, BatteryPercent(*view.power)),
+            "Charge it soon."));
+    }
+}
+
 void Menu::Update()
 {
     bool changed = false;
@@ -430,6 +447,10 @@ void Menu::Update()
         }
         const bool finished = session->IsFinished();
         const auto view = session->View();
+        if (!finished)
+        {
+            WarnAboutBattery(number, view);
+        }
         const std::scoped_lock lock(shared_->mutex);
         if (finished)
         {
@@ -439,6 +460,7 @@ void Menu::Update()
             }
             shared_->list.SetSession(number, std::nullopt);
             session.reset();
+            batteryWarnings_.at(number - 1) = {}; // The next one may be another controller.
             continue;
         }
         shared_->list.SetSession(number, view);

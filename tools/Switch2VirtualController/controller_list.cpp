@@ -1,5 +1,6 @@
 #include "controller_list.h"
 
+#include "battery_warning.h"
 #include "saved_controllers.h"
 #include "selection.h"
 #include "session_status.h"
@@ -77,14 +78,10 @@ Appearance Describe(const SessionView& session, ControllerList::Clock::time_poin
                         : "WAITING: hold its sync button until the lights sweep"};
 }
 
-constexpr unsigned kLowBattery = 1; // About a tenth.
-
-std::string DescribePower(const protocol::PowerState& power)
+// Nothing unless it is connected, because an older level may be wrong.
+std::optional<protocol::PowerState> CurrentPower(const std::optional<SessionView>& session)
 {
-    // The controller only tells tenths apart.
-    const unsigned percent = ((power.level * 100) + (protocol::PowerState::kFullLevel / 2)) /
-                             protocol::PowerState::kFullLevel;
-    return std::format("about {}%{}", percent, power.charging ? ", charging" : "");
+    return session && session->state == SessionState::Connected ? session->power : std::nullopt;
 }
 
 std::string_view Describe(SoundState sound)
@@ -251,18 +248,22 @@ std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
     {
         text += std::format(", {}", DescribeSignal(entry.seen->signalStrengthDbm));
     }
-    if (entry.session && entry.session->state == SessionState::Connected && entry.session->power)
+    const auto power = CurrentPower(entry.session);
+    const bool isLow = power && IsBatteryLow(*power);
+    if (power)
     {
-        const auto& power = *entry.session->power;
-        const bool isLow = power.level <= kLowBattery && !power.charging;
-        text +=
-            std::format("  {}battery {}{}", isLow ? kRed : kPlain, DescribePower(power), kPlain);
+        text += std::format("  {}Battery: {}%{}", isLow ? kRed : kPlain, BatteryPercent(*power),
+                            kPlain);
     }
     if (entry.session && PlaysSound(*entry.session))
     {
         text += std::format("  {}", Describe(entry.session->sound));
     }
     text += entry.saved ? "  (saved)\n" : "\n";
+    if (isLow)
+    {
+        text += std::format("       {}Battery low: charge this controller soon{}\n", kRed, kPlain);
+    }
     if (entry.session && !entry.session->problem.empty())
     {
         text += std::format("       {}{}{}\n", kRed, entry.session->problem, kPlain);
@@ -351,7 +352,8 @@ std::string ControllerList::FormatDetails(const Entry& entry, unsigned number,
         std::format("  Firmware    {}\n", session.firmware.empty() ? "unknown" : session.firmware);
     if (session.power)
     {
-        text += std::format("  Battery     {}\n", DescribePower(*session.power));
+        text += std::format("  Battery     {}%{}\n", BatteryPercent(*session.power),
+                            session.power->charging ? ", charging" : "");
     }
     if (session.batteryMillivolts > 0)
     {

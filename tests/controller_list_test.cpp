@@ -200,7 +200,7 @@ TEST(ControllerListTest, ShowsInformationAboutOneController)
                                    .averageDelay = 125us});
     const auto text = list.Format({.details = 1}, kStart);
     EXPECT_THAT(text, HasSubstr("Firmware    2.1.4"));
-    EXPECT_THAT(text, HasSubstr("Battery     about 89%\n"));
+    EXPECT_THAT(text, HasSubstr("Battery     89%\n"));
     EXPECT_THAT(text, HasSubstr("Voltage     3.9"));
     EXPECT_THAT(text, HasSubstr("120 reports per second"));
     EXPECT_THAT(text, HasSubstr("Longest gap 15."));
@@ -215,11 +215,12 @@ TEST(ControllerListTest, ShowsTheBatteryNextToAConnectedController)
         return list.Format({}, kStart);
     };
     constexpr auto kConnected = SessionState::Connected;
-    EXPECT_THAT(shown(kConnected, {.level = 9}), HasSubstr("battery about 100%"));
-    EXPECT_THAT(shown(kConnected, {.level = 0}), HasSubstr("\x1b[91mbattery about 0%"));
+    EXPECT_THAT(shown(kConnected, {.level = 9}), HasSubstr("Battery: 100%"));
+    EXPECT_THAT(shown(kConnected, {.level = 0}),
+                AllOf(HasSubstr("\x1b[91mBattery: 0%"), HasSubstr("Battery low")));
     EXPECT_THAT(shown(kConnected, {.level = 1, .charging = true}),
-                HasSubstr("\x1b[0mbattery about 11%, charging"));
-    EXPECT_THAT(shown(SessionState::Waiting, {.level = 9}), Not(HasSubstr("battery")));
+                AllOf(HasSubstr("\x1b[0mBattery: 11%"), Not(HasSubstr("Battery low"))));
+    EXPECT_THAT(shown(SessionState::Waiting, {.level = 0}), Not(HasSubstr("Battery")));
 }
 
 TEST(ControllerListTest, ShowsHeadphoneSoundOnlyWhileConnected)

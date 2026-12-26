@@ -27,7 +27,10 @@ Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](
 5. Press Q when you stop playing.
 
 The program remembers controllers that were connected. Next time, press the number, then hold the sync button. Press I
-for information such as the battery level and the input delay, and D to delete a controller from the list.
+for information such as the input delay, and D to delete a controller from the list.
+
+The battery level is next to each connected controller, in steps of about 11%. At 11% or less it turns red, and Windows
+shows a notification. Windows may hide notifications during full-screen games.
 
 To hear this PC's sound through wired headphones in the controller, press H and then its number. This is off at first,
 and quiet: press + for louder and - for quieter. The program remembers the volume. The sound arrives about 0.2 s late.

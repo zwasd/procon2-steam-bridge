@@ -149,7 +149,7 @@ the player lights, it then sends the ones below. Observed (2026-12-26): the cont
 - `85 00` to the report rate descriptor
 
 Every 60 s, while there is nothing more urgent to send, it also turns report 0x09 on for a moment, for the
-battery level.
+battery level. If that fails, it tries again after 5 minutes, and gives up after three failures in a row.
 See "Battery" below.
 
 The reads give the host the calibration that belongs to the forwarded reports. They include the serial
