@@ -7,12 +7,13 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 
 namespace switch2::emulation
 {
 
 // A small window next to the taskbar. It closes when the user clicks somewhere else. It cannot be
-// read by a screen reader, so the icon's menu offers the same.
+// read by a screen reader, so the icon's menu offers the same, except for names.
 class TrayPanel
 {
   public:
@@ -32,6 +33,8 @@ class TrayPanel
     // should not open it again.
     [[nodiscard]] bool HasJustClosed() const;
     void Update(PanelContent content);
+    // What is in the text box, or empty if there is none.
+    [[nodiscard]] std::string EnteredText() const;
 
   private:
     struct Impl;

@@ -14,7 +14,7 @@ namespace switch2::emulation
 
 enum class SearchState : std::uint8_t
 {
-    Off,       // A controller is connected or nobody is looking, and nobody asked for more.
+    Off,       // Stopped by the user, or nobody needs it.
     Automatic, // None is connected, or a session waits for one.
     Requested, // By the user.
 };
@@ -32,7 +32,8 @@ class WantedControllers
 
     // Whether the user can see the list now, as at first. Otherwise there is no automatic search
     // unless a session waits, so that a program in the background does not search all day.
-    // A requested search ends with it, because the user no longer sees its result.
+    // A requested search ends with it, because the user no longer sees its result. So does the
+    // user's wish not to search.
     void SetWatched(bool watched);
     // This PC's Bluetooth address, or zero if it is unknown.
     void SetOwnAddress(std::uint64_t address);
@@ -41,7 +42,9 @@ class WantedControllers
     [[nodiscard]] bool Report(const bluetooth::DiscoveredController& controller);
     [[nodiscard]] bool NeedsScan(Clock::time_point now) const;
 
-    // For the user. Starts a search if there is none, or ends a requested one.
+    // For the user. Starts a search if there is none, or stops it. The scan still runs while a
+    // session waits, so end those that should not. There is no automatic search again until the
+    // user asks for one, a controller connects, or the list is opened or closed.
     void ToggleSearch(Clock::time_point now);
     [[nodiscard]] SearchState Search(Clock::time_point now) const;
 
@@ -59,6 +62,7 @@ class WantedControllers
     mutable std::mutex mutex_;
     std::uint64_t ownAddress_{};
     bool watched_{true};
+    bool stopped_{}; // By the user.
     std::map<std::uint64_t, std::optional<bluetooth::DiscoveredController>> wanted_;
     std::set<std::uint64_t> connected_;
     std::optional<Clock::time_point> searchEnd_;

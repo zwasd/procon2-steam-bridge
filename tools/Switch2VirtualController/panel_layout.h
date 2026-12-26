@@ -3,6 +3,7 @@
 #include "controller_manager.h"
 #include "tray_menu.h"
 
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -32,17 +33,34 @@ enum class PanelPart : std::uint8_t
 {
     Title,
     Text,
+    CentredText, // Faint too, but larger.
     FaintText,
+    Heading, // Of a group of controllers.
     Warning, // Text that stands out.
+    Name,    // Of a controller. Cut off if it is too long.
     Line,
+    Progress, // A line that moves while the search runs.
     Button,
     SmallButton,
-    SettingsButton, // Only a picture.
-    BackButton,     // The same.
-    RefreshButton,  // The same. Faint while it cannot be picked.
-    Row,            // A dot in `colour`, with `text` above `detail`. That stands out if `on`.
-    Switch,         // A label with an on/off switch.
-    Slider,         // From zero to `maximum`.
+    BackButton,    // Only a picture, like the next four.
+    RefreshButton, // Starts a search.
+    StopButton,    // Ends it.
+    EditButton,
+    DeleteButton,
+    Row,     // A dot in `colour`, then `text`, and below it `addressLine` and `detail` if it has
+             // them. The last one stands out if `on`.
+    TextBox, // Starts with `text`. Its command is the one that opened it.
+    Switch,  // A label with an on/off switch.
+    Slider,  // From zero to `maximum`.
+};
+
+struct PanelBattery
+{
+    unsigned percent{};
+    bool charging{};
+    bool low{};
+
+    bool operator==(const PanelBattery&) const = default;
 };
 
 struct PanelItem
@@ -50,8 +68,11 @@ struct PanelItem
     PanelPart part{};
     PanelRect place;
     std::string text;
+    std::string note; // Faint, beside the text of a row.
+    std::string addressLine;
     std::string detail;
-    std::optional<TrayCommand> command; // The user can pick only items with one.
+    std::optional<PanelBattery> battery; // At the right of a row.
+    std::optional<TrayCommand> command;  // The user can pick only items with one.
     bool on{};
     unsigned value{};
     unsigned maximum{};
@@ -75,19 +96,25 @@ struct PanelPage
     {
         Main,
         Settings,
-        Controller, // The settings of one controller.
+        Controller, // The information and settings of one that is in use.
+    };
+    // What the settings ask about a controller.
+    enum class Question : std::uint8_t
+    {
+        None,
+        Name,
+        Delete,
     };
     Kind kind{};
-    std::uint64_t address{}; // Of that controller.
-    bool fromSettings{};     // Where to go back to.
-    bool asksToDelete{};
+    std::uint64_t address{}; // Of the controller of the page or the question.
+    Question question{};
 
     bool operator==(const PanelPage&) const = default;
 };
 
 // The page after the user picked `command`.
 [[nodiscard]] PanelPage NextPage(PanelPage page, const TrayCommand& command);
-// The same page, or the one before it if its controller is gone.
+// The same page, or without what is about a controller that is gone or no longer in use.
 [[nodiscard]] PanelPage KeepPage(PanelPage page, const ControllerManager::Overview& overview);
 
 // `message` is the result of what the user did last, or empty.
@@ -104,13 +131,16 @@ struct PanelPage
                                                      const std::optional<TrayCommand>& from,
                                                      bool forward);
 
-// Where the middle of a slider's knob can be.
-struct SliderRange
+// From left to right.
+struct PanelRange
 {
     float left{};
     float right{};
 };
-[[nodiscard]] SliderRange RangeOf(const PanelItem& slider);
+// Where the moving part of a Progress is, this long after any fixed moment.
+[[nodiscard]] PanelRange MovingPartOf(const PanelItem& progress, std::chrono::milliseconds time);
+// Where the middle of a slider's knob can be.
+[[nodiscard]] PanelRange RangeOf(const PanelItem& slider);
 [[nodiscard]] unsigned SliderValueAt(const PanelItem& slider, float x);
 
 } // namespace switch2::emulation

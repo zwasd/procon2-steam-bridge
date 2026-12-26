@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace switch2::emulation
@@ -41,7 +42,9 @@ class ControllerManager
     void ToggleSound(unsigned number); // Remembers it for this controller.
     // Of the headphones. Remembers it for this controller.
     void SetVolume(unsigned number, unsigned volume);
-    void ToggleSearch();
+    // Empty for none. Remembers it for this controller. False if another one is called that.
+    [[nodiscard]] bool Rename(unsigned number, std::string_view name);
+    void ToggleSearch(); // Stopping it also stops waiting for controllers.
     // Whether the user can see the list, as at first. See WantedControllers.
     void SetWatched(bool watched);
 

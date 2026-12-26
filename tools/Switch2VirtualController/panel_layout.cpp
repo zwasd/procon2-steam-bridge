@@ -10,6 +10,7 @@
 #include "switch2/bluetooth/types.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <format>
@@ -29,9 +30,12 @@ constexpr float kRight = kPanelWidth - kMargin;
 constexpr float kTextHeight = 20.0F;
 constexpr float kControlHeight = 30.0F;
 constexpr float kRowHeight = 46.0F;
+constexpr float kSettingsRowHeight = 54.0F; // Room for a question.
+constexpr float kAnswerHeight = 26.0F;
+constexpr float kAnswerWidth = 64.0F;
 constexpr float kIconSize = 30.0F;
 constexpr float kSmallHeight = 24.0F;
-constexpr float kButtonWidth = 84.0F;
+constexpr float kButtonWidth = 104.0F;
 constexpr float kGap = 8.0F;
 constexpr float kKnobRadius = 8.0F;
 
@@ -74,7 +78,7 @@ class Builder
     }
 
   private:
-    PanelContent content_{.height = kGap + 4.0F};
+    PanelContent content_{.height = kGap};
 };
 
 TrayCommand CommandFor(TrayAction action, const ControllerView& controller)
@@ -111,21 +115,55 @@ std::string Summarise(const ControllerView& controller)
     }
     std::string text(DescribeState(controller));
     text.front() = static_cast<char>(text.front() - 'a' + 'A'); // They are all in English.
-    if (controller.session && IsConnected(controller) && controller.session->attached &&
-        controller.session->power)
-    {
-        text += std::format(", battery {}%", BatteryPercent(*controller.session->power));
-    }
     return text;
 }
 
-PanelItem MakeRow(const ControllerView& controller, std::optional<TrayCommand> command)
+std::string AddressTextOf(const ControllerView& controller)
+{
+    return bluetooth::FormatAddress(controller.address, bluetooth::AddressDisplay::Full);
+}
+
+// Tells controllers without a name apart.
+std::string NoteOf(const ControllerView& controller)
+{
+    return controller.name.empty() ? std::format("({})", AddressTextOf(controller)) : std::string();
+}
+
+std::optional<PanelBattery> BatteryOf(const ControllerView& controller)
+{
+    if (!controller.session || !IsConnected(controller) || !controller.session->power)
+    {
+        return std::nullopt;
+    }
+    const auto& power = *controller.session->power;
+    return PanelBattery{.percent = BatteryPercent(power),
+                        .charging = power.charging,
+                        .low = HasLowBattery(controller)};
+}
+
+// Connects it, or shows more about one that is in use.
+std::optional<TrayCommand> RowCommand(const ControllerView& controller)
+{
+    if (!controller.session)
+    {
+        return CommandFor(TrayAction::Toggle, controller);
+    }
+    if (controller.session->stopping)
+    {
+        return std::nullopt;
+    }
+    return CommandFor(TrayAction::OpenController, controller);
+}
+
+PanelItem MakeRow(const ControllerView& controller)
 {
     return {.part = PanelPart::Row,
-            .text = std::format("Controller {}", controller.number),
+            .text = DisplayName(controller),
+            .note = NoteOf(controller),
             .detail = Summarise(controller),
-            .command = command,
-            .on = IsWaiting(controller) || HasLowBattery(controller),
+            .battery = BatteryOf(controller),
+            .command = RowCommand(controller),
+            .on = IsWaiting(controller),
             .colour = ColourOf(controller)};
 }
 
@@ -148,6 +186,13 @@ void AddHeader(Builder& builder, std::string title)
     builder.Skip(kGap);
 }
 
+void AddHeading(Builder& builder, std::string text)
+{
+    builder.Skip(kGap);
+    builder.AddText(PanelPart::Heading, std::move(text));
+    builder.Skip(kGap / 2.0F);
+}
+
 void AddMessage(Builder& builder, std::string_view message)
 {
     if (!message.empty())
@@ -156,55 +201,74 @@ void AddMessage(Builder& builder, std::string_view message)
     }
 }
 
+// Those that were connected before, or the others.
+void AddSection(Builder& builder, const ControllerManager::Overview& overview, bool saved)
+{
+    for (const auto& controller : overview.controllers)
+    {
+        if (controller.saved == saved)
+        {
+            builder.Add(MakeRow(controller), kRowHeight, kMargin - kGap, kRight + kGap);
+            AddProblem(builder, controller);
+        }
+    }
+}
+
+bool HasAny(const ControllerManager::Overview& overview, bool saved)
+{
+    return std::ranges::contains(overview.controllers, saved, &ControllerView::saved);
+}
+
 void AddControllers(Builder& builder, const ControllerManager::Overview& overview)
 {
     if (!overview.problem.empty())
     {
         builder.AddText(PanelPart::Warning, "Problem: " + overview.problem, 2);
     }
-    for (const auto& controller : overview.controllers)
+    if (HasAny(overview, true))
     {
-        const bool isStopping = controller.session && controller.session->stopping;
-        builder.AddBeside(MakeRow(controller, isStopping ? std::nullopt
-                                                         : std::optional(CommandFor(
-                                                               TrayAction::Toggle, controller))),
-                          kRowHeight, kMargin - kGap, kRight - kIconSize);
-        builder.Add({.part = PanelPart::SettingsButton,
-                     .text = std::format("Settings of controller {}", controller.number),
-                     .command = CommandFor(TrayAction::OpenController, controller)},
-                    kRowHeight, kRight + kGap - kIconSize, kRight + kGap);
-        AddProblem(builder, controller);
+        AddHeading(builder, "Your controllers");
+        AddSection(builder, overview, true);
+        builder.Skip(kGap);
     }
-    if (overview.controllers.empty())
+    AddHeading(builder, "New controllers");
+    if (HasAny(overview, false))
     {
-        builder.AddText(PanelPart::Text,
-                        "To add a controller, hold its sync button until the lights sweep.", 2);
+        AddSection(builder, overview, false);
+    }
+    else
+    {
+        const bool isSearching = overview.search != SearchState::Off;
+        builder.Skip(kMargin);
+        builder.AddText(PanelPart::CentredText,
+                        isSearching
+                            ? "To add a controller, hold its sync button until the lights sweep."
+                            : "Not searching",
+                        isSearching ? 2 : 1);
+        builder.Skip(kMargin);
     }
 }
 
 void AddMainHeader(Builder& builder, const ControllerManager::Overview& overview)
 {
     constexpr float kButtonLeft = kRight + kGap - kIconSize;
-    constexpr float kStateLeft = kButtonLeft - 76.0F;
+    constexpr float kProgressHeight = 3.0F;
+    const bool isSearching = !overview.bluetoothOff && overview.search != SearchState::Off;
     builder.AddBeside({.part = PanelPart::Title, .text = "Controllers"}, kIconSize, kMargin,
-                      kStateLeft);
+                      kButtonLeft);
     if (!overview.bluetoothOff)
     {
-        if (overview.search != SearchState::Off)
-        {
-            builder.AddBeside({.part = PanelPart::FaintText, .text = "Searching..."}, kIconSize,
-                              kStateLeft, kButtonLeft);
-        }
-        // While nothing is connected it always searches, so there is nothing to start or stop.
-        builder.AddBeside(
-            {.part = PanelPart::RefreshButton,
-             .text = "Search for controllers",
-             .command = overview.search == SearchState::Automatic
-                            ? std::nullopt
-                            : std::optional(TrayCommand{.action = TrayAction::ToggleSearch})},
-            kIconSize, kButtonLeft, kRight + kGap);
+        builder.AddBeside({.part = isSearching ? PanelPart::StopButton : PanelPart::RefreshButton,
+                           .text = isSearching ? "Stop searching" : "Search for controllers",
+                           .command = TrayCommand{.action = TrayAction::ToggleSearch}},
+                          kIconSize, kButtonLeft, kRight + kGap);
     }
-    builder.Skip(kIconSize);
+    builder.Skip(kIconSize + kGap); // As much as above the title.
+    if (isSearching)
+    {
+        builder.AddBeside({.part = PanelPart::Progress}, kProgressHeight, 0.0F, kPanelWidth);
+    }
+    builder.Skip(kProgressHeight); // Always, so that nothing moves when the search ends.
 }
 
 PanelContent LayOutMain(const ControllerManager::Overview& overview, std::string_view message)
@@ -234,18 +298,80 @@ PanelContent LayOutMain(const ControllerManager::Overview& overview, std::string
     return builder.Finish();
 }
 
-PanelContent LayOutSettings(const ControllerManager::Overview& overview, std::string_view message,
-                            bool startsWithWindows)
+// As high as a row, with two buttons at the right of the lower half.
+void AddQuestion(Builder& builder, PanelItem question, std::string answer, TrayCommand command)
+{
+    constexpr float kCancelLeft = kRight + kGap - kAnswerWidth;
+    constexpr float kAnswerLeft = kCancelLeft - kGap - kAnswerWidth;
+    builder.Add(std::move(question), kAnswerHeight);
+    builder.Skip(kSettingsRowHeight - (2.0F * kAnswerHeight));
+    builder.AddBeside({.part = PanelPart::Button, .text = std::move(answer), .command = command},
+                      kAnswerHeight, kAnswerLeft, kCancelLeft - kGap);
+    command.action = TrayAction::Cancel;
+    // It is under the button that asked, so that a double click deletes nothing.
+    builder.Add({.part = PanelPart::Button, .text = "Cancel", .command = command}, kAnswerHeight,
+                kCancelLeft, kRight + kGap);
+}
+
+void AddSavedController(Builder& builder, const ControllerView& controller,
+                        PanelPage::Question question)
+{
+    const auto name = DisplayName(controller);
+    switch (question)
+    {
+    case PanelPage::Question::Name:
+        AddQuestion(builder,
+                    {.part = PanelPart::TextBox,
+                     .text = name,
+                     .command = CommandFor(TrayAction::AskToRename, controller)},
+                    "Save", CommandFor(TrayAction::Rename, controller));
+        return;
+    case PanelPage::Question::Delete:
+        AddQuestion(builder, {.part = PanelPart::Name, .text = std::format("Delete {}?", name)},
+                    "Delete", CommandFor(TrayAction::Delete, controller));
+        return;
+    case PanelPage::Question::None:
+        break;
+    }
+    constexpr float kDeleteLeft = kRight + kGap - kIconSize;
+    constexpr float kEditLeft = kDeleteLeft - kIconSize;
+    builder.AddBeside(
+        {.part = PanelPart::Row,
+         .text = name,
+         .note = NoteOf(controller),
+         .addressLine = controller.name.empty() ? std::string() : AddressTextOf(controller),
+         .colour = ColourOf(controller)},
+        kSettingsRowHeight, kMargin - kGap, kEditLeft);
+    constexpr float kSpace = (kSettingsRowHeight - kIconSize) / 2.0F;
+    builder.Skip(kSpace);
+    builder.AddBeside({.part = PanelPart::EditButton,
+                       .text = "Edit name",
+                       .command = CommandFor(TrayAction::AskToRename, controller)},
+                      kIconSize, kEditLeft, kDeleteLeft);
+    builder.AddBeside({.part = PanelPart::DeleteButton,
+                       .text = "Delete",
+                       .command = CommandFor(TrayAction::AskToDelete, controller)},
+                      kIconSize, kDeleteLeft, kRight + kGap);
+    builder.Skip(kSettingsRowHeight - kSpace);
+}
+
+PanelContent LayOutSettings(const ControllerManager::Overview& overview, const PanelPage& page,
+                            std::string_view message, bool startsWithWindows)
 {
     Builder builder;
     AddHeader(builder, "Settings");
-    for (const auto& controller : overview.controllers)
+    if (HasAny(overview, true))
     {
-        builder.Add(MakeRow(controller, CommandFor(TrayAction::OpenController, controller)),
-                    kRowHeight, kMargin - kGap, kRight + kGap);
-    }
-    if (!overview.controllers.empty())
-    {
+        AddHeading(builder, "Your controllers");
+        for (const auto& controller : overview.controllers)
+        {
+            if (controller.saved)
+            {
+                AddSavedController(builder, controller,
+                                   controller.address == page.address ? page.question
+                                                                      : PanelPage::Question::None);
+            }
+        }
         builder.AddLine();
     }
     builder.Add({.part = PanelPart::Switch,
@@ -260,6 +386,8 @@ PanelContent LayOutSettings(const ControllerManager::Overview& overview, std::st
 
 void AddInformation(Builder& builder, const ControllerView& controller)
 {
+    builder.AddText(IsWaiting(controller) ? PanelPart::Warning : PanelPart::FaintText,
+                    Summarise(controller));
     if (controller.session && IsConnected(controller))
     {
         const auto& session = *controller.session;
@@ -276,40 +404,17 @@ void AddInformation(Builder& builder, const ControllerView& controller)
             builder.AddText(PanelPart::FaintText, "Firmware: " + session.firmware);
         }
     }
-    builder.AddText(PanelPart::FaintText,
-                    "Address: " + bluetooth::FormatAddress(controller.address,
-                                                           bluetooth::AddressDisplay::Full));
-}
-
-void AddDelete(Builder& builder, const ControllerView& controller, bool asks)
-{
-    const float left = kRight - kButtonWidth;
-    if (!asks)
-    {
-        builder.Add({.part = PanelPart::Button,
-                     .text = "Delete",
-                     .command = CommandFor(TrayAction::AskToDelete, controller)},
-                    kControlHeight, left);
-        return;
-    }
-    // Cancel takes the place of the first button, so that a double click deletes nothing.
-    builder.AddBeside({.part = PanelPart::Text, .text = "Delete it?"}, kControlHeight, kMargin,
-                      left - kGap - kButtonWidth - kGap);
-    builder.AddBeside({.part = PanelPart::Button,
-                       .text = "Delete",
-                       .command = CommandFor(TrayAction::Delete, controller)},
-                      kControlHeight, left - kGap - kButtonWidth, left - kGap);
-    builder.Add({.part = PanelPart::Button,
-                 .text = "Cancel",
-                 .command = CommandFor(TrayAction::CancelDelete, controller)},
-                kControlHeight, left);
+    builder.AddText(PanelPart::FaintText, "Address: " + AddressTextOf(controller));
 }
 
 PanelContent LayOutController(const ControllerView& controller, unsigned maximumVolume,
-                              bool asksToDelete, std::string_view message)
+                              std::string_view message)
 {
     Builder builder;
-    AddHeader(builder, std::format("Controller {}", controller.number));
+    AddHeader(builder, DisplayName(controller));
+    AddInformation(builder, controller);
+    AddProblem(builder, controller);
+    builder.AddLine();
     builder.Add({.part = PanelPart::Switch,
                  .text = "Play this PC's sound in its headphones",
                  .command = CommandFor(TrayAction::ToggleSound, controller),
@@ -329,12 +434,15 @@ PanelContent LayOutController(const ControllerView& controller, unsigned maximum
                  .value = controller.volume,
                  .maximum = maximumVolume},
                 kControlHeight, kMargin + 60.0F);
-    builder.AddLine();
-    AddInformation(builder, controller);
-    AddProblem(builder, controller);
     AddMessage(builder, message);
     builder.AddLine();
-    AddDelete(builder, controller, asksToDelete);
+    if (controller.session && !controller.session->stopping)
+    {
+        builder.Add({.part = PanelPart::Button,
+                     .text = IsWaiting(controller) ? "Stop waiting" : "Disconnect",
+                     .command = CommandFor(TrayAction::Toggle, controller)},
+                    kControlHeight, kRight - kButtonWidth);
+    }
     builder.Skip(kMargin);
     return builder.Finish();
 }
@@ -344,11 +452,6 @@ bool IsSameControl(const std::optional<TrayCommand>& one, const TrayCommand& oth
 {
     return one && one->action == other.action && one->number == other.number &&
            one->address == other.address;
-}
-
-PanelPage PageBefore(const PanelPage& page)
-{
-    return {.kind = page.fromSettings ? PanelPage::Kind::Settings : PanelPage::Kind::Main};
 }
 
 } // namespace
@@ -365,26 +468,41 @@ PanelPage NextPage(PanelPage page, const TrayCommand& command)
     case TrayAction::OpenSettings:
         return {.kind = PanelPage::Kind::Settings};
     case TrayAction::OpenController:
-        return {.kind = PanelPage::Kind::Controller,
-                .address = command.address,
-                .fromSettings = page.kind == PanelPage::Kind::Settings};
+        return {.kind = PanelPage::Kind::Controller, .address = command.address};
+    case TrayAction::Toggle: // The list shows what happens.
     case TrayAction::GoBack:
-        return PageBefore(page);
+        return {};
+    case TrayAction::AskToRename:
+        return {.kind = PanelPage::Kind::Settings,
+                .address = command.address,
+                .question = PanelPage::Question::Name};
     case TrayAction::AskToDelete:
-        page.asksToDelete = true;
-        return page;
+        return {.kind = PanelPage::Kind::Settings,
+                .address = command.address,
+                .question = PanelPage::Question::Delete};
     default:
-        page.asksToDelete = false; // The user did something else.
+        if (page.question != PanelPage::Question::None)
+        {
+            return {.kind = page.kind}; // It was answered, or the user did something else.
+        }
         return page;
     }
 }
 
 PanelPage KeepPage(PanelPage page, const ControllerManager::Overview& overview)
 {
-    const bool isGone =
-        page.kind == PanelPage::Kind::Controller &&
-        !std::ranges::contains(overview.controllers, page.address, &ControllerView::address);
-    return isGone ? PageBefore(page) : page;
+    const auto controller =
+        std::ranges::find(overview.controllers, page.address, &ControllerView::address);
+    const bool isListed = controller != overview.controllers.end();
+    if (page.kind == PanelPage::Kind::Controller && !(isListed && controller->session))
+    {
+        return {};
+    }
+    if (page.question != PanelPage::Question::None && !(isListed && controller->saved))
+    {
+        return {.kind = page.kind};
+    }
+    return page;
 }
 
 PanelContent LayOutPanel(const ControllerManager::Overview& overview, const PanelPage& page,
@@ -393,13 +511,13 @@ PanelContent LayOutPanel(const ControllerManager::Overview& overview, const Pane
     const auto shown = KeepPage(page, overview);
     if (shown.kind == PanelPage::Kind::Settings)
     {
-        return LayOutSettings(overview, message, startsWithWindows);
+        return LayOutSettings(overview, shown, message, startsWithWindows);
     }
     const auto controller =
         std::ranges::find(overview.controllers, shown.address, &ControllerView::address);
     if (shown.kind == PanelPage::Kind::Controller && controller != overview.controllers.end())
     {
-        return LayOutController(*controller, overview.maximumVolume, shown.asksToDelete, message);
+        return LayOutController(*controller, overview.maximumVolume, message);
     }
     return LayOutMain(overview, message);
 }
@@ -448,7 +566,21 @@ std::optional<TrayCommand> NextControl(const PanelContent& content,
     return commands.at((*here + step) % commands.size());
 }
 
-SliderRange RangeOf(const PanelItem& slider)
+PanelRange MovingPartOf(const PanelItem& progress, std::chrono::milliseconds time)
+{
+    constexpr std::chrono::milliseconds kRound{1800};
+    constexpr float kLength = 0.4F; // Of the whole line.
+    const float part =
+        static_cast<float>((time % kRound).count()) / static_cast<float>(kRound.count());
+    const float eased = part * part * (3.0F - (2.0F * part)); // Slower at both ends.
+    const float start = (eased * (1.0F + kLength)) - kLength;
+    const auto& place = progress.place;
+    const float width = place.right - place.left;
+    return {.left = place.left + (std::max(start, 0.0F) * width),
+            .right = place.left + (std::min(start + kLength, 1.0F) * width)};
+}
+
+PanelRange RangeOf(const PanelItem& slider)
 {
     return {.left = slider.place.left + kKnobRadius, .right = slider.place.right - kKnobRadius};
 }

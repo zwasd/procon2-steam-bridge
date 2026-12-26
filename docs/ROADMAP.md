@@ -16,6 +16,8 @@ it to Steam through `usbip-win2`.
 - Done, tried with one real controller: `Switch2Tray`, an icon next to the clock instead of the text menu.
 - Done, tried with one real controller: headphone sound comes back on for a controller that had it on.
 - Done, tried with one real controller: a live panel for the tray icon, and an option to start with Windows.
+- Done, tried with one real controller: a panel like the Bluetooth one of Windows, with your controllers and
+  new ones, names, and a search that can be stopped.
 - Optional: reconnecting with any other button. It needs pairing, which is not tried yet and replaces the
   console's pairing. The risks are in [SECURITY.md](SECURITY.md).
 - Postponed: the WinUI app, the background service, our own driver and the installer. The phases below are the

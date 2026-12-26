@@ -127,6 +127,11 @@ std::string DrawBar(unsigned value, unsigned maximum)
     return bar + "]";
 }
 
+std::string MakeDisplayName(unsigned number, const std::string& name)
+{
+    return name.empty() ? DefaultName(number) : name;
+}
+
 std::string FormatSession(const SessionView& session)
 {
     std::string text;
@@ -161,6 +166,11 @@ std::string FormatSession(const SessionView& session)
 
 } // namespace
 
+std::string DisplayName(const ControllerView& controller)
+{
+    return MakeDisplayName(controller.number, controller.name);
+}
+
 unsigned KeepSelection(std::span<const ControllerView> view, unsigned selected)
 {
     if (view.empty())
@@ -188,11 +198,12 @@ unsigned MoveSelection(std::span<const ControllerView> view, unsigned selected, 
 
 ControllerList::ControllerList(std::span<const SavedController> saved)
 {
-    for (const auto& [number, address, sound, volume] : saved)
+    for (const auto& [number, address, sound, volume, name] : saved)
     {
         if (auto* const entry = Find(number); entry != nullptr)
         {
-            *entry = Entry{.address = address, .saved = true, .sound = sound, .volume = volume};
+            *entry = Entry{
+                .address = address, .saved = true, .sound = sound, .volume = volume, .name = name};
         }
     }
 }
@@ -299,6 +310,41 @@ unsigned ControllerList::VolumeOf(unsigned number) const
     return entry ? entry->volume.value_or(firstVolume_) : firstVolume_;
 }
 
+RenameResult ControllerList::SetName(unsigned number, std::string_view name)
+{
+    auto* const entry = Find(number);
+    if (entry == nullptr || !*entry)
+    {
+        return RenameResult::Unchanged;
+    }
+    auto clean = CleanName(name);
+    if (IsSameName(clean, DefaultName(number)))
+    {
+        clean.clear();
+    }
+    const auto isTaken = [&](const std::optional<Entry>& other) {
+        return other && &other != entry && !other->deleted && IsSameName(other->name, clean);
+    };
+    if (!clean.empty() &&
+        (IsDefaultNameOfAnother(clean, number) || std::ranges::any_of(entries_, isTaken)))
+    {
+        return RenameResult::Taken;
+    }
+    const bool changed = clean != (*entry)->name;
+    (*entry)->name = std::move(clean);
+    return changed && (*entry)->saved ? RenameResult::Changed : RenameResult::Unchanged;
+}
+
+std::string ControllerList::NameOf(unsigned number) const
+{
+    if (number < 1 || number > entries_.size())
+    {
+        return MakeDisplayName(number, {});
+    }
+    const auto& entry = entries_.at(number - 1);
+    return MakeDisplayName(number, entry ? entry->name : std::string());
+}
+
 void ControllerList::SetFirstVolume(unsigned volume)
 {
     firstVolume_ = volume;
@@ -330,7 +376,8 @@ std::vector<SavedController> ControllerList::Saved() const
             saved.push_back({.number = number,
                              .address = entry->address,
                              .sound = entry->sound,
-                             .volume = entry->volume});
+                             .volume = entry->volume,
+                             .name = entry->name});
         }
     }
     return saved;
@@ -358,6 +405,8 @@ std::vector<ControllerView> ControllerList::View(std::uint64_t ownAddress,
         {
             view.push_back({.number = number,
                             .address = entry->address,
+                            .saved = entry->saved,
+                            .name = entry->name,
                             .presence = PresenceOf(*entry, ownAddress, now),
                             .sound = entry->sound,
                             .volume = entry->volume.value_or(firstVolume_),
@@ -387,12 +436,11 @@ std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
     {
         look.text = "looking for another console or PC";
     }
-    auto text =
-        std::format("{} Controller {}{}  {}{} {}  {}{}",
-                    number == surroundings.selected ? std::format("{}>", kCyan) : " ", number,
-                    kPlain, look.colour, look.mark,
-                    bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
-                    look.text, kPlain);
+    auto text = std::format(
+        "{} {}{}  {}{} {}  {}{}", number == surroundings.selected ? std::format("{}>", kCyan) : " ",
+        MakeDisplayName(number, entry.name), kPlain, look.colour, look.mark,
+        bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full), look.text,
+        kPlain);
     if (entry.seen && presence != Presence::Away && !entry.session)
     {
         text += std::format(", {}", DescribeSignal(entry.seen->signalStrengthDbm));
@@ -444,8 +492,10 @@ std::string ControllerList::Format(const Surroundings& surroundings, Clock::time
     }
     if (!any)
     {
-        text +=
-            std::format("  {}{} Looking for controllers...{}\n", kYellow, MovingMark(now), kPlain);
+        text += surroundings.search == SearchState::Off
+                    ? "  No controllers\n"
+                    : std::format("  {}{} Looking for controllers...{}\n", kYellow, MovingMark(now),
+                                  kPlain);
     }
     if (surroundings.search == SearchState::Requested)
     {
@@ -481,11 +531,11 @@ std::string ControllerList::FormatDetails(unsigned number, const Surroundings& s
     }
     const Entry entry = entries_.at(number - 1).value_or(Entry{});
     auto text = std::format(
-        "\nController {}\n"
+        "\n{}\n"
         "  Address     {}\n"
         "  Sound       {}\n"
         "  Volume      {}\n",
-        number, bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
+        NameOf(number), bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
         entry.sound ? "on, through its headphones" : "off",
         DrawBar(VolumeOf(number), surroundings.maximumVolume));
     if (!entry.session || entry.session->state != SessionState::Connected)
@@ -501,9 +551,11 @@ std::string ControllerList::FormatDetails(unsigned number, const Surroundings& s
 
 std::string ControllerList::FormatKeys(const Surroundings& surroundings)
 {
+    const std::string_view search =
+        surroundings.search == SearchState::Off ? "S: search   " : "S: stop searching   ";
     if (surroundings.selected == 0)
     {
-        return "\nQ: quit\n";
+        return std::format("\n{}Q: quit\n", search);
     }
     if (surroundings.asksToDelete)
     {
@@ -511,14 +563,10 @@ std::string ControllerList::FormatKeys(const Surroundings& surroundings)
             "\n{}Delete controller {} from the list?{}   Y: yes   Any other key: no\n", kYellow,
             surroundings.selected, kPlain);
     }
-    std::string text =
+    return std::format(
         "\nUp and Down: select   Enter: connect or disconnect   H: sound on or off   "
-        "- and +: volume\nD: delete   ";
-    if (surroundings.search != SearchState::Automatic)
-    {
-        text += surroundings.search == SearchState::Off ? "S: search   " : "S: stop searching   ";
-    }
-    return text + "Q: quit\n";
+        "- and +: volume\nD: delete   {}Q: quit\n",
+        search);
 }
 
 } // namespace switch2::emulation

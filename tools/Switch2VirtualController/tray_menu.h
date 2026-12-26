@@ -21,13 +21,15 @@ enum class TrayAction : std::uint8_t
     Delete,
     SetVolume,
     ToggleSearch,
+    Rename,        // To the text in the panel.
     ToggleStartup, // With Windows.
     Quit,
     // These only change what the panel shows.
     OpenSettings,
     OpenController,
+    AskToRename,
     AskToDelete,
-    CancelDelete,
+    Cancel, // One of these two.
     GoBack,
 };
 
