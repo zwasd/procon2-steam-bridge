@@ -90,15 +90,20 @@ class MenuScreen
     std::string shown_;
 };
 
-// Nothing for arrow and function keys, which arrive as two codes. The second one can look like a
-// letter.
+// These are not characters. Their own codes, 72 and 80, are also those of H and P.
+constexpr int kUpKey = 0x100 + 72;
+constexpr int kDownKey = 0x100 + 80;
+constexpr int kEnterKey = '\r';
+
+// Nothing for function keys and the other arrows. They arrive as two codes, and the second one can
+// look like a letter.
 std::optional<int> ReadKey()
 {
     const int key = _getch();
     if (key == 0 || key == 0xE0)
     {
-        static_cast<void>(_getch());
-        return std::nullopt;
+        const int special = 0x100 + _getch();
+        return special == kUpKey || special == kDownKey ? std::optional(special) : std::nullopt;
     }
     return key;
 }
@@ -117,6 +122,7 @@ class Menu
   private:
     void UseNumber(unsigned number, ControllerList::NextKey purpose);
     void ChangeVolume(int key);
+    void Move(bool down);
 
     ControllerManager* manager_;
     ControllerManager::PageState page_;
@@ -126,6 +132,11 @@ bool Menu::HandleKey(int key)
 {
     using enum ControllerList::NextKey;
     page_.message.clear();
+    if (key == kUpKey || key == kDownKey)
+    {
+        Move(key == kDownKey); // A question such as which one to delete stays open.
+        return true;
+    }
     const auto purpose = std::exchange(page_.nextKey, Toggles);
     if (purpose == ShowsInformation)
     {
@@ -134,6 +145,14 @@ bool Menu::HandleKey(int key)
     if (key >= '1' && key <= '9')
     {
         UseNumber(static_cast<unsigned>(key - '0'), purpose);
+        return true;
+    }
+    if (key == kEnterKey)
+    {
+        if (page_.selected != 0)
+        {
+            UseNumber(page_.selected, purpose);
+        }
         return true;
     }
     constexpr int kCtrlC = 3; // Read as a key if it is pressed at the wrong moment.
@@ -187,6 +206,15 @@ void Menu::UseNumber(unsigned number, ControllerList::NextKey purpose)
     }
 }
 
+void Menu::Move(bool down)
+{
+    page_.selected = MoveSelection(manager_->View().controllers, page_.selected, down);
+    if (page_.details != 0)
+    {
+        page_.details = page_.selected; // The information follows the mark.
+    }
+}
+
 void Menu::ChangeVolume(int key)
 {
     const unsigned old = manager_->Volume();
@@ -210,6 +238,7 @@ void Menu::Update()
     {
         page_.message = std::move(message);
     }
+    page_.selected = KeepSelection(manager_->View().controllers, page_.selected);
 }
 
 std::string Menu::Format() const

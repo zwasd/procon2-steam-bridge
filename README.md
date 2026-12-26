@@ -21,8 +21,8 @@ Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](
 
 1. Build the project and start `Switch2VirtualController.exe`, without options.
 2. Hold the controller's sync button until the lights sweep.
-3. Press the number next to your controller. A moving mark means that it is waiting or connecting, and a green dot
-   that it is connected. It then appears in Steam.
+3. Press the number next to your controller, or mark it with the up and down arrow keys and press Enter. A moving
+   mark means that it is waiting or connecting, and a green dot that it is connected. It then appears in Steam.
 4. To add another controller, press S to search again, then repeat steps 2 and 3. The search stops once a controller
    is connected. Several at once are not tested yet.
 5. Press Q when you stop playing.

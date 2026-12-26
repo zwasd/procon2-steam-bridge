@@ -378,6 +378,7 @@ std::string ControllerManager::FormatPage(const PageState& page) const
                                        .problem = impl_->shared->problem,
                                        .message = page.message,
                                        .nextKey = page.nextKey,
+                                       .selected = page.selected,
                                        .details = page.details,
                                        .search = search,
                                        .volume = impl_->volume,
