@@ -169,7 +169,9 @@ Status: Requires confirmation against the final driver package and current Micro
 - The two sound clocks differ a little, so up to 0.2% more or less sound is used to stay in step.
 - Not used: a virtual sound device, which needs a kernel driver. So the PC keeps playing the sound as well.
 - Not used: the controller's faster mode (about 68 ms, published), which may break up more easily. Not tried.
-- Unknown: how it sounds with rumble at the same time, for long, or with a weak signal, and what it does to the
+- Status: passes the automated checks. On 2026-12-26 one person heard smooth music for about two minutes with one
+  real controller, also during rumble, and while the PC was muted. Quitting with the sound on took under a second.
+- Unknown: how it sounds for longer or with a weak signal, how large the delay really is, and what it does to the
   battery.
 
 ## 4. Architecture alternatives

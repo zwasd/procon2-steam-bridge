@@ -30,7 +30,8 @@ The program remembers controllers that were connected. Next time, press the numb
 for information such as the battery level and the input delay, and D to delete a controller from the list.
 
 To hear this PC's sound through wired headphones in the controller, press H and then its number. This is off at first,
-and quiet: press + for louder and - for quieter. The sound arrives about 0.2 s late, and the PC keeps playing it too.
+and quiet: press + for louder and - for quieter. The sound arrives about 0.2 s late. The PC keeps playing it too, but
+you can mute the PC.
 
 ## Goals
 
