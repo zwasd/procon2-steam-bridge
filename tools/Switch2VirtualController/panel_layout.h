@@ -39,6 +39,7 @@ enum class PanelPart : std::uint8_t
     SmallButton,
     SettingsButton, // Only a picture.
     BackButton,     // The same.
+    RefreshButton,  // The same. Faint while it cannot be picked.
     Row,            // A dot in `colour`, with `text` above `detail`. That stands out if `on`.
     Switch,         // A label with an on/off switch.
     Slider,         // From zero to `maximum`.

@@ -32,6 +32,7 @@ class WantedControllers
 
     // Whether the user can see the list now, as at first. Otherwise there is no automatic search
     // unless a session waits, so that a program in the background does not search all day.
+    // A requested search ends with it, because the user no longer sees its result.
     void SetWatched(bool watched);
     // This PC's Bluetooth address, or zero if it is unknown.
     void SetOwnAddress(std::uint64_t address);

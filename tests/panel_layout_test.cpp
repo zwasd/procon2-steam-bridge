@@ -132,13 +132,35 @@ TEST(PanelLayoutTest, ShowsOnlyThatBluetoothIsOff)
     EXPECT_NE(FindText(main, "Bluetooth is turned off"), nullptr);
     EXPECT_EQ(FindText(main, "Controller 2"), nullptr);
     EXPECT_EQ(FindText(main, "Something"), nullptr);
+    EXPECT_EQ(FindText(main, "Search"), nullptr);
     EXPECT_NE(FindControl(main, kSettings), nullptr);
 
     const auto settings = LayOutPanel(overview, kSettingsPage, "", false);
     EXPECT_NE(FindControl(settings, For(TrayAction::OpenController)), nullptr);
-    EXPECT_EQ(FindText(settings, "Search"), nullptr);
     const auto controller = LayOutPanel(overview, kControllerPage, "", false);
     EXPECT_NE(FindControl(controller, For(TrayAction::AskToDelete)), nullptr);
+}
+
+TEST(PanelLayoutTest, HasARefreshButtonAtTheTopRight)
+{
+    constexpr TrayCommand kSearch{.action = TrayAction::ToggleSearch};
+    auto overview = WithSession(Connected());
+    overview.search = SearchState::Off;
+    const auto off = LayOutPanel(overview, {}, "", false);
+    ASSERT_NE(FindControl(off, kSearch), nullptr);
+    EXPECT_GT(FindControl(off, kSearch)->place.left, kPanelWidth / 2.0F);
+    EXPECT_EQ(FindControl(off, kSearch)->place.top, FindText(off, "Controllers")->place.top);
+    EXPECT_EQ(FindText(off, "Searching"), nullptr);
+
+    overview.search = SearchState::Requested;
+    const auto requested = LayOutPanel(overview, {}, "", false);
+    EXPECT_NE(FindControl(requested, kSearch), nullptr);
+    EXPECT_NE(FindText(requested, "Searching"), nullptr);
+
+    overview.search = SearchState::Automatic;
+    const auto automatic = LayOutPanel(overview, {}, "", false);
+    EXPECT_EQ(FindControl(automatic, kSearch), nullptr);
+    EXPECT_NE(FindText(automatic, "Searching"), nullptr);
 }
 
 TEST(PanelLayoutTest, AsksBeforeDeleting)

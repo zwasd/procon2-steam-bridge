@@ -41,7 +41,8 @@ and quiet: press + for louder and - for quieter. The program remembers both for 
 
 Start `Switch2Tray.exe` instead. A small panel opens next to the clock with your controllers. Click one to connect
 or disconnect it, and the gear next to it for its sound, volume and information, or to delete it. Start with Windows is
-under Settings. The panel closes when you click somewhere else, and opens again when you click the icon. Right-click
+under Settings. It searches for a minute each time it opens, and
+the button at the top right searches again. The panel closes when you click somewhere else, and opens again when you click the icon. Right-click
 the icon for the same as a menu. The panel also works with the arrow keys, Enter and Esc. New icons may be
 behind the small arrow next to the clock; drag it out to keep it in view. The icon is grey when nothing is
 connected, amber while waiting, green when connected, and red for a low battery or a problem. Point at it for details.

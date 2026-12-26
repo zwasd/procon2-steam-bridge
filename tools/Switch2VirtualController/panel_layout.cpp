@@ -182,10 +182,35 @@ void AddControllers(Builder& builder, const ControllerManager::Overview& overvie
     }
 }
 
+void AddMainHeader(Builder& builder, const ControllerManager::Overview& overview)
+{
+    constexpr float kButtonLeft = kRight + kGap - kIconSize;
+    constexpr float kStateLeft = kButtonLeft - 76.0F;
+    builder.AddBeside({.part = PanelPart::Title, .text = "Controllers"}, kIconSize, kMargin,
+                      kStateLeft);
+    if (!overview.bluetoothOff)
+    {
+        if (overview.search != SearchState::Off)
+        {
+            builder.AddBeside({.part = PanelPart::FaintText, .text = "Searching..."}, kIconSize,
+                              kStateLeft, kButtonLeft);
+        }
+        // While nothing is connected it always searches, so there is nothing to start or stop.
+        builder.AddBeside(
+            {.part = PanelPart::RefreshButton,
+             .text = "Search for controllers",
+             .command = overview.search == SearchState::Automatic
+                            ? std::nullopt
+                            : std::optional(TrayCommand{.action = TrayAction::ToggleSearch})},
+            kIconSize, kButtonLeft, kRight + kGap);
+    }
+    builder.Skip(kIconSize);
+}
+
 PanelContent LayOutMain(const ControllerManager::Overview& overview, std::string_view message)
 {
     Builder builder;
-    builder.Add({.part = PanelPart::Title, .text = "Controllers"}, kIconSize);
+    AddMainHeader(builder, overview);
     builder.Skip(kGap / 2.0F);
     if (overview.bluetoothOff)
     {
@@ -222,16 +247,6 @@ PanelContent LayOutSettings(const ControllerManager::Overview& overview, std::st
     if (!overview.controllers.empty())
     {
         builder.AddLine();
-    }
-    if (overview.search != SearchState::Automatic && !overview.bluetoothOff)
-    {
-        builder.Add({.part = PanelPart::Button,
-                     .text = overview.search == SearchState::Requested
-                                 ? "Stop searching"
-                                 : "Search for more controllers",
-                     .command = TrayCommand{.action = TrayAction::ToggleSearch}},
-                    kControlHeight);
-        builder.Skip(kGap);
     }
     builder.Add({.part = PanelPart::Switch,
                  .text = "Start with Windows",

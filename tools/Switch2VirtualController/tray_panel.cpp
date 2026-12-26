@@ -462,10 +462,13 @@ void TrayPanel::Impl::DrawHover(const PanelItem& item) const
 
 void TrayPanel::Impl::DrawIcon(const PanelItem& item, const char* symbol) const
 {
-    DrawHover(item);
+    if (item.command)
+    {
+        DrawHover(item);
+    }
     auto picture = item;
     picture.text = symbol;
-    DrawLabel(picture, iconFont.get(), theme.text, true);
+    DrawLabel(picture, iconFont.get(), item.command ? theme.text : theme.faint, true);
 }
 
 void TrayPanel::Impl::DrawRow(const PanelItem& item) const
@@ -548,6 +551,9 @@ void TrayPanel::Impl::Draw(const PanelItem& item) const
         break;
     case PanelPart::BackButton:
         DrawIcon(item, "\uE72B");
+        break;
+    case PanelPart::RefreshButton:
+        DrawIcon(item, "\uE72C");
         break;
     case PanelPart::SmallButton:
         DrawHover(item);

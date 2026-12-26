@@ -22,6 +22,10 @@ void WantedControllers::SetWatched(bool watched)
 {
     const std::scoped_lock lock(mutex_);
     watched_ = watched;
+    if (!watched)
+    {
+        searchEnd_.reset();
+    }
 }
 
 bool WantedControllers::Report(const bluetooth::DiscoveredController& controller)

@@ -70,6 +70,18 @@ TEST(WantedControllersTest, SearchesInTheBackgroundOnlyWhenAsked)
     EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
 }
 
+TEST(WantedControllersTest, EndsARequestedSearchWhenNobodyWatches)
+{
+    WantedControllers wanted;
+    wanted.SetConnected(0x10);
+    wanted.ToggleSearch(kStart);
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
+    wanted.SetWatched(false);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+    wanted.SetWatched(true);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
+}
+
 TEST(WantedControllersTest, StopsSearchingOnceAControllerIsConnected)
 {
     WantedControllers wanted;

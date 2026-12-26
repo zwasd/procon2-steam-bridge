@@ -8,6 +8,7 @@
 #include "tray_menu.h"
 #include "tray_panel.h"
 #include "tray_picture.h"
+#include "wanted_controllers.h"
 
 #include <windows.h>
 
@@ -253,6 +254,10 @@ void Tray::OpenPanel()
     startsWithWindows_ = StartsWithWindows(); // Another program may have changed it.
     page_ = {};
     manager_->SetWatched(true);
+    if (manager_->View().search == SearchState::Off)
+    {
+        manager_->ToggleSearch(); // A controller is connected, but there may be more.
+    }
     NOTIFYICONIDENTIFIER identifier{};
     identifier.cbSize = sizeof(identifier);
     identifier.hWnd = window_;
@@ -297,9 +302,10 @@ void Tray::OpenMenu(POINT place)
     {
         const auto command = commands.at(static_cast<std::size_t>(picked) - 1);
         Run(command);
-        if (command.action == TrayAction::Toggle && manager_)
+        if ((command.action == TrayAction::Toggle || command.action == TrayAction::ToggleSearch) &&
+            manager_)
         {
-            OpenPanel(); // It says what to do next.
+            OpenPanel(); // It says what to do next, and searches.
         }
     }
 }

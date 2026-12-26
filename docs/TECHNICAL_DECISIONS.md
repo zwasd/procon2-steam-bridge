@@ -188,8 +188,8 @@ Status: Requires confirmation against the final driver package and current Micro
   readers cannot read it, so a right-click still opens a menu with the same choices.
 - Notifications only for a low battery. The panel, the colour of the icon and its tooltip show the rest.
 - Start with Windows is off at first. It uses the `Run` key of the current user, with the full path in quotes.
-- In the background there is no automatic Bluetooth search. It runs while the panel is open, while a chosen
-  controller is awaited, or for a minute on request.
+- In the background there is no automatic Bluetooth search. It runs while a chosen controller is awaited,
+  and when the panel opens: for a minute if a controller is connected, and never after the panel closes.
 - Security impact: no administrator rights and no new dependency. With Start with Windows on, any program that can
   replace ours is started at each sign-in, so a future installer should use Program Files. It is easier to forget
   that it runs, so the icon and its tooltip show when a controller is connected and when sound is on.
