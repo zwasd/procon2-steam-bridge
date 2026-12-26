@@ -2,6 +2,8 @@
 add_library(Switch2VirtualControllerSupport STATIC
     attach_schedule.cpp
     attach_schedule.h
+    battery_warning.cpp
+    battery_warning.h
     controller_link.h
     controller_list.cpp
     controller_list.h
@@ -47,10 +49,12 @@ add_executable(Switch2VirtualController
     menu.h
     network.cpp
     network.h
+    notification.cpp
+    notification.h
     server.cpp
     server.h
     sound_player.cpp
     sound_player.h)
 target_link_libraries(Switch2VirtualController PRIVATE
-    Switch2Audio Switch2VirtualControllerSupport windowsapp ws2_32)
+    Switch2Audio Switch2VirtualControllerSupport shell32 user32 windowsapp ws2_32)
 switch2_configure_target(Switch2VirtualController)

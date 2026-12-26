@@ -28,7 +28,7 @@ Run one check with `-Step`, or reformat the code with `-Fix`:
 - `tidy`: clang-tidy, with every finding treated as an error.
 - `fuzz`: feeds changing input to the parsers for 20 seconds, with AddressSanitizer. Use `-FuzzSeconds` for longer.
 
-CI runs the same script. It also runs Cppcheck, which is advisory for now. Logs are in `build\logs`.
+Logs are in `build\logs`. There is no CI for now, so run this before every merge.
 
 ## Errors
 
