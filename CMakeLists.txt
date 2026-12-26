@@ -42,7 +42,7 @@ add_subdirectory(src/Switch2Protocol)
 add_subdirectory(src/Switch2Bluetooth)
 add_subdirectory(src/Switch2ControllerCore)
 add_subdirectory(src/Switch2Emulation)
-add_subdirectory(src/Common)
+add_subdirectory(src/Switch2Common)
 if(NOT SWITCH2_BUILD_FUZZERS)
     include(cmake/Opus.cmake)
     add_subdirectory(src/Switch2Audio)
@@ -54,9 +54,12 @@ if(SWITCH2_BUILD_FUZZERS)
     return()
 endif()
 
-add_subdirectory(ui)
+# One short folder for every program, so that moving their code does not move them.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+add_subdirectory(src/Switch2Tray)
 add_subdirectory(tools/Switch2BluetoothDiagnostic)
 add_subdirectory(tools/Switch2VirtualController)
+unset(CMAKE_RUNTIME_OUTPUT_DIRECTORY) # The tests stay with their own files.
 
 if(SWITCH2_BUILD_TESTS)
     enable_testing()

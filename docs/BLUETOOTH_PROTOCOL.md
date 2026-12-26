@@ -122,7 +122,7 @@ on. Start `inspect` or `capture` first, then hold the sync button until the ligh
 If several controllers are listed, add `--device` and the last two characters of the address.
 
 ```powershell
-$tool = '.\build\release\tools\Switch2BluetoothDiagnostic\Switch2BluetoothDiagnostic.exe'
+$tool = '.\build\release\bin\Switch2BluetoothDiagnostic.exe'
 & $tool scan
 & $tool inspect
 & $tool capture --seconds 60

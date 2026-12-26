@@ -33,7 +33,7 @@ Restart Windows afterwards. Then start this and pick your controller. It attache
 one has connected. If the real one is away for 30 seconds, it removes the virtual one until it is back:
 
 ```powershell
-.\build\release\ui\Switch2Tray.exe
+.\build\release\bin\Switch2Tray.exe
 ```
 
 ## What Steam needs

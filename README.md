@@ -12,13 +12,14 @@ Not ready for use. What exists today are three programs:
   sticks, motion and rumble from a real controller work in Steam. This needs `usbip-win2`, a third-party driver.
 - `Switch2VirtualController` does the same for one controller from the command line, for testing.
 
-Not tried yet: pairing, automatic reconnection and long sessions. There is no installer or driver of our own. See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
+Not tried yet: pairing, automatic reconnection and long sessions. There is no installer or driver of our own.
+See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
 
 ## Using it
 
 Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md). Then:
 
-1. Build the project and start `build\release\ui\Switch2Tray.exe`. A small panel opens next to
+1. Build the project and start `build\release\bin\Switch2Tray.exe`. A small panel opens next to
    the clock, with your controllers and below them new ones that it finds.
 2. Hold the controller's sync button until the lights sweep.
 3. Click your controller. A new one shows its Bluetooth address. Once it is connected, it appears in Steam.
