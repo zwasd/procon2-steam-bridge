@@ -1,6 +1,10 @@
 #pragma once
 
+#include "switch2/bluetooth/controller_commands.h"
+#include "switch2/bluetooth/gatt_info.h"
 #include "switch2/bluetooth/types.h"
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/rumble.h"
 
 #include <chrono>
 #include <cstddef>
@@ -8,47 +12,16 @@
 #include <expected>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <stop_token>
-#include <string>
 #include <vector>
 
 namespace switch2::bluetooth
 {
 
-struct GattDescriptorInfo
-{
-    std::string uuid;
-    std::uint16_t handle{};
-};
-
-struct GattCharacteristicInfo
-{
-    std::string uuid;
-    std::uint16_t handle{};
-    std::vector<std::string> properties;
-    std::vector<GattDescriptorInfo> descriptors;
-    std::optional<BluetoothError> error; // Set if Windows would not list the descriptors.
-};
-
-struct GattServiceInfo
-{
-    std::string uuid;
-    std::uint16_t handle{};
-    std::vector<GattCharacteristicInfo> characteristics;
-    std::optional<BluetoothError> error; // Set if Windows would not list the contents.
-};
-
 struct LinkParameters
 {
     std::chrono::microseconds connectionInterval{};
     std::uint16_t peripheralLatency{};
-};
-
-enum class InputReportKind : std::uint8_t
-{
-    Common = 0x05,        // Offered by every Switch 2 controller.
-    ProController = 0x09, // Pro Controller 2 only.
 };
 
 struct InputReport
@@ -61,10 +34,10 @@ struct InputReport
 // the ControllerConnection.
 using InputCallback = std::function<void(InputReport)>;
 
-// A direct GATT connection. It never pairs, because these controllers disconnect when a host
-// starts standard Bluetooth pairing. It writes only standard notification
-// settings and, if EnableMotion is called, the two commands that turn on motion data.
-// A stop request ends any operation that is waiting for the controller.
+// A direct GATT connection. It never uses standard Bluetooth pairing, because these controllers
+// disconnect when a host starts it. Opening it changes nothing on the controller. Every write is
+// listed in docs/BLUETOOTH_PROTOCOL.md; only ControllerCommands::PairWith stores anything in the
+// controller. A stop request ends any operation that is waiting for the controller.
 class ControllerConnection
 {
   public:
@@ -86,13 +59,20 @@ class ControllerConnection
     // True once the link has dropped, even if Windows has since reconnected.
     [[nodiscard]] bool WasDisconnected() const;
 
-    [[nodiscard]] std::expected<void, BluetoothError> StartInput(InputReportKind kind,
+    // For the ProController kind, this first asks for its full report rate, as the console does.
+    [[nodiscard]] std::expected<void, BluetoothError> StartInput(protocol::InputReportKind kind,
                                                                  InputCallback callback);
     void StopInput() noexcept;
+    // False if the controller refused the full report rate. Input still works, perhaps more slowly.
+    [[nodiscard]] bool ReportRateAccepted() const;
 
-    // Asks for buttons, sticks and motion in input reports. Fails if the controller rejects a
-    // command or does not reply; the second command is sent only if the first is accepted.
-    [[nodiscard]] std::expected<void, BluetoothError> EnableMotion();
+    // Everything that is asked by command. It must not be used after this connection has closed.
+    [[nodiscard]] ControllerCommands Commands();
+
+    // Pro Controller 2 only; fails on others, which lack the characteristic. The controller does
+    // not confirm it. Works after a stop request too, so that a vibration can always be ended.
+    [[nodiscard]] std::expected<void, BluetoothError> SendRumble(
+        const protocol::RumbleReport& report);
 
   private:
     struct Impl;

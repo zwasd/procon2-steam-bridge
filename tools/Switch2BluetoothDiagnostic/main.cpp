@@ -1,24 +1,39 @@
 #include "capture.h"
+#include "console.h"
 #include "options.h"
 #include "report_statistics.h"
 #include "selection.h"
 
 #include "switch2/bluetooth/connection.h"
+#include "switch2/bluetooth/gatt_info.h"
 #include "switch2/bluetooth/scanner.h"
+#include "switch2/bluetooth/types.h"
+#include "switch2/core/latest_rumble.h"
+#include "switch2/protocol/advertisement.h"
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/rumble.h"
 
 #include <windows.h>
 
 #include <winrt/base.h>
 
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
-#include <exception>
+#include <expected>
+#include <filesystem>
 #include <format>
 #include <fstream>
+#include <ios>
 #include <map>
 #include <memory>
 #include <print>
-#include <stop_token>
+#include <ratio>
+#include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -30,33 +45,21 @@ namespace
 {
 
 using namespace std::chrono_literals;
-using bluetooth::BluetoothError;
 using bluetooth::ControllerConnection;
 using bluetooth::DiscoveredController;
 using bluetooth::InputReport;
+using tools::Describe;
+using tools::HandleCtrlC;
+using tools::StopRequested;
+using tools::StopSource;
 
 using Result = std::expected<void, std::string>;
 
 // Far more than a real controller sends in a day, but protects the disk from a fake one.
 constexpr std::size_t kMaximumCaptureBytes = std::size_t{1024} * 1024 * 1024;
 
-constexpr auto kPairingModeWait = 30s;
-
-std::stop_source& StopSource()
-{
-    static std::stop_source source;
-    return source;
-}
-
-BOOL WINAPI HandleConsoleEvent(DWORD event)
-{
-    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT)
-    {
-        return FALSE;
-    }
-    // The first press stops cleanly. After that, let Windows end the program.
-    return StopSource().request_stop() ? TRUE : FALSE;
-}
+constexpr std::uint16_t kTestAmplitude = protocol::kMaximumRumbleAmplitude / 10 - 1;
+constexpr auto kTestDuration = 500ms;
 
 // Keeps the PC from sleeping during a long capture. This changes no Windows settings.
 class KeepAwake
@@ -83,11 +86,6 @@ class KeepAwake
   private:
     bool active_;
 };
-
-std::string Describe(const BluetoothError& error)
-{
-    return std::format("{}: {}", bluetooth::ToString(error.code), error.detail);
-}
 
 // Prints a line whenever a controller appears or changes state, because pairing mode can be brief.
 class StatePrinter
@@ -159,32 +157,28 @@ std::expected<std::vector<DiscoveredController>, std::string> FindControllers(
 
 std::expected<ControllerConnection, std::string> ConnectToController(const Options& options)
 {
-    std::println("Hold the controller's sync button until the lights sweep. Waiting up to {}...",
-                 kPairingModeWait);
-    const auto found =
-        FindControllers({.duration = kPairingModeWait,
-                         .onAdvertisement =
-                             [device = options.device](const auto& candidate) {
-                                 return IsReadyToConnect(candidate, device);
-                             },
-                         // With no device named, check that there is only one to choose from.
-                         .settleTime = options.device ? 0ms : 1000ms},
-                        options);
+    // Only a paired controller looks for this address, so without it pairing mode still works.
+    const std::uint64_t ownAddress = bluetooth::AdapterAddress().value_or(0);
+    auto scan = tools::ScanUntilReady(tools::IsReadyToConnect, options.device, ownAddress);
+    std::println("Hold the controller's sync button until the lights sweep. If it is paired with "
+                 "this PC, press any button instead. Waiting up to {}...",
+                 std::chrono::duration_cast<std::chrono::seconds>(scan.duration));
+    const auto found = FindControllers(std::move(scan), options);
     if (!found)
     {
         return std::unexpected(found.error());
     }
-    if (StopSource().stop_requested())
+    if (StopRequested())
     {
         return std::unexpected("stopped");
     }
-    const auto chosen = ChooseController(*found, options.device);
+    const auto chosen = tools::ChooseController(*found, options.device, ownAddress);
     if (!chosen)
     {
         return std::unexpected(chosen.error());
     }
 
-    if (!IsReadyToConnect(*chosen, options.device))
+    if (!tools::IsReadyToConnect(*chosen, options.device, ownAddress))
     {
         std::println("Warning: this controller is not in pairing mode, so it may not answer.");
     }
@@ -365,6 +359,149 @@ void PrintPresses(PressTracker& presses, const protocol::CommonInputReport& pars
     }
 }
 
+// Takes reports from the queue, writes them to the file and counts them.
+class CaptureRecorder
+{
+  public:
+    // Times in the file count from `start`.
+    CaptureRecorder(CaptureFile& file, protocol::InputReportKind kind,
+                    std::chrono::steady_clock::time_point start)
+        : file_(&file), kind_(kind), start_(start), statistics_(start)
+    {
+    }
+
+    void Record(const std::vector<InputReport>& reports)
+    {
+        for (const auto& report : reports)
+        {
+            statistics_.Add(report.receivedAt);
+            file_->Write(FormatReport(report, start_));
+            if (kind_ != protocol::InputReportKind::Common)
+            {
+                motionReports_ += protocol::ProReportHasMotion(report.data) ? 1U : 0U;
+                continue;
+            }
+            if (const auto parsed = protocol::ParseCommonInputReport(report.data); parsed)
+            {
+                PrintPresses(presses_, *parsed, report.receivedAt - start_);
+                motionReports_ += parsed->motion.IsPresent() ? 1U : 0U;
+            }
+        }
+    }
+
+    void Finish(std::chrono::steady_clock::time_point end)
+    {
+        statistics_.Finish(end);
+    }
+
+    [[nodiscard]] const ReportStatistics& Statistics() const
+    {
+        return statistics_;
+    }
+
+    [[nodiscard]] std::size_t MotionReports() const
+    {
+        return motionReports_;
+    }
+
+  private:
+    CaptureFile* file_;
+    protocol::InputReportKind kind_;
+    std::chrono::steady_clock::time_point start_;
+    ReportStatistics statistics_;
+    PressTracker presses_;
+    std::size_t motionReports_{};
+};
+
+// Records until the time is up or something ends the capture early.
+CaptureEnd RecordUntilEnd(const ControllerConnection& connection, const CaptureFile& file,
+                          ReportQueue& queue, CaptureRecorder& recorder,
+                          std::chrono::steady_clock::time_point deadline)
+{
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(50ms);
+        recorder.Record(queue.TakeAll());
+        if (connection.WasDisconnected())
+        {
+            return CaptureEnd::Disconnected;
+        }
+        if (StopRequested())
+        {
+            return CaptureEnd::Stopped;
+        }
+        if (file.bytesWritten >= kMaximumCaptureBytes)
+        {
+            return CaptureEnd::FileFull;
+        }
+        if (!file.stream)
+        {
+            return CaptureEnd::FileError;
+        }
+    }
+    return CaptureEnd::Completed;
+}
+
+void PrintEnd(CaptureEnd end, std::chrono::duration<double> elapsed, std::chrono::seconds planned)
+{
+    std::println("{} after {:.1f} s of {}",
+                 end == CaptureEnd::Completed ? "Finished"
+                 : end == CaptureEnd::Stopped ? "Stopped early by Ctrl+C"
+                                              : "Ended early",
+                 elapsed.count(), planned);
+}
+
+Result CaptureTo(CaptureFile& file, ControllerConnection& connection, const Options& options)
+{
+    // Shared, because the callback may outlive this function by a moment.
+    const auto queue = std::make_shared<ReportQueue>();
+    // Reports can arrive before StartInput returns, so times in the file count from here.
+    const auto fileStart = std::chrono::steady_clock::now();
+    const auto started = connection.StartInput(
+        options.report, [queue](InputReport report) { queue->Push(std::move(report)); });
+    if (!started)
+    {
+        file.Discard();
+        return std::unexpected(Describe(started.error()));
+    }
+    if (!connection.ReportRateAccepted())
+    {
+        std::println("Warning: the controller refused the full report rate.");
+    }
+    const auto captureStart = std::chrono::steady_clock::now();
+    std::println("Capturing for {}. Press Ctrl+C to stop early.", options.duration);
+
+    CaptureRecorder recorder(file, options.report, fileStart);
+    auto end = RecordUntilEnd(connection, file, *queue, recorder, captureStart + options.duration);
+    const auto captureEnd = std::chrono::steady_clock::now();
+    if (end != CaptureEnd::Disconnected)
+    {
+        PrintLinkParameters(connection);
+    }
+    connection.StopInput();
+    recorder.Record(queue->TakeAll());
+    recorder.Finish(captureEnd);
+    file.stream.flush();
+    if (!file.stream)
+    {
+        end = CaptureEnd::FileError;
+    }
+
+    PrintEnd(end, captureEnd - captureStart, options.duration);
+    const ReportStatistics& statistics = recorder.Statistics();
+    PrintSummary(statistics, queue->Dropped());
+    if (options.motion)
+    {
+        std::println("Motion data in {} of {} reports", recorder.MotionReports(),
+                     statistics.Count());
+    }
+    if (statistics.Count() == 0)
+    {
+        file.Discard();
+    }
+    return CheckCapture(end, statistics, queue->Dropped());
+}
+
 Result Capture(const Options& options)
 {
     auto connection = ConnectToController(options);
@@ -375,7 +512,7 @@ Result Capture(const Options& options)
     if (options.motion)
     {
         std::println("Turning on motion data...");
-        if (const auto enabled = connection->EnableMotion(); !enabled)
+        if (const auto enabled = connection->Commands().EnableMotion(); !enabled)
         {
             return std::unexpected(Describe(enabled.error()));
         }
@@ -386,101 +523,118 @@ Result Capture(const Options& options)
     {
         return std::unexpected(created.error());
     }
-    CaptureFile& file = **created;
     const KeepAwake keepAwake;
     if (!keepAwake.IsActive())
     {
         std::println("Warning: the PC may go to sleep during the capture.");
     }
+    return CaptureTo(**created, *connection, options);
+}
 
-    // Shared, because the callback may outlive this function by a moment.
-    const auto queue = std::make_shared<ReportQueue>();
-    // Reports can arrive before StartInput returns, so times in the file count from here.
-    const auto fileStart = std::chrono::steady_clock::now();
-    const auto started = connection->StartInput(
-        options.report, [queue](InputReport report) { queue->Push(std::move(report)); });
-    if (!started)
+Result Rumble(const Options& options)
+{
+    auto connection = ConnectToController(options);
+    if (!connection)
     {
-        file.Discard();
-        return std::unexpected(Describe(started.error()));
+        return std::unexpected(connection.error());
     }
-    const auto captureStart = std::chrono::steady_clock::now();
-    std::println("Capturing for {}. Press Ctrl+C to stop early.", options.duration);
+    using Reports = core::RumbleSequence;
+    Reports sequence;
+    const auto send = [&](const protocol::RumbleReport& report) {
+        const auto next = std::chrono::steady_clock::now() + Reports::kInterval;
+        auto sent = connection->SendRumble(report);
+        std::this_thread::sleep_until(next);
+        return sent;
+    };
+    const auto vibrate = [&] {
+        const auto report = sequence.Next(protocol::MakeRumble(kTestAmplitude));
+        return report ? send(*report) : std::expected<void, bluetooth::BluetoothError>{};
+    };
 
-    ReportStatistics statistics(fileStart);
-    PressTracker presses;
-    std::size_t motionReports = 0;
-    const auto drain = [&] {
-        for (const auto& report : queue->TakeAll())
+    std::println("Vibrating weakly for {}...", kTestDuration);
+    // The first report also looks up the characteristic, which can take half a second.
+    auto vibrated = vibrate();
+    int reports = 1;
+    const auto start = std::chrono::steady_clock::now();
+    while (vibrated && !StopRequested() && std::chrono::steady_clock::now() - start < kTestDuration)
+    {
+        vibrated = vibrate();
+        ++reports;
+    }
+    // Sent even after an error, and repeated because the controller does not confirm them.
+    int stops = 0;
+    while (const auto report = sequence.Next(protocol::MakeRumble(0)))
+    {
+        stops += send(*report) ? 1 : 0;
+    }
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    std::println("Sent {} rumble and {} of {} stop reports in {:.2f} s.", reports, stops,
+                 Reports::kStopReports, elapsed.count());
+    // Lets the last reports leave before the link closes.
+    std::this_thread::sleep_for(200ms);
+    if (!vibrated)
+    {
+        return std::unexpected(Describe(vibrated.error()));
+    }
+    if (stops == 0)
+    {
+        return std::unexpected("could not send the stop report; if the controller still vibrates, "
+                               "hold its sync button to turn it off");
+    }
+    return {};
+}
+
+Result Pair(const Options& options)
+{
+    auto connection = ConnectToController(options);
+    if (!connection)
+    {
+        return std::unexpected(connection.error());
+    }
+    const auto ownAddress = bluetooth::AdapterAddress();
+    if (!ownAddress)
+    {
+        return std::unexpected(Describe(ownAddress.error()));
+    }
+    const auto printHosts = [&](const std::vector<std::uint64_t>& hosts) {
+        std::println("The controller knows {} host address(es).", hosts.size());
+        for (const std::uint64_t host : hosts)
         {
-            statistics.Add(report.receivedAt);
-            file.Write(FormatReport(report, fileStart));
-            if (options.report != bluetooth::InputReportKind::Common)
-            {
-                continue;
-            }
-            if (const auto parsed = protocol::ParseCommonInputReport(report.data); parsed)
-            {
-                PrintPresses(presses, *parsed, report.receivedAt - fileStart);
-                motionReports += parsed->motion.IsPresent() ? 1U : 0U;
-            }
+            std::println("  {}{}", bluetooth::FormatAddress(host, AddressDisplayFor(options)),
+                         host == *ownAddress ? "  (this PC)" : "");
         }
     };
-    auto end = CaptureEnd::Completed;
-    while (std::chrono::steady_clock::now() - captureStart < options.duration)
+    const auto before = connection->Commands().ReadPairedHosts();
+    if (!before)
     {
-        std::this_thread::sleep_for(50ms);
-        drain();
-        if (connection->WasDisconnected())
-        {
-            end = CaptureEnd::Disconnected;
-            break;
-        }
-        if (StopSource().stop_requested())
-        {
-            end = CaptureEnd::Stopped;
-            break;
-        }
-        if (file.bytesWritten >= kMaximumCaptureBytes)
-        {
-            end = CaptureEnd::FileFull;
-            break;
-        }
-        if (!file.stream)
-        {
-            break;
-        }
+        return std::unexpected(Describe(before.error()));
     }
-    const auto captureEnd = std::chrono::steady_clock::now();
-    if (end != CaptureEnd::Disconnected)
+    printHosts(*before);
+    if (!options.replaceConsole)
     {
-        PrintLinkParameters(*connection);
+        std::println("Nothing was changed. Add --replace-console to pair it with this PC.");
+        return {};
     }
-    connection->StopInput();
-    drain();
-    statistics.Finish(captureEnd);
-    file.stream.flush();
-    if (!file.stream)
+    if (StopRequested())
     {
-        end = CaptureEnd::FileError;
+        return std::unexpected("stopped before pairing");
     }
-
-    std::println("{} after {:.1f} s of {}",
-                 end == CaptureEnd::Completed ? "Finished"
-                 : end == CaptureEnd::Stopped ? "Stopped early by Ctrl+C"
-                                              : "Ended early",
-                 std::chrono::duration<double>(captureEnd - captureStart).count(),
-                 options.duration);
-    PrintSummary(statistics, queue->Dropped());
-    if (options.motion)
+    if (const auto paired = connection->Commands().PairWith(*ownAddress); !paired)
     {
-        std::println("Motion data in {} of {} reports", motionReports, statistics.Count());
+        return std::unexpected(Describe(paired.error()));
     }
-    if (statistics.Count() == 0)
+    const auto after = connection->Commands().ReadPairedHosts();
+    if (!after)
     {
-        file.Discard();
+        return std::unexpected("could not check the pairing: " + Describe(after.error()));
     }
-    return CheckCapture(end, statistics, queue->Dropped());
+    printHosts(*after);
+    if (!std::ranges::contains(*after, *ownAddress))
+    {
+        return std::unexpected("the controller did not store this PC");
+    }
+    std::println("Paired. Any button should now reconnect the controller to this PC.");
+    return {};
 }
 
 Result Execute(const Options& options)
@@ -495,6 +649,10 @@ Result Execute(const Options& options)
             return Inspect(options);
         case Command::Capture:
             return Capture(options);
+        case Command::Rumble:
+            return Rumble(options);
+        case Command::Pair:
+            return Pair(options);
         case Command::Help:
             break;
         }
@@ -506,7 +664,7 @@ Result Execute(const Options& options)
     }
 }
 
-int Run(std::span<const std::string_view> arguments)
+int RunFromArguments(std::span<const std::string_view> arguments)
 {
     const auto options = ParseOptions(arguments);
     if (!options)
@@ -521,10 +679,7 @@ int Run(std::span<const std::string_view> arguments)
     }
 
     winrt::init_apartment();
-    if (SetConsoleCtrlHandler(HandleConsoleEvent, TRUE) == FALSE)
-    {
-        std::println(stderr, "Warning: Ctrl+C will not stop cleanly.");
-    }
+    HandleCtrlC();
     const Result result = Execute(*options);
     if (!result)
     {
@@ -539,20 +694,6 @@ int Run(std::span<const std::string_view> arguments)
 
 int main(int argc, char* argv[])
 {
-    try
-    {
-        const std::span programArguments(argv, static_cast<std::size_t>(argc));
-        const std::vector<std::string_view> arguments(programArguments.begin() + 1,
-                                                      programArguments.end());
-        return switch2::diagnostic::Run(arguments);
-    }
-    catch (const std::exception& error)
-    {
-        static_cast<void>(std::fputs(error.what(), stderr));
-    }
-    catch (...)
-    {
-        static_cast<void>(std::fputs("Unexpected error", stderr));
-    }
-    return 1;
+    return switch2::tools::RunMain(std::span(argv, static_cast<std::size_t>(argc)),
+                                   switch2::diagnostic::RunFromArguments);
 }

@@ -26,6 +26,7 @@ Run one check with `-Step`, or reformat the code with `-Fix`:
 - `asan`: runs the unit tests with AddressSanitizer.
 - `analyze`: MSVC static analysis (`/analyze`).
 - `tidy`: clang-tidy, with every finding treated as an error.
+- `fuzz`: feeds changing input to the parsers for 20 seconds, with AddressSanitizer. Use `-FuzzSeconds` for longer.
 
 CI runs the same script. It also runs Cppcheck, which is advisory for now. Logs are in `build\logs`.
 
@@ -41,6 +42,9 @@ CI runs the same script. It also runs Cppcheck, which is advisory for now. Logs 
 - Treat Bluetooth, USB, file and IPC data as untrusted.
 - Pass it as `std::span<const std::byte>`, and check its length before reading.
 - Every parser needs tests for valid, truncated and unexpected input.
+- Every parser also needs to be called from a fuzz target in `fuzz/`. If fuzzing finds a crash, fix it and copy the
+  input from `build\fuzz\crashes` to `fuzz/corpus/<target>` with a name that says what it shows. The unit
+  tests replay that folder. Seeds must be made up: no real addresses, serial numbers or keys.
 - Standard library bounds checks (`_MSVC_STL_HARDENING`) stay on in every build. They are a
   safety net, not a replacement for checking lengths.
 - Do not log Bluetooth addresses in full unless the user asks.

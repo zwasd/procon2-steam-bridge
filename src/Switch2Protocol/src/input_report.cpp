@@ -2,6 +2,12 @@
 
 #include "byte_reader.h"
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
+#include <string_view>
 #include <utility>
 
 namespace switch2::protocol
@@ -70,6 +76,12 @@ std::expected<CommonInputReport, InputReportError> ParseCommonInputReport(
                              .rightStick = ReadStick(data, kRightStickOffset),
                              .batteryMillivolts = ReadUint16LittleEndian(data, kBatteryOffset),
                              .motion = ReadMotion(data.subspan(kMotionOffset))};
+}
+
+bool ProReportHasMotion(std::span<const std::byte> data)
+{
+    constexpr std::size_t kMotionLengthOffset = 14; // Published.
+    return data.size() > kMotionLengthOffset && data[kMotionLengthOffset] != std::byte{0};
 }
 
 std::string_view ToString(Button button)

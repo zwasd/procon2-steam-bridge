@@ -1,23 +1,31 @@
 #include "switch2/bluetooth/connection.h"
 
-#include "switch2/bluetooth/link_monitor.h"
-#include "switch2/protocol/command.h"
+#include "command_channel.h"
+#include "gatt_listing.h"
+#include "gatt_support.h"
 #include "winrt_support.h"
 
-#include <winrt/Windows.Devices.Bluetooth.GenericAttributeProfile.h>
-#include <winrt/Windows.Devices.Bluetooth.h>
-#include <winrt/Windows.Devices.Enumeration.h>
-#include <winrt/Windows.Foundation.Collections.h>
-#include <winrt/Windows.Storage.Streams.h>
+#include "switch2/bluetooth/controller_commands.h"
+#include "switch2/bluetooth/gatt_info.h"
+#include "switch2/bluetooth/link_monitor.h"
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/input_report.h"
+#include "switch2/protocol/rumble.h"
 
-#include <algorithm>
+#include <winrt/Windows.Devices.Enumeration.h>
+
 #include <array>
-#include <condition_variable>
-#include <format>
-#include <iterator>
+#include <chrono>
+#include <cstddef>
+#include <expected>
+#include <memory>
 #include <mutex>
-#include <string_view>
+#include <optional>
+#include <span>
+#include <stop_token>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace switch2::bluetooth
 {
@@ -25,8 +33,6 @@ namespace
 {
 
 using namespace std::chrono_literals;
-namespace wdb = winrt::Windows::Devices::Bluetooth;
-namespace gatt = winrt::Windows::Devices::Bluetooth::GenericAttributeProfile;
 
 // Published by github.com/ndeadly/switch2_controller_research.
 constexpr winrt::guid kInputServiceUuid{"ab7de9be-89fe-49ad-828f-118f09df7fd0"};
@@ -35,11 +41,13 @@ constexpr winrt::guid kProControllerInputUuid{"7492866c-ec3e-4619-8258-32755ffcc
 constexpr winrt::guid kCommandUuid{"649d4ac9-8eb7-4e6c-af44-1ea54fe5f005"};
 constexpr winrt::guid kCommandReplyUuid{"c765a961-d9d8-4d36-a20a-5315b111836a"};
 
+constexpr winrt::guid kProControllerRumbleUuid{"cc483f51-9258-427d-a939-630c31f72b05"};
+// Published by github.com/Akkeoss/Pad2Link, from a recording of what the console writes.
+constexpr winrt::guid kReportRateUuid{"679d5510-5a24-4dee-9557-95df80486ecb"};
+constexpr std::array kFullReportRate{std::byte{0x85}, std::byte{0x00}};
+
 constexpr auto kConnectTimeout = 20s;
-constexpr auto kGattTimeout = 10s;
-constexpr auto kListingTimeout = 60s;
-constexpr auto kReplyTimeout = 3s;
-constexpr std::size_t kMaximumReplies = 16;
+constexpr auto kRumbleTimeout = 500ms;
 
 // Outlives the connection if a Windows callback is still running when it closes.
 struct SharedState
@@ -47,171 +55,7 @@ struct SharedState
     LinkMonitor link;
     std::mutex callbackMutex;
     InputCallback callback;
-
-    std::mutex replyMutex;
-    std::condition_variable replyArrived;
-    std::vector<std::vector<std::byte>> replies;
 };
-
-std::string FormatBytes(std::span<const std::byte> bytes)
-{
-    std::string text;
-    for (const std::byte value : bytes)
-    {
-        std::format_to(std::back_inserter(text), " {:02x}", std::to_integer<unsigned>(value));
-    }
-    return text;
-}
-
-std::string FormatUuid(const winrt::guid& uuid)
-{
-    // Windows formats these as "{...}".
-    const std::string text = winrt::to_string(winrt::to_hstring(uuid));
-    return text.substr(1, text.size() - 2);
-}
-
-std::expected<void, BluetoothError> CheckStatus(gatt::GattCommunicationStatus status,
-                                                std::string_view what)
-{
-    auto code = BluetoothErrorCode::SystemError;
-    switch (status)
-    {
-    case gatt::GattCommunicationStatus::Success:
-        return {};
-    case gatt::GattCommunicationStatus::Unreachable:
-        code = BluetoothErrorCode::DeviceUnreachable;
-        break;
-    case gatt::GattCommunicationStatus::ProtocolError:
-        code = BluetoothErrorCode::ProtocolError;
-        break;
-    case gatt::GattCommunicationStatus::AccessDenied:
-        code = BluetoothErrorCode::AccessDenied;
-        break;
-    }
-    return std::unexpected(BluetoothError{.code = code, .detail = std::string(what)});
-}
-
-std::vector<std::string> DescribeProperties(gatt::GattCharacteristicProperties properties)
-{
-    using enum gatt::GattCharacteristicProperties;
-    static constexpr std::array names{
-        std::pair{Read, "read"},
-        std::pair{Write, "write"},
-        std::pair{WriteWithoutResponse, "write-without-response"},
-        std::pair{Notify, "notify"},
-        std::pair{Indicate, "indicate"},
-    };
-    std::vector<std::string> result;
-    for (const auto& [property, name] : names)
-    {
-        if ((properties & property) == property)
-        {
-            result.emplace_back(name);
-        }
-    }
-    return result;
-}
-
-// Limits the whole listing, however many items the device claims to have.
-class ListingLimit
-{
-  public:
-    explicit ListingLimit(std::stop_token stopToken) : stopToken_(std::move(stopToken)) {}
-
-    template <typename Operation> auto Wait(const Operation& operation, std::string what) const
-    {
-        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-            deadline_ - std::chrono::steady_clock::now());
-        return Await(operation, std::clamp<std::chrono::milliseconds>(remaining, 0ms, kGattTimeout),
-                     std::move(what), stopToken_);
-    }
-
-    [[nodiscard]] bool Reached() const
-    {
-        return stopToken_.stop_requested() || std::chrono::steady_clock::now() >= deadline_;
-    }
-
-  private:
-    std::stop_token stopToken_;
-    std::chrono::steady_clock::time_point deadline_ =
-        std::chrono::steady_clock::now() + kListingTimeout;
-};
-
-std::expected<std::vector<GattDescriptorInfo>, BluetoothError> DescribeDescriptors(
-    const gatt::GattCharacteristic& characteristic, const ListingLimit& limit)
-{
-    const auto result =
-        limit.Wait(characteristic.GetDescriptorsAsync(wdb::BluetoothCacheMode::Uncached),
-                   "listing descriptors");
-    if (!result)
-    {
-        return std::unexpected(result.error());
-    }
-    if (const auto status = CheckStatus(result->Status(), "listing descriptors"); !status)
-    {
-        return std::unexpected(status.error());
-    }
-    std::vector<GattDescriptorInfo> descriptors;
-    for (const auto& descriptor : result->Descriptors())
-    {
-        descriptors.push_back(
-            {.uuid = FormatUuid(descriptor.Uuid()), .handle = descriptor.AttributeHandle()});
-    }
-    return descriptors;
-}
-
-GattCharacteristicInfo DescribeCharacteristic(const gatt::GattCharacteristic& characteristic,
-                                              const ListingLimit& limit)
-{
-    GattCharacteristicInfo info{.uuid = FormatUuid(characteristic.Uuid()),
-                                .handle = characteristic.AttributeHandle(),
-                                .properties =
-                                    DescribeProperties(characteristic.CharacteristicProperties()),
-                                .descriptors = {},
-                                .error = {}};
-    try
-    {
-        if (auto descriptors = DescribeDescriptors(characteristic, limit); descriptors)
-        {
-            info.descriptors = std::move(*descriptors);
-        }
-        else
-        {
-            info.error = descriptors.error();
-        }
-    }
-    catch (const winrt::hresult_error& error)
-    {
-        info.error = ToError(error);
-    }
-    return info;
-}
-
-std::expected<std::vector<GattCharacteristicInfo>, BluetoothError> DescribeCharacteristics(
-    const gatt::GattDeviceService& service, const ListingLimit& limit)
-{
-    const auto result =
-        limit.Wait(service.GetCharacteristicsAsync(wdb::BluetoothCacheMode::Uncached),
-                   "listing characteristics");
-    if (!result)
-    {
-        return std::unexpected(result.error());
-    }
-    if (const auto status = CheckStatus(result->Status(), "listing characteristics"); !status)
-    {
-        return std::unexpected(status.error());
-    }
-    std::vector<GattCharacteristicInfo> characteristics;
-    for (const auto& characteristic : result->Characteristics())
-    {
-        if (limit.Reached())
-        {
-            break;
-        }
-        characteristics.push_back(DescribeCharacteristic(characteristic, limit));
-    }
-    return characteristics;
-}
 
 } // namespace
 
@@ -223,21 +67,26 @@ struct ControllerConnection::Impl
     wdb::BluetoothLEPreferredConnectionParametersRequest parameterRequest{nullptr};
     std::vector<gatt::GattDeviceService> services;
     gatt::GattCharacteristic inputCharacteristic{nullptr};
+    gatt::GattCharacteristic rumbleCharacteristic{nullptr};
     winrt::event_token inputToken{};
     winrt::event_token statusToken{};
     std::shared_ptr<SharedState> shared = std::make_shared<SharedState>();
     std::stop_token stopToken;
     bool fasterLinkAccepted{};
+    bool reportRateAccepted{true};
+    std::optional<CommandChannel> channel; // Opened by the first command.
 
     std::expected<void, BluetoothError> Connect(const DiscoveredController& controller);
     void RequestFasterLink();
     std::expected<gatt::GattCharacteristic, BluetoothError> FindCharacteristic(
         const winrt::guid& wanted, const std::string& what) const;
-    std::expected<void, BluetoothError> SendCommand(const gatt::GattCharacteristic& channel,
-                                                    std::span<const std::byte> command) const;
-    std::expected<void, BluetoothError> WaitForReply(std::span<const std::byte> command) const;
-    std::expected<void, BluetoothError> EnableMotion() const;
-    std::expected<void, BluetoothError> Subscribe(InputReportKind kind, InputCallback callback);
+    std::expected<const CommandChannel*, BluetoothError> OpenCommandChannel();
+    std::expected<std::vector<std::byte>, BluetoothError> SendCommand(
+        std::span<const std::byte> command);
+    void RequestReportRate();
+    std::expected<void, BluetoothError> SendRumble(const protocol::RumbleReport& report);
+    std::expected<void, BluetoothError> Subscribe(protocol::InputReportKind kind,
+                                                  InputCallback callback);
     void StopInput() noexcept;
     void Close() noexcept;
 };
@@ -276,15 +125,11 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::Connect(
     session.MaintainConnection(true);
 
     // Listing services is what makes Windows establish the link.
-    const auto result = Await(device.GetGattServicesAsync(wdb::BluetoothCacheMode::Uncached),
-                              kConnectTimeout, "connecting to the controller", stopToken);
+    const auto result = AwaitGatt(device.GetGattServicesAsync(wdb::BluetoothCacheMode::Uncached),
+                                  kConnectTimeout, "connecting to the controller", stopToken);
     if (!result)
     {
         return std::unexpected(result.error());
-    }
-    if (const auto status = CheckStatus(result->Status(), "connecting to the controller"); !status)
-    {
-        return std::unexpected(status.error());
     }
     for (const auto& service : result->Services())
     {
@@ -321,16 +166,12 @@ std::expected<gatt::GattCharacteristic, BluetoothError> ControllerConnection::Im
         {
             continue;
         }
-        const auto result =
-            Await(service.GetCharacteristicsForUuidAsync(wanted, wdb::BluetoothCacheMode::Uncached),
-                  kGattTimeout, what, stopToken);
+        const auto result = AwaitGatt(
+            service.GetCharacteristicsForUuidAsync(wanted, wdb::BluetoothCacheMode::Uncached),
+            kGattTimeout, what, stopToken);
         if (!result)
         {
             return std::unexpected(result.error());
-        }
-        if (const auto status = CheckStatus(result->Status(), what); !status)
-        {
-            return std::unexpected(status.error());
         }
         if (result->Characteristics().Size() > 0)
         {
@@ -342,13 +183,38 @@ std::expected<gatt::GattCharacteristic, BluetoothError> ControllerConnection::Im
                        .detail = "this controller does not offer the characteristic"});
 }
 
-std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(InputReportKind kind,
-                                                                          InputCallback callback)
+// Optional: a failure is only remembered, so that the caller can report it.
+void ControllerConnection::Impl::RequestReportRate()
+{
+    reportRateAccepted = false;
+    try
+    {
+        const auto found = AwaitGatt(inputCharacteristic.GetDescriptorsForUuidAsync(
+                                         kReportRateUuid, wdb::BluetoothCacheMode::Uncached),
+                                     kGattTimeout, "finding the report rate", stopToken);
+        if (!found || found->Descriptors().Size() == 0)
+        {
+            return;
+        }
+        const auto written =
+            AwaitGatt(found->Descriptors().GetAt(0).WriteValueAsync(ToBuffer(kFullReportRate)),
+                      kGattTimeout, "setting the report rate", stopToken);
+        reportRateAccepted = written.has_value();
+    }
+    catch (const winrt::hresult_error&)
+    {
+        reportRateAccepted = false;
+    }
+}
+
+std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(
+    protocol::InputReportKind kind, InputCallback callback)
 {
     StopInput();
-    const auto characteristic = FindCharacteristic(
-        kind == InputReportKind::ProController ? kProControllerInputUuid : kCommonInputUuid,
-        "finding the input characteristic");
+    const auto characteristic = FindCharacteristic(kind == protocol::InputReportKind::ProController
+                                                       ? kProControllerInputUuid
+                                                       : kCommonInputUuid,
+                                                   "finding the input characteristic");
     if (!characteristic)
     {
         return std::unexpected(characteristic.error());
@@ -371,124 +237,73 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(InputR
             }
         });
 
-    const auto written =
-        Await(inputCharacteristic.WriteClientCharacteristicConfigurationDescriptorAsync(
-                  gatt::GattClientCharacteristicConfigurationDescriptorValue::Notify),
-              kGattTimeout, "turning on input notifications", stopToken);
-    if (!written)
+    if (kind == protocol::InputReportKind::ProController)
     {
-        return std::unexpected(written.error());
+        RequestReportRate();
     }
-    return CheckStatus(*written, "turning on input notifications");
+    return TurnOnNotifications(inputCharacteristic, "turning on input notifications", stopToken);
 }
 
-std::expected<void, BluetoothError> ControllerConnection::Impl::WaitForReply(
-    std::span<const std::byte> command) const
+std::expected<const CommandChannel*, BluetoothError> ControllerConnection::Impl::
+    OpenCommandChannel()
 {
-    const auto deadline = std::chrono::steady_clock::now() + kReplyTimeout;
-    std::unique_lock lock(shared->replyMutex);
-    while (true)
+    if (channel)
     {
-        for (const auto& reply : std::exchange(shared->replies, {}))
-        {
-            const auto accepted = protocol::CheckReply(command, reply);
-            if (accepted)
-            {
-                return {};
-            }
-            if (accepted.error() == protocol::ReplyError::Rejected)
-            {
-                return std::unexpected(
-                    BluetoothError{.code = BluetoothErrorCode::CommandRejected,
-                                   .detail = "the controller replied" + FormatBytes(reply)});
-            }
-        }
-        if (stopToken.stop_requested())
-        {
-            return std::unexpected(BluetoothError{.code = BluetoothErrorCode::Stopped,
-                                                  .detail = "waiting for a command reply"});
-        }
-        if (std::chrono::steady_clock::now() >= deadline)
-        {
-            return std::unexpected(BluetoothError{.code = BluetoothErrorCode::Timeout,
-                                                  .detail = "waiting for a command reply"});
-        }
-        // Wakes regularly to notice a stop request.
-        shared->replyArrived.wait_for(lock, 50ms);
+        return &*channel;
     }
-}
-
-std::expected<void, BluetoothError> ControllerConnection::Impl::SendCommand(
-    const gatt::GattCharacteristic& channel, std::span<const std::byte> command) const
-{
+    const auto commands = FindCharacteristic(kCommandUuid, "finding the command channel");
+    if (!commands)
     {
-        const std::scoped_lock lock(shared->replyMutex);
-        shared->replies.clear();
-    }
-    winrt::Windows::Storage::Streams::Buffer buffer(static_cast<std::uint32_t>(command.size()));
-    buffer.Length(buffer.Capacity());
-    std::ranges::copy(command,
-                      std::as_writable_bytes(std::span(buffer.data(), buffer.Length())).begin());
-
-    const auto sent =
-        Await(channel.WriteValueAsync(buffer, gatt::GattWriteOption::WriteWithoutResponse),
-              kGattTimeout, "sending a command", stopToken);
-    if (!sent)
-    {
-        return std::unexpected(sent.error());
-    }
-    if (const auto status = CheckStatus(*sent, "sending a command"); !status)
-    {
-        return status;
-    }
-    return WaitForReply(command);
-}
-
-std::expected<void, BluetoothError> ControllerConnection::Impl::EnableMotion() const
-{
-    const auto channel = FindCharacteristic(kCommandUuid, "finding the command channel");
-    if (!channel)
-    {
-        return std::unexpected(channel.error());
+        return std::unexpected(commands.error());
     }
     const auto replies = FindCharacteristic(kCommandReplyUuid, "finding the reply channel");
     if (!replies)
     {
         return std::unexpected(replies.error());
     }
-    // Revokes itself when this function returns.
-    const auto handler = replies->ValueChanged(
-        winrt::auto_revoke,
-        [state = shared](const auto& /*sender*/, const gatt::GattValueChangedEventArgs& arguments) {
-            const auto buffer = arguments.CharacteristicValue();
-            const auto bytes = ToBytes(buffer);
-            const std::scoped_lock lock(state->replyMutex);
-            if (state->replies.size() < kMaximumReplies)
-            {
-                state->replies.emplace_back(bytes.begin(), bytes.end());
-                state->replyArrived.notify_one();
-            }
-        });
-    const auto subscribed =
-        Await(replies->WriteClientCharacteristicConfigurationDescriptorAsync(
-                  gatt::GattClientCharacteristicConfigurationDescriptorValue::Notify),
-              kGattTimeout, "turning on command replies", stopToken);
-    if (!subscribed)
+    auto opened = CommandChannel::Open(*commands, *replies, stopToken);
+    if (!opened)
     {
-        return std::unexpected(subscribed.error());
+        return std::unexpected(opened.error());
     }
-    if (const auto status = CheckStatus(*subscribed, "turning on command replies"); !status)
-    {
-        return status;
-    }
+    return &channel.emplace(std::move(*opened));
+}
 
-    constexpr std::uint8_t kFeatures =
-        protocol::kButtonFeature | protocol::kStickFeature | protocol::kMotionFeature;
-    if (const auto masked = SendCommand(*channel, protocol::MakeSetFeatureMask(kFeatures)); !masked)
+std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::SendCommand(
+    std::span<const std::byte> command)
+{
+    const auto opened = OpenCommandChannel();
+    if (!opened)
     {
-        return masked;
+        return std::unexpected(opened.error());
     }
-    return SendCommand(*channel, protocol::MakeEnableFeatures(kFeatures));
+    auto reply = (*opened)->Send(command);
+    if (!reply && reply.error().code == BluetoothErrorCode::Timeout && shared->link.WasDropped())
+    {
+        // Other commands would only time out as well.
+        reply.error().code = BluetoothErrorCode::DeviceUnreachable;
+    }
+    return reply;
+}
+
+std::expected<void, BluetoothError> ControllerConnection::Impl::SendRumble(
+    const protocol::RumbleReport& report)
+{
+    if (!rumbleCharacteristic)
+    {
+        const auto found =
+            FindCharacteristic(kProControllerRumbleUuid, "finding the rumble characteristic");
+        if (!found)
+        {
+            return std::unexpected(found.error());
+        }
+        rumbleCharacteristic = *found;
+    }
+    // Ignores the stop token, because a stop request must not prevent the vibration from ending.
+    return AwaitGatt(rumbleCharacteristic.WriteValueAsync(
+                         ToBuffer(report), gatt::GattWriteOption::WriteWithoutResponse),
+                     kRumbleTimeout, "sending rumble")
+        .transform([](auto /*status*/) {});
 }
 
 void ControllerConnection::Impl::StopInput() noexcept
@@ -527,6 +342,7 @@ void ControllerConnection::Impl::Close() noexcept
     StopInput();
     try
     {
+        channel.reset();
         // Windows keeps the link open until every one of these has been closed.
         for (const auto& service : services)
         {
@@ -578,16 +394,10 @@ std::expected<ControllerConnection, BluetoothError> ControllerConnection::Open(
     // Owned by a connection from the start, so that a failure part-way still closes everything.
     ControllerConnection connection(std::make_unique<Impl>());
     connection.impl_->stopToken = std::move(stopToken);
-    try
+    if (const auto connected = CatchErrors([&] { return connection.impl_->Connect(controller); });
+        !connected)
     {
-        if (const auto connected = connection.impl_->Connect(controller); !connected)
-        {
-            return std::unexpected(connected.error());
-        }
-    }
-    catch (const winrt::hresult_error& error)
-    {
-        return std::unexpected(ToError(error));
+        return std::unexpected(connected.error());
     }
     return connection;
 }
@@ -595,55 +405,19 @@ std::expected<ControllerConnection, BluetoothError> ControllerConnection::Open(
 std::expected<std::vector<GattServiceInfo>, BluetoothError> ControllerConnection::ListServices()
     const
 {
-    try
-    {
-        const ListingLimit limit(impl_->stopToken);
-        std::vector<GattServiceInfo> result;
-        for (const auto& service : impl_->services)
-        {
-            GattServiceInfo info{.uuid = FormatUuid(service.Uuid()),
-                                 .handle = service.AttributeHandle(),
-                                 .characteristics = {},
-                                 .error = {}};
-            auto characteristics = DescribeCharacteristics(service, limit);
-            if (characteristics)
-            {
-                info.characteristics = std::move(*characteristics);
-            }
-            else
-            {
-                info.error = characteristics.error();
-            }
-            if (limit.Reached() && !info.error)
-            {
-                info.error = BluetoothError{.code = impl_->stopToken.stop_requested()
-                                                        ? BluetoothErrorCode::Stopped
-                                                        : BluetoothErrorCode::Timeout,
-                                            .detail = "listing services"};
-            }
-            result.push_back(std::move(info));
-        }
-        return result;
-    }
-    catch (const winrt::hresult_error& error)
-    {
-        return std::unexpected(ToError(error));
-    }
+    return CatchErrors([&]() -> std::expected<std::vector<GattServiceInfo>, BluetoothError> {
+        return DescribeServices(impl_->services, impl_->stopToken);
+    });
 }
 
 std::expected<LinkParameters, BluetoothError> ControllerConnection::CurrentLinkParameters() const
 {
-    try
-    {
+    return CatchErrors([&]() -> std::expected<LinkParameters, BluetoothError> {
         const auto parameters = impl_->device.GetConnectionParameters();
         // Windows reports the interval in units of 1.25 ms.
         return LinkParameters{.connectionInterval = 1250us * parameters.ConnectionInterval(),
                               .peripheralLatency = parameters.ConnectionLatency()};
-    }
-    catch (const winrt::hresult_error& error)
-    {
-        return std::unexpected(ToError(error));
-    }
+    });
 }
 
 bool ControllerConnection::FasterLinkAccepted() const
@@ -668,34 +442,33 @@ bool ControllerConnection::WasDisconnected() const
     return impl_->shared->link.WasDropped();
 }
 
-std::expected<void, BluetoothError> ControllerConnection::StartInput(InputReportKind kind,
+std::expected<void, BluetoothError> ControllerConnection::StartInput(protocol::InputReportKind kind,
                                                                      InputCallback callback)
 {
-    try
-    {
-        return impl_->Subscribe(kind, std::move(callback));
-    }
-    catch (const winrt::hresult_error& error)
-    {
-        return std::unexpected(ToError(error));
-    }
+    return CatchErrors([&] { return impl_->Subscribe(kind, std::move(callback)); });
 }
 
-std::expected<void, BluetoothError> ControllerConnection::EnableMotion()
+ControllerCommands ControllerConnection::Commands()
 {
-    try
-    {
-        return impl_->EnableMotion();
-    }
-    catch (const winrt::hresult_error& error)
-    {
-        return std::unexpected(ToError(error));
-    }
+    return ControllerCommands([impl = impl_.get()](std::span<const std::byte> command) {
+        return CatchErrors([&] { return impl->SendCommand(command); });
+    });
 }
 
 void ControllerConnection::StopInput() noexcept
 {
     impl_->StopInput();
+}
+
+bool ControllerConnection::ReportRateAccepted() const
+{
+    return impl_->reportRateAccepted;
+}
+
+std::expected<void, BluetoothError> ControllerConnection::SendRumble(
+    const protocol::RumbleReport& report)
+{
+    return CatchErrors([&] { return impl_->SendRumble(report); });
 }
 
 } // namespace switch2::bluetooth

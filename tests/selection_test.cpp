@@ -1,11 +1,17 @@
 #include "selection.h"
 
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/advertisement.h"
+
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 
 #include <gtest/gtest.h>
 
-namespace switch2::diagnostic
+namespace switch2::tools
 {
 namespace
 {
@@ -75,6 +81,46 @@ TEST(SelectionTest, IsReadyOnlyInPairingModeAndWhenSelected)
     EXPECT_FALSE(IsReadyToConnect(reconnecting, selected));
 }
 
+TEST(SelectionTest, VirtualControllerAcceptsOnlyAProController)
+{
+    using protocol::ControllerModel;
+    auto controller = MakeController(0x10);
+    for (const auto model : {ControllerModel::Unknown, ControllerModel::JoyCon2Left,
+                             ControllerModel::JoyCon2Right, ControllerModel::GameCubeController})
+    {
+        controller.advertisement.model = model;
+        EXPECT_FALSE(IsProControllerReady(controller, std::nullopt));
+    }
+    controller.advertisement.model = ControllerModel::ProController2;
+    EXPECT_TRUE(IsProControllerReady(controller, std::nullopt));
+
+    // Once connected, another controller with the same last byte is refused.
+    controller.address = 0x0102030405AAULL;
+    EXPECT_FALSE(IsProControllerReady(controller, DeviceSelector{.address = 0x0102030406AAULL}));
+}
+
+TEST(SelectionTest, AcceptsAReconnectionOnlyToThisPc)
+{
+    constexpr std::uint64_t kThisPc = 0x010203040506;
+    for (const auto kind : {AdvertisementKind::Reconnection, AdvertisementKind::WakeConsole})
+    {
+        auto controller = MakeController(0x10, kind);
+        controller.advertisement.hostAddress = {std::byte{1}, std::byte{2}, std::byte{3},
+                                                std::byte{4}, std::byte{5}, std::byte{6}};
+        EXPECT_TRUE(IsReadyToConnect(controller, std::nullopt, kThisPc));
+        EXPECT_FALSE(IsReadyToConnect(controller, std::nullopt, kThisPc + 1));
+        EXPECT_FALSE(IsReadyToConnect(controller, std::nullopt));
+        EXPECT_FALSE(IsReadyToConnect(controller, DeviceSelector{.address = 0x20}, kThisPc));
+
+        const std::array found{controller};
+        EXPECT_TRUE(ChooseController(found, std::nullopt, kThisPc).has_value());
+        EXPECT_FALSE(ChooseController(found, std::nullopt, kThisPc + 1).has_value());
+    }
+    // An unknown address of this PC must not match an advertisement without one.
+    EXPECT_FALSE(
+        IsReadyToConnect(MakeController(0x10, AdvertisementKind::WakeConsole), std::nullopt, 0));
+}
+
 TEST(SelectionTest, RefusesToGuess)
 {
     const std::array two{MakeController(0x10), MakeController(0x20)};
@@ -110,5 +156,19 @@ TEST(SelectionTest, NeedsFullAddressWhenLastByteIsShared)
     EXPECT_TRUE(ChooseController(found, DeviceSelector{.address = 0x0210, .lastByteOnly = false}));
 }
 
+TEST(SelectionTest, ScansUntilTheChosenControllerIsReady)
+{
+    const auto scan = ScanUntilReady(IsReadyToConnect, DeviceSelector{.address = 0x20}, 0);
+    EXPECT_TRUE(scan.onAdvertisement(MakeController(0x20)));
+    EXPECT_FALSE(scan.onAdvertisement(MakeController(0x10)));
+    EXPECT_FALSE(scan.onAdvertisement(MakeController(0x20, AdvertisementKind::Reconnection)));
+    EXPECT_EQ(scan.settleTime.count(), 0);
+}
+
+TEST(SelectionTest, WaitsForOtherControllersWhenNoneIsChosen)
+{
+    EXPECT_GT(ScanUntilReady(IsReadyToConnect, std::nullopt, 0).settleTime.count(), 0);
+}
+
 } // namespace
-} // namespace switch2::diagnostic
+} // namespace switch2::tools

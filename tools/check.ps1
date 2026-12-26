@@ -5,18 +5,21 @@ Runs the project's quality checks. With no arguments, runs all of them in parall
 .EXAMPLE
 .\tools\check.ps1
 .\tools\check.ps1 -Step asan
+.\tools\check.ps1 -Step fuzz -FuzzSeconds 600
 .\tools\check.ps1 -Fix        # Reformat the source files in place.
 #>
 param(
-    [ValidateSet('all', 'format', 'debug', 'release', 'asan', 'analyze', 'tidy')]
+    [ValidateSet('all', 'format', 'debug', 'release', 'asan', 'analyze', 'tidy', 'fuzz')]
     [string]$Step = 'all',
-    [switch]$Fix
+    [switch]$Fix,
+    [ValidateRange(1, 86400)]
+    [int]$FuzzSeconds = 20 # For each target. They run at the same time.
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$steps = 'format', 'debug', 'release', 'asan', 'analyze', 'tidy'
+$steps = 'format', 'debug', 'release', 'asan', 'analyze', 'tidy', 'fuzz'
 
 function Import-BuildEnvironment {
     # The ordinary Developer PowerShell targets x86, so check the architecture too.
@@ -39,10 +42,31 @@ function Invoke-Tool {
     if ($LASTEXITCODE -ne 0) { throw "$Command failed with exit code $LASTEXITCODE." }
 }
 
+function Invoke-Fuzzers {
+    # Inputs that reach new code are kept here, so that later runs start from them.
+    $output = Join-Path $root 'build\fuzz'
+    New-Item -ItemType Directory -Force "$output\crashes" | Out-Null
+    $fuzzers = foreach ($target in 'BluetoothReplies', 'BluetoothReports', 'UsbipClient') {
+        New-Item -ItemType Directory -Force "$output\found\$target" | Out-Null
+        $arguments = "`"$output\found\$target`" `"$root\fuzz\corpus\$target`" -max_total_time=$FuzzSeconds " +
+            "-max_len=2048 -timeout=10 -artifact_prefix=`"$output\crashes\$target-`""
+        $process = Start-Process "$output\fuzz\Fuzz$target.exe" -ArgumentList $arguments -PassThru -NoNewWindow `
+            -RedirectStandardOutput "$output\$target.out.log" -RedirectStandardError "$output\$target.log"
+        $null = $process.Handle # Keeps the exit code available after the process ends.
+        [pscustomobject]@{ Name = $target; Process = $process }
+    }
+    $failures = foreach ($fuzzer in $fuzzers) {
+        $fuzzer.Process.WaitForExit()
+        Get-Content "$output\$($fuzzer.Name).log" -Tail $(if ($fuzzer.Process.ExitCode) { 40 } else { 1 }) | Write-Host
+        if ($fuzzer.Process.ExitCode -ne 0) { $fuzzer.Name }
+    }
+    if ($failures) { throw "Fuzzing failed: $($failures -join ', '). The inputs are in $output\crashes." }
+}
+
 Import-BuildEnvironment
 
 if ($Step -eq 'format' -or $Fix) {
-    $files = @(Get-ChildItem src, tools, tests -Recurse -Include *.cpp, *.h | ForEach-Object FullName)
+    $files = @(Get-ChildItem src, tools, tests, fuzz -Recurse -Include *.cpp, *.h | ForEach-Object FullName)
     [string[]]$mode = if ($Fix) { '-i' } else { '--dry-run', '--Werror' }
     Invoke-Tool "${env:VCINSTALLDIR}Tools\Llvm\x64\bin\clang-format.exe" ($mode + $files)
     exit 0
@@ -50,12 +74,13 @@ if ($Step -eq 'format' -or $Fix) {
 
 if ($Step -ne 'all') {
     # Several builds run at once, so each gets a share of the processors.
-    $jobs = [Math]::Max(1, [Math]::Floor([Environment]::ProcessorCount / 5))
+    $jobs = [Math]::Max(1, [Math]::Floor([Environment]::ProcessorCount / 6))
     Invoke-Tool cmake @('--preset', $Step)
     Invoke-Tool cmake @('--build', '--preset', $Step, '--parallel', "$jobs", '--', '-k', '0')
     if ($Step -in 'debug', 'release', 'asan') {
         Invoke-Tool ctest @('--preset', $Step, '--parallel', "$jobs")
     }
+    if ($Step -eq 'fuzz') { Invoke-Fuzzers }
     exit 0
 }
 
@@ -64,7 +89,7 @@ New-Item -ItemType Directory -Force $logs | Out-Null
 # Configure one build first, so the parallel ones reuse its GoogleTest download.
 Invoke-Tool cmake @('--preset', 'debug', '--log-level=WARNING')
 $running = foreach ($name in $steps) {
-    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Step $name"
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Step $name -FuzzSeconds $FuzzSeconds"
     $process = Start-Process powershell -ArgumentList $arguments -PassThru -NoNewWindow `
         -RedirectStandardOutput "$logs\$name.log" -RedirectStandardError "$logs\$name.err.log"
     $null = $process.Handle # Keeps the exit code available after the process ends.

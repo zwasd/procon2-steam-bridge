@@ -1,7 +1,17 @@
 #include "options.h"
 
+#include "selection.h"
+
+#include "switch2/protocol/input_report.h"
+
 #include <charconv>
+#include <chrono>
+#include <expected>
 #include <format>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
 #include <system_error>
 
 namespace switch2::diagnostic
@@ -40,6 +50,14 @@ std::expected<Command, std::string> ParseCommand(std::string_view text)
     {
         return Command::Capture;
     }
+    if (text == "rumble")
+    {
+        return Command::Rumble;
+    }
+    if (text == "pair")
+    {
+        return Command::Pair;
+    }
     if (text == "help" || text == "--help" || text == "-h")
     {
         return Command::Help;
@@ -55,11 +73,16 @@ bool AppliesTo(std::string_view name, Command command)
     }
     if (name == "--device")
     {
-        return command == Command::Inspect || command == Command::Capture;
+        return command == Command::Inspect || command == Command::Capture ||
+               command == Command::Rumble || command == Command::Pair;
     }
     if (name == "--report" || name == "--output" || name == "--motion")
     {
         return command == Command::Capture;
+    }
+    if (name == "--replace-console")
+    {
+        return command == Command::Pair;
     }
     return name == "--show-addresses";
 }
@@ -75,8 +98,8 @@ std::expected<void, std::string> ApplyOption(Options& options, std::string_view 
     }
     if (name == "--device")
     {
-        return ParseDeviceSelector(value).transform(
-            [&options](const DeviceSelector& device) { options.device = device; });
+        return tools::ParseDeviceSelector(value).transform(
+            [&options](const tools::DeviceSelector& device) { options.device = device; });
     }
     if (name == "--output")
     {
@@ -93,8 +116,8 @@ std::expected<void, std::string> ApplyOption(Options& options, std::string_view 
         {
             return std::unexpected("--report must be 05 or 09");
         }
-        options.report = value == "09" ? bluetooth::InputReportKind::ProController
-                                       : bluetooth::InputReportKind::Common;
+        options.report = value == "09" ? protocol::InputReportKind::ProController
+                                       : protocol::InputReportKind::Common;
         return {};
     }
     return std::unexpected(std::format("unknown option '{}'", name));
@@ -131,6 +154,11 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             options.showAddresses = true;
             continue;
         }
+        if (name == "--replace-console")
+        {
+            options.replaceConsole = true;
+            continue;
+        }
         if (name == "--motion")
         {
             options.motion = true;
@@ -145,10 +173,6 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             return std::unexpected(applied.error());
         }
         rest = rest.subspan(1);
-    }
-    if (options.motion && options.report != bluetooth::InputReportKind::Common)
-    {
-        return std::unexpected("--motion works only with report 05");
     }
     return options;
 }

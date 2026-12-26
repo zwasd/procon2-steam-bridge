@@ -10,6 +10,13 @@
 namespace switch2::protocol
 {
 
+// The input reports a Pro Controller 2 can send. Values are the report IDs.
+enum class InputReportKind : std::uint8_t
+{
+    Common = 0x05,        // Offered by every Switch 2 controller.
+    ProController = 0x09, // Pro Controller 2 only.
+};
+
 // Values are bits in the button field of input report 0x05.
 enum class Button : std::uint32_t
 {
@@ -80,6 +87,10 @@ enum class InputReportError : std::uint8_t
 // ID, as Bluetooth does.
 [[nodiscard]] std::expected<CommonInputReport, InputReportError> ParseCommonInputReport(
     std::span<const std::byte> data);
+
+// Whether report 0x09 of the Pro Controller 2 carries packed motion data. It is not in every
+// report.
+[[nodiscard]] bool ProReportHasMotion(std::span<const std::byte> data);
 
 // "unknown" for a value that is not exactly one known button.
 [[nodiscard]] std::string_view ToString(Button button);

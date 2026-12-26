@@ -5,6 +5,7 @@ project(Switch2Windows VERSION 0.1.0 LANGUAGES CXX)
 option(SWITCH2_BUILD_TESTS "Build the unit tests" ON)
 option(SWITCH2_ENABLE_ASAN "Build with AddressSanitizer" OFF)
 option(SWITCH2_ENABLE_ANALYZE "Run MSVC static analysis (/analyze)" OFF)
+option(SWITCH2_BUILD_FUZZERS "Build the fuzzers instead of the tools and tests" OFF)
 set(SWITCH2_CLANG_TIDY "" CACHE FILEPATH "Path to clang-tidy; empty disables it")
 
 if(NOT MSVC OR MSVC_VERSION LESS 1952)
@@ -27,12 +28,29 @@ add_link_options(/guard:cf /guard:ehcont /CETCOMPAT /INCREMENTAL:NO)
 if(SWITCH2_ENABLE_ASAN)
     add_compile_options(/fsanitize=address)
 endif()
+if(SWITCH2_BUILD_FUZZERS)
+    # Measures which code each input reaches. It also brings its own main function, which is why the
+    # tools and tests are left out.
+    add_compile_options(/fsanitize=fuzzer)
+    # The library's own checks normally end the program at once, before the fuzzer can save the input.
+    add_compile_definitions(_MSVC_STL_USE_ABORT_AS_DOOM_FUNCTION)
+endif()
 
 include(cmake/ProjectOptions.cmake)
 
 add_subdirectory(src/Switch2Protocol)
 add_subdirectory(src/Switch2Bluetooth)
+add_subdirectory(src/Switch2ControllerCore)
+add_subdirectory(src/Switch2Emulation)
+add_subdirectory(fuzz)
+
+if(SWITCH2_BUILD_FUZZERS)
+    return()
+endif()
+
+add_subdirectory(tools/Common)
 add_subdirectory(tools/Switch2BluetoothDiagnostic)
+add_subdirectory(tools/Switch2VirtualController)
 
 if(SWITCH2_BUILD_TESTS)
     enable_testing()

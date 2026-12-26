@@ -1,6 +1,8 @@
 #include "report_statistics.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstddef>
 
 namespace switch2::diagnostic
 {

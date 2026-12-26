@@ -1,6 +1,8 @@
 #include "switch2/protocol/input_report.h"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <utility>
 
 #include <gtest/gtest.h>

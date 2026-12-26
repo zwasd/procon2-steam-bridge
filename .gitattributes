@@ -1,0 +1,2 @@
+# Raw bytes: Git must not change their line endings.
+/fuzz/corpus/** binary

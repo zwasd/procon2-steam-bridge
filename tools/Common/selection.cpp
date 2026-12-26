@@ -1,12 +1,25 @@
 #include "selection.h"
 
+#include "switch2/bluetooth/scanner.h"
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/advertisement.h"
+
 #include <algorithm>
 #include <charconv>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <iterator>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
-namespace switch2::diagnostic
+namespace switch2::tools
 {
 namespace
 {
@@ -32,6 +45,12 @@ bool Matches(const DiscoveredController& controller, const DeviceSelector& selec
     const std::uint64_t address =
         selector.lastByteOnly ? controller.address & 0xFFU : controller.address;
     return address == selector.address;
+}
+
+bool IsAvailable(const protocol::ControllerAdvertisement& advertisement, std::uint64_t ownAddress)
+{
+    return advertisement.kind == protocol::AdvertisementKind::Standard ||
+           (ownAddress != 0 && protocol::HostAddressOf(advertisement) == ownAddress);
 }
 
 } // namespace
@@ -67,14 +86,36 @@ std::expected<DeviceSelector, std::string> ParseDeviceSelector(std::string_view 
 }
 
 bool IsReadyToConnect(const DiscoveredController& controller,
-                      const std::optional<DeviceSelector>& selector)
+                      const std::optional<DeviceSelector>& selector, std::uint64_t ownAddress)
 {
-    return controller.advertisement.kind == protocol::AdvertisementKind::Standard &&
+    return IsAvailable(controller.advertisement, ownAddress) &&
            (!selector || Matches(controller, *selector));
 }
 
+bool IsProControllerReady(const DiscoveredController& controller,
+                          const std::optional<DeviceSelector>& selector, std::uint64_t ownAddress)
+{
+    return controller.advertisement.model == protocol::ControllerModel::ProController2 &&
+           IsReadyToConnect(controller, selector, ownAddress);
+}
+
+bluetooth::ScanOptions ScanUntilReady(ReadyCheck isReady,
+                                      const std::optional<DeviceSelector>& selector,
+                                      std::uint64_t ownAddress)
+{
+    using namespace std::chrono_literals;
+    return {.duration = 30s,
+            .onAdvertisement =
+                [isReady, selector, ownAddress](const DiscoveredController& controller) {
+                    return isReady(controller, selector, ownAddress);
+                },
+            // With no device named, check that there is only one to choose from.
+            .settleTime = selector ? 0ms : 1000ms};
+}
+
 std::expected<DiscoveredController, std::string> ChooseController(
-    std::span<const DiscoveredController> found, const std::optional<DeviceSelector>& selector)
+    std::span<const DiscoveredController> found, const std::optional<DeviceSelector>& selector,
+    std::uint64_t ownAddress)
 {
     if (found.empty())
     {
@@ -87,7 +128,7 @@ std::expected<DiscoveredController, std::string> ChooseController(
         {
             return std::unexpected("several controllers found; choose one with --device");
         }
-        if (found.front().advertisement.kind != protocol::AdvertisementKind::Standard)
+        if (!IsAvailable(found.front().advertisement, ownAddress))
         {
             return std::unexpected(
                 "the controller found is looking for another host and may not be "
@@ -111,4 +152,4 @@ std::expected<DiscoveredController, std::string> ChooseController(
     return matching.front();
 }
 
-} // namespace switch2::diagnostic
+} // namespace switch2::tools

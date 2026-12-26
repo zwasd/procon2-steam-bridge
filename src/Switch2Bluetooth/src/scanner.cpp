@@ -2,22 +2,28 @@
 
 #include "winrt_support.h"
 
+#include "switch2/bluetooth/types.h"
+#include "switch2/protocol/advertisement.h"
+
 #include <winrt/Windows.Devices.Bluetooth.Advertisement.h>
 #include <winrt/Windows.Devices.Bluetooth.h>
 #include <winrt/Windows.Devices.Radios.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.Streams.h>
 
-#include <cstddef>
+#include <chrono>
+#include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <ranges>
-#include <span>
+#include <stop_token>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace switch2::bluetooth
 {
@@ -107,6 +113,30 @@ bool IsFinished(ScanState& state)
 }
 
 } // namespace
+
+std::expected<std::uint64_t, BluetoothError> AdapterAddress()
+{
+    using namespace std::chrono_literals;
+    try
+    {
+        const auto adapter =
+            Await(wdb::BluetoothAdapter::GetDefaultAsync(), 5s, "finding the adapter");
+        if (!adapter)
+        {
+            return std::unexpected(adapter.error());
+        }
+        if (!*adapter || adapter->BluetoothAddress() == 0)
+        {
+            return std::unexpected(BluetoothError{.code = BluetoothErrorCode::AdapterUnavailable,
+                                                  .detail = "the adapter has no address"});
+        }
+        return adapter->BluetoothAddress();
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
+}
 
 std::expected<ScanResult, BluetoothError> ScanForControllers(ScanOptions options,
                                                              const std::stop_token& stopToken)

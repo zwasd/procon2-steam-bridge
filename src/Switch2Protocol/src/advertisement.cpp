@@ -3,6 +3,11 @@
 #include "byte_reader.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
+#include <string_view>
 
 namespace switch2::protocol
 {
@@ -71,6 +76,16 @@ std::expected<ControllerAdvertisement, AdvertisementError> ParseControllerAdvert
         result.kind = AdvertisementKind::Reconnection;
     }
     return result;
+}
+
+std::uint64_t HostAddressOf(const ControllerAdvertisement& advertisement)
+{
+    std::uint64_t address = 0;
+    for (const std::byte value : advertisement.hostAddress)
+    {
+        address = (address << 8U) | std::to_integer<std::uint64_t>(value);
+    }
+    return address;
 }
 
 std::string_view ToString(ControllerModel model)

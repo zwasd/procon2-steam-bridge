@@ -30,6 +30,19 @@ inline BluetoothError ToError(const winrt::hresult_error& error)
                                   static_cast<std::uint32_t>(error.code().value))};
 }
 
+// Runs `function`, which returns a std::expected, and turns what Windows throws into its error.
+template <typename Function> auto CatchErrors(const Function& function) -> decltype(function())
+{
+    try
+    {
+        return function();
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return std::unexpected(ToError(error));
+    }
+}
+
 // The bytes stay valid only while `buffer` does.
 inline std::span<const std::byte> ToBytes(const winrt::Windows::Storage::Streams::IBuffer& buffer)
 {

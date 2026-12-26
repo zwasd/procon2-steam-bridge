@@ -22,9 +22,10 @@ We use its facts, not its text or code, because we found no licence for it.
   a connection from Windows.
 - Observed (2026-12-25): in pairing mode, a real Pro Controller 2 accepts a connection from Windows
   without pairing, and lists its services over a 15 ms link.
-- Unknown: whether that pairing displaces an existing Switch 2 pairing. We do not perform it.
-- Published: the controller needs that pairing to reconnect to a console automatically.
-- Unknown: whether it can reconnect to Windows without it.
+- Published by Pad2Link: pairing with a PC replaces the console's pairing, and the other way round. See
+  "Pairing" below.
+- Published: the controller needs that pairing to reconnect automatically. Once paired with a PC, it
+  advertises that PC's address after any button press.
 - Published: the console uses a 5 ms connection interval.
 - Observed (2026-12-25, Windows 11 build 26300): the fastest preset Windows offers,
   `ThroughputOptimized`, requests exactly 15 ms.
@@ -74,7 +75,37 @@ Service `ab7de9be-89fe-49ad-828f-118f09df7fd0`. All published.
   301 with it off. Unknown: whether motion is the cause.
 - Unknown: the temperature scale. The raw value stayed near 1.
 - Unknown: whether report 0x09 starts without a setup command.
-- Unknown: the packed motion format in report 0x09.
+- Published by Pad2Link: before turning on report 0x09, the console writes `85 00` to the descriptor
+  `679d5510-5a24-4dee-9557-95df80486ecb` of that characteristic, which sets the report rate. We do the
+  same.
+- Observed (2026-12-26): the controller accepted that write, and report 0x09 then started. Button A and both
+  sticks arrived in the published places. It averaged 71 to 84 reports per second, and about 240 while the
+  motors ran. Unknown: why.
+- Observed (2026-12-26): most of its motion data has length 40, not the 30 that USB uses. The first 16 bytes
+  of the two forms look different too. SDL ignores length 40 ("only sent over Bluetooth"), and nobody has
+  published its layout. In the length 30 form, acceleration was where SDL reads it, about 1 g at rest.
+- Observed (2026-12-26): its counter often skipped one or two numbers when reports arrived quickly. Unknown:
+  whether the controller, the link or our own limit of four waiting reports causes this.
+- The packed motion format in report 0x09 is known only from how SDL reads it. We have not checked it
+  against a real controller, and a few fields are unknown.
+
+## Rumble
+
+Pro Controller 2 only: write without response to `cc483f51-9258-427d-a939-630c31f72b05`.
+
+- Published: 42 bytes. Byte 0 is `00`, the left motor is at 1-16, the right one at 17-32, and the rest is
+  unused. The USB report is the same with `02` first.
+- From SDL's driver: each motor starts with `50` plus a counter from 0 to 15, then five bytes that pack a
+  high and a low frequency with their amplitudes. SDL limits the amplitude to 29000.
+- Published by switch2-native-bridge: the other ten bytes of each motor are two more entries of the same
+  form. We pass all three on, and limit the amplitudes in each. Not tried by us with more than one entry.
+- Unknown: what the high four bits of a motor's first byte mean. SDL uses `5`. We accept `4` to `7`.
+- Observed (2026-12-26): both motors followed these reports, with no command to turn rumble on. We tried
+  10% of SDL's limit, on both motors together.
+- Observed (2026-12-26): the motion sensor saw the vibration start and end within about 0.1 s of the
+  request. When the host stopped sending without a stop report, it ended about 0.25 s later, as intended.
+- Observed (2026-12-26, one test): during the second of two buzzes, about half as many motion samples
+  arrived. Unknown: whether rumble slows input in longer use.
 
 ## Hardware test
 
@@ -90,13 +121,69 @@ $tool = '.\build\release\tools\Switch2BluetoothDiagnostic\Switch2BluetoothDiagno
 ```
 
 The tool writes one thing to the controller: the standard setting that turns notifications on or
-off for the chosen report. It sends no controller commands unless `capture --motion` is used.
-That turns on the reply channel (`c765a961-…`) and sends two to the command channel (`649d4ac9-…`):
+off for the chosen report. It sends no controller commands unless `capture --motion` is used, and no
+rumble unless `rumble` is used. `capture --motion` turns on the reply channel (`c765a961-…`) and sends two to the command channel (`649d4ac9-…`):
 
 - `0c 91 01 02 00 04 00 00 07 00 00 00`: allow buttons, sticks and motion
 - `0c 91 01 04 00 04 00 00 07 00 00 00`: turn those on
 
 The format is published. Unknown: whether the setting outlasts the connection.
+
+`Switch2VirtualController` sends six commands: the two above, the player lights below, and three that only
+read the controller's memory:
+
+- `02 91 01 01 00 08 00 00 00 00 00 00 80 30 01 00`: left stick calibration
+- `02 91 01 01 00 08 00 00 00 00 00 00 c0 30 01 00`: right stick calibration
+- `02 91 01 01 00 08 00 00 00 00 00 00 40 30 01 00`: motion sensor offset
+
+With `--native-input` it forwards the controller's own reports instead. Besides the two feature commands and
+the player lights, it then sends the ones below. Observed (2026-12-26): the controller answered all of them.
+
+- the read command above for `0x13000`, `0x13040`, `0x13080`, `0x130C0`, `0x13100`, `0x13140`, `0x1FC040` and
+  `0x1FC080`. For example, `02 91 01 01 00 08 00 00 00 00 00 00 40 c0 1f 00` reads `0x1FC040`
+- `10 91 01 01 00 00 00 00`: read the firmware version. Ours replied `02 01 04 02 0c 00 00 00 00 02 03 00`
+- `09 91 01 07 00 08 00 00 0N 00 00 00 00 00 00 00`: player lights, where N is a bit for each light. Observed
+  (2026-12-26): N = 1 lit only the first light
+- `85 00` to the report rate descriptor
+
+The reads give the host the calibration that belongs to the forwarded reports. They include the serial
+number, which the program never prints.
+
+It never passes a host's command on to the controller. It answers them itself, and only the player lights
+have an effect. Commands that would change memory, firmware or pairing get no answer.
+
+## Pairing
+
+**Not tried by us yet.** Only `Switch2BluetoothDiagnostic pair` does this. Without `--replace-console` it
+only reads which hosts the controller knows:
+
+- `02 91 01 01 00 08 00 00 00 00 00 00 00 a0 1f 00`: read `0x1FA000`
+
+With `--replace-console` it then sends these four, and reads the hosts again:
+
+- `15 91 01 01 00 0e 00 00 00 02`, then this PC's Bluetooth address twice, least significant byte first
+- `15 91 01 04 00 11 00 00 00`, then 16 random bytes
+- `15 91 01 02 00 11 00 00 00`, then 16 more random bytes
+- `15 91 01 03 00 01 00 00 00`: store the pairing
+
+The last one is sent only if the controller gave its published key and then encrypted the second random
+number correctly. Published: nothing is stored before it.
+
+The controller then belongs to this PC. To use it with a console again, pair it there again. We do not
+keep the key, because our connection does not use it. So the link stays unencrypted, and anyone nearby
+could fake the controller's address.
+
+Sources: ndeadly's research for the commands, and [Pad2Link](https://github.com/Akkeoss/Pad2Link) (MIT licence)
+for their exact framing and for how a console's pairing is replaced.
+
+Observed (2026-12-26): the controller answered both stick reads with believable values. After scaling with
+them, the sticks rested within 33 of the virtual centre, 2048, compared with about 90 before. We do not
+read the calibration that a user can make on the console, which is stored elsewhere.
+
+Observed (2026-12-26): the stored motion offset was -0.40, -0.07 and 0.15 degrees per second, but at rest
+the sensor then read about -1.3, -0.9 and 0.2. A day earlier it read 0.1, -1.2 and 0.3. The offset changes
+between sessions, so we also measure it whenever the controller lies still. That cut the drift
+from about 0.9 to less than 0.1 degrees per second.
 
 `capture` keeps the PC awake while it runs. It fails if the link drops, reports stop arriving or the
 PC cannot keep up. Stopping with Ctrl+C is not a failure; the output says how the capture ended.

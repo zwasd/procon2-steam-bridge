@@ -3,9 +3,8 @@
 
 ## 1. Project status
 
-Status: Architecture planning.
-
-No complete Bluetooth implementation or virtual USB driver is assumed to exist.
+Status: Bluetooth input and rumble work. The virtual controller works with our test client, but has not been
+tried with Steam. There is no driver of our own.
 
 All unverified assumptions must be investigated.
 
@@ -67,7 +66,7 @@ Questions:
 - How are motion and battery reports represented?
 - What happens during sleep and reconnection?
 
-Status: Requires hardware investigation.
+Status: Mostly answered. See `BLUETOOTH_PROTOCOL.md`.
 
 ### Decision D: GUI communication
 
@@ -82,6 +81,30 @@ Status: Proposed.
 Preferred approach: Microsoft Hardware Developer Program and applicable production dashboard signing, with HLK testing where required.
 
 Status: Requires confirmation against the final driver package and current Microsoft requirements.
+
+### Decision F: Virtual USB for the Steam test
+
+- Date: 2026-12-26
+- Problem: Steam needs a USB device, and we have no driver.
+- Alternatives: wait for the next `usbip-win2`; write our own UDE driver first; use a virtual machine.
+- Selected: `usbip-win2` 0.9.8.1, the official installer unchanged, attached in low-latency mode.
+- Reasoning: Pad2Link works this way, and the user approved the same for this PC.
+- Security impact: a third-party kernel driver, signed by Microsoft. Any program on the PC can use it, and
+  it can crash Windows. Secure Boot and Memory Integrity stay on.
+- Evidence: the review in `STEAM_TEST_PLAN.md`.
+- Status: installed on 2026-12-26; the Steam test passed the same day.
+
+### Decision G: What the virtual controller sends
+
+- Date: 2026-12-26
+- Selected: build report 0x09 from the controller's report 0x05. Answer the host's commands ourselves and pass
+  on only rumble and player lights.
+- Reasoning: over Bluetooth, the controller's own report 0x09 mostly has motion data that SDL ignores. A host
+  can never write to the real controller.
+- Alternatives: forwarding report 0x09 unchanged, still available as `--native-input` for testing.
+  Pad2Link passes commands on and blocks the known dangerous ones. We allow only known
+  safe ones, because an unknown command can crash the controller.
+- Status: both ways tried with the real controller, neither with Steam.
 
 ## 4. Architecture alternatives
 
@@ -124,8 +147,8 @@ Every major decision should document:
 |---|---|
 | Overall architecture | Proposed |
 | Development environment | User mode verified; WDK incomplete |
-| Bluetooth protocol | Investigation required |
-| Protocol implementation | Not started |
+| Bluetooth protocol | Mostly confirmed on hardware |
+| Protocol implementation | Input, motion, rumble; pairing not tried |
 | UDE feasibility | Investigation required |
 | Steam compatibility | Not proven |
 | GUI | Not started |
