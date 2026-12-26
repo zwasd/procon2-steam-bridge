@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <stop_token>
 #include <utility>
 
 namespace switch2::sessions
@@ -29,6 +30,7 @@ void WantedControllers::SetWatched(bool watched)
     {
         searchEnd_.reset();
     }
+    changed_.notify_all();
 }
 
 bool WantedControllers::Report(const bluetooth::DiscoveredController& controller)
@@ -41,12 +43,25 @@ bool WantedControllers::Report(const bluetooth::DiscoveredController& controller
         return false;
     }
     wanted->second = controller;
+    changed_.notify_all();
     return true;
 }
 
 bool WantedControllers::NeedsScan(Clock::time_point now) const
 {
     const std::scoped_lock lock(mutex_);
+    return NeedsScanLocked(now);
+}
+
+void WantedControllers::WaitUntilScanNeeded(const std::stop_token& stopToken)
+{
+    std::unique_lock lock(mutex_);
+    // Time alone only ends a search, so nothing is missed by waiting for a change.
+    changed_.wait(lock, stopToken, [this] { return NeedsScanLocked(Clock::now()); });
+}
+
+bool WantedControllers::NeedsScanLocked(Clock::time_point now) const
+{
     const bool isConnecting =
         std::ranges::any_of(wanted_, [](const auto& entry) { return entry.second.has_value(); });
     return !isConnecting && SearchLocked(now) != SearchState::Off;
@@ -64,6 +79,7 @@ void WantedControllers::ToggleSearch(Clock::time_point now)
     {
         searchEnd_ = now + kSearchTime;
     }
+    changed_.notify_all();
 }
 
 SearchState WantedControllers::Search(Clock::time_point now) const
@@ -86,6 +102,27 @@ SearchState WantedControllers::SearchLocked(Clock::time_point now) const
 std::optional<bluetooth::DiscoveredController> WantedControllers::Find(std::uint64_t address)
 {
     const std::scoped_lock lock(mutex_);
+    const auto [entry, isNew] = wanted_.try_emplace(address);
+    if (isNew)
+    {
+        changed_.notify_all();
+    }
+    return entry->second;
+}
+
+std::optional<bluetooth::DiscoveredController> WantedControllers::WaitFor(
+    std::uint64_t address, const std::stop_token& stopToken)
+{
+    std::unique_lock lock(mutex_);
+    wanted_.try_emplace(address);
+    changed_.notify_all();
+    changed_.wait(lock, stopToken, [&] { return wanted_[address].has_value(); });
+    if (stopToken.stop_requested())
+    {
+        wanted_.erase(address);
+        changed_.notify_all();
+        return std::nullopt;
+    }
     return wanted_[address];
 }
 
@@ -96,6 +133,7 @@ void WantedControllers::SetConnected(std::uint64_t address)
     connected_.insert(address);
     stopped_ = false;
     searchEnd_.reset();
+    changed_.notify_all();
 }
 
 void WantedControllers::Release(std::uint64_t address)
@@ -103,6 +141,7 @@ void WantedControllers::Release(std::uint64_t address)
     const std::scoped_lock lock(mutex_);
     wanted_.erase(address);
     connected_.erase(address);
+    changed_.notify_all();
 }
 
 } // namespace switch2::sessions

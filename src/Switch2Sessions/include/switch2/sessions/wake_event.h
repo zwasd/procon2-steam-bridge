@@ -1,5 +1,7 @@
 #pragma once
 
+#include <winrt/base.h>
+
 namespace switch2::sessions
 {
 
@@ -8,21 +10,16 @@ class WakeEvent
 {
   public:
     WakeEvent();
-    ~WakeEvent();
-    WakeEvent(const WakeEvent&) = delete;
-    WakeEvent& operator=(const WakeEvent&) = delete;
-    WakeEvent(WakeEvent&&) = delete;
-    WakeEvent& operator=(WakeEvent&&) = delete;
 
     void Signal() const;
     // For Windows' waiting functions. Null if Windows could not create it.
     [[nodiscard]] void* Handle() const
     {
-        return handle_;
+        return handle_.get();
     }
 
   private:
-    void* handle_;
+    winrt::handle handle_;
 };
 
 } // namespace switch2::sessions

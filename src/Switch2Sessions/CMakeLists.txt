@@ -9,7 +9,7 @@ add_library(Switch2SessionSupport STATIC
     include/switch2/sessions/report_schedule.h
     include/switch2/sessions/saved_controllers.h
     include/switch2/sessions/saved_volume.h
-    include/switch2/sessions/server_options.h
+    include/switch2/sessions/session_settings.h
     include/switch2/sessions/session_input.h
     include/switch2/sessions/session_status.h
     include/switch2/sessions/usbip_client.h
@@ -19,12 +19,13 @@ add_library(Switch2SessionSupport STATIC
     src/battery_warning.cpp
     src/controller_list.cpp
     src/host_requests.cpp
+    src/known_folder.cpp
+    src/known_folder.h
     src/report_schedule.cpp
     src/saved_controllers.cpp
     src/saved_file.cpp
     src/saved_file.h
     src/saved_volume.cpp
-    src/server_options.cpp
     src/session_input.cpp
     src/session_status.cpp
     src/usbip_client.cpp

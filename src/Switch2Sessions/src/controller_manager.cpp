@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <exception>
 #include <expected>
@@ -74,6 +75,15 @@ void UpdateOwnAddress(Shared& shared)
     shared.ownAddress = address;
 }
 
+// Returns early if a stop is requested.
+void WaitFor(std::chrono::milliseconds time, const std::stop_token& stopToken)
+{
+    std::mutex mutex;
+    std::condition_variable_any never;
+    std::unique_lock lock(mutex);
+    never.wait_for(lock, stopToken, time, [] { return false; });
+}
+
 // Repeats short scans while one is needed, so that turning Bluetooth on or changing the adapter is
 // noticed.
 void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shared>& shared)
@@ -84,7 +94,7 @@ void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shar
         if (!shared->wanted.NeedsScan(Clock::now()))
         {
             SetProblem(*shared, {}); // Nobody would notice that it is over.
-            std::this_thread::sleep_for(50ms);
+            shared->wanted.WaitUntilScanNeeded(stopToken);
             continue;
         }
         UpdateOwnAddress(*shared);
@@ -106,11 +116,7 @@ void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shar
             const bool isOff = found.error().code == bluetooth::BluetoothErrorCode::TurnedOff;
             SetProblem(*shared, isOff ? "Bluetooth is turned off" : common::Describe(found.error()),
                        isOff);
-        }
-        const auto retry = Clock::now() + (found ? 0s : 2s);
-        while (!stopToken.stop_requested() && Clock::now() < retry)
-        {
-            std::this_thread::sleep_for(50ms);
+            WaitFor(2s, stopToken); // Before the next attempt.
         }
     }
 }
@@ -138,16 +144,7 @@ ControllerSource SharedScan(const std::shared_ptr<Shared>& shared, std::uint64_t
 {
     return {.find = [shared, address](const std::stop_token& stopToken, const auto& /*device*/)
                 -> std::expected<std::optional<bluetooth::DiscoveredController>, std::string> {
-                while (!stopToken.stop_requested())
-                {
-                    if (auto found = shared->wanted.Find(address); found)
-                    {
-                        return found;
-                    }
-                    std::this_thread::sleep_for(50ms);
-                }
-                shared->wanted.Release(address);
-                return std::nullopt;
+                return shared->wanted.WaitFor(address, stopToken);
             },
             .connected = [shared, address] { shared->wanted.SetConnected(address); },
             .ended = [shared, address] { shared->wanted.Release(address); }};

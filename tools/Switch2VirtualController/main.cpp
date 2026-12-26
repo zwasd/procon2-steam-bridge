@@ -1,3 +1,5 @@
+#include "server_options.h"
+
 #include "switch2/audio/volume.h"
 #include "switch2/common/console.h"
 #include "switch2/emulation/usbip_session.h"
@@ -7,7 +9,6 @@
 #include "switch2/sessions/saved_controllers.h"
 #include "switch2/sessions/saved_volume.h"
 #include "switch2/sessions/server.h"
-#include "switch2/sessions/server_options.h"
 #include "switch2/sessions/usbip_client.h"
 
 #include <algorithm>
@@ -45,7 +46,7 @@ class StopOnExit
     StopOnExit& operator=(StopOnExit&&) = delete;
 };
 
-unsigned VolumeFor(const sessions::Options& options)
+unsigned VolumeFor(const Options& options)
 {
     const auto saved =
         sessions::LoadControllers().value_or(std::vector<sessions::SavedController>{});
@@ -60,9 +61,9 @@ unsigned VolumeFor(const sessions::Options& options)
     return sessions::LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume);
 }
 
-std::expected<void, std::string> Run(const sessions::Options& options)
+std::expected<void, std::string> Run(const Options& options)
 {
-    if (options.attach)
+    if (options.session.attach)
     {
         if (const auto client = sessions::FindUsbipClient(); !client)
         {
@@ -74,31 +75,32 @@ std::expected<void, std::string> Run(const sessions::Options& options)
     {
         return std::unexpected("Windows networking is unavailable");
     }
-    const auto listener = sessions::Listen(options.port);
+    const auto listener = sessions::Listen(options.session.port);
     if (!listener)
     {
         return std::unexpected(listener.error());
     }
-    std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
-                 emulation::kBusId);
+    std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.",
+                 options.session.port, emulation::kBusId);
     const auto link = std::make_shared<sessions::ControllerLink>();
     link->status.PrintMessages();
     link->wantsSound = options.sound;
     link->volume = VolumeFor(options);
     std::expected<void, std::string> bluetoothResult; // Read only after the thread has ended.
     std::jthread bluetoothThread;
-    if (options.bluetooth)
+    if (options.session.bluetooth)
     {
         bluetoothThread = std::jthread([&options, &bluetoothResult, link] {
-            bluetoothResult = sessions::RunControllerInput(StopSource().get_token(), options.device,
-                                                           options.mode, link, sessions::OwnScan());
+            bluetoothResult =
+                sessions::RunControllerInput(StopSource().get_token(), options.device,
+                                             options.session.mode, link, sessions::OwnScan());
             // Without a controller there is nothing to serve, so do not carry on.
             StopSource().request_stop();
         });
     }
     const StopOnExit stopOnExit; // Destroyed before the thread, which waits for this.
     if (const auto served =
-            sessions::ServeClients(*listener, options, *link, StopSource().get_token());
+            sessions::ServeClients(*listener, options.session, *link, StopSource().get_token());
         !served)
     {
         return served;
@@ -113,15 +115,15 @@ std::expected<void, std::string> Run(const sessions::Options& options)
 
 int RunFromArguments(std::span<const std::string_view> arguments)
 {
-    const auto options = sessions::ParseOptions(arguments);
+    const auto options = ParseOptions(arguments);
     if (!options)
     {
-        std::println(stderr, "Error: {}\n\n{}", options.error(), sessions::kUsage);
+        std::println(stderr, "Error: {}\n\n{}", options.error(), kUsage);
         return 2;
     }
     if (options->help || arguments.empty())
     {
-        std::print("{}", sessions::kUsage);
+        std::print("{}", kUsage);
         return 0;
     }
     HandleCtrlC();

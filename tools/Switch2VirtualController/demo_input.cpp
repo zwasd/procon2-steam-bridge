@@ -1,0 +1,43 @@
+#include "demo_input.h"
+
+#include "switch2/core/controller_state.h"
+#include "switch2/emulation/stick_scaling.h"
+#include "switch2/protocol/input_report.h"
+
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <numbers>
+#include <utility>
+
+namespace switch2::cli
+{
+
+core::ControllerState DemoState(std::chrono::steady_clock::duration elapsed)
+{
+    using enum protocol::Button;
+    static constexpr std::array kButtons{A,       B, X,  Y,  Up,        Down,      Left,
+                                         Right,   L, R,  Zl, Zr,        Minus,     Plus,
+                                         Capture, C, Gl, Gr, LeftStick, RightStick};
+    // Home is left out, because it opens Steam's own menus.
+    const auto milliseconds =
+        std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    const auto step = static_cast<std::size_t>(milliseconds / 500);
+    const bool pressed = milliseconds % 500 < 250;
+    const double angle = static_cast<double>(milliseconds % 4000) / 4000.0 * 2.0 * std::numbers::pi;
+    const auto position = [](double value) {
+        return static_cast<std::uint16_t>(emulation::kStickCentre + std::lround(1400.0 * value));
+    };
+
+    protocol::CommonInputReport state;
+    state.timestampMilliseconds = static_cast<std::uint32_t>(milliseconds);
+    state.buttons = pressed ? std::to_underlying(kButtons.at(step % kButtons.size())) : 0U;
+    state.leftStick = {.x = position(std::cos(angle)), .y = position(std::sin(angle))};
+    state.rightStick = {.x = position(std::sin(angle)), .y = position(std::cos(angle))};
+    state.batteryMillivolts = 4000;
+    return {.input = state, .motion = {}};
+}
+
+} // namespace switch2::cli

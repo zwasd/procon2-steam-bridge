@@ -1,12 +1,14 @@
+#include "server_options.h"
+
 #include "switch2/sessions/controller_link.h"
-#include "switch2/sessions/server_options.h"
+#include "switch2/sessions/session_settings.h"
 
 #include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-namespace switch2::sessions
+namespace switch2::cli
 {
 namespace
 {
@@ -18,11 +20,11 @@ TEST(ServerOptionsTest, UsesSafeDefaults)
     const auto options = ParseOptions({});
 
     ASSERT_TRUE(options.has_value());
-    EXPECT_EQ(options->port, kDefaultPort);
-    EXPECT_EQ(options->mode, InputMode::Rebuilt);
-    EXPECT_FALSE(options->bluetooth);
-    EXPECT_FALSE(options->attach);
-    EXPECT_FALSE(options->demo);
+    EXPECT_EQ(options->session.port, sessions::kDefaultPort);
+    EXPECT_EQ(options->session.mode, sessions::InputMode::Rebuilt);
+    EXPECT_FALSE(options->session.bluetooth);
+    EXPECT_FALSE(options->session.attach);
+    EXPECT_FALSE(options->session.demo);
     EXPECT_FALSE(options->sound);
     EXPECT_FALSE(options->help);
 }
@@ -40,13 +42,13 @@ TEST(ServerOptionsTest, ReadsEveryOption)
         Arguments{"--port", "4000", "--device", "01:02:03:04:05:5A", "--attach", "--native-input"});
 
     ASSERT_TRUE(options.has_value());
-    EXPECT_EQ(options->port, 4000);
-    EXPECT_TRUE(options->bluetooth); // Naming a controller asks for one.
+    EXPECT_EQ(options->session.port, 4000);
+    EXPECT_TRUE(options->session.bluetooth); // Naming a controller asks for one.
     ASSERT_TRUE(options->device.has_value());
     EXPECT_EQ(options->device->address, 0x01020304055AULL);
     EXPECT_FALSE(options->device->lastByteOnly);
-    EXPECT_TRUE(options->attach);
-    EXPECT_EQ(options->mode, InputMode::Native);
+    EXPECT_TRUE(options->session.attach);
+    EXPECT_EQ(options->session.mode, sessions::InputMode::Native);
 }
 
 class InvalidServerOptionsTest : public testing::TestWithParam<Arguments>
@@ -69,4 +71,4 @@ INSTANTIATE_TEST_SUITE_P(BadInput, InvalidServerOptionsTest,
                                          Arguments{"--demo", "--device", "01:02:03:04:05:5A"}));
 
 } // namespace
-} // namespace switch2::sessions
+} // namespace switch2::cli

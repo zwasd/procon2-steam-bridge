@@ -2,6 +2,8 @@
 
 #include <winsock2.h>
 
+#include <winrt/base.h>
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -74,7 +76,7 @@ class ClientWait
   private:
     const Socket& client_;
     void* wake_;
-    void* readable_;
+    winrt::handle readable_;
     bool ready_;
 };
 

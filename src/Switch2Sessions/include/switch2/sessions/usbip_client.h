@@ -1,10 +1,13 @@
 #pragma once
 
+#include <winrt/base.h>
+
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace switch2::sessions
 {
@@ -25,18 +28,13 @@ class AttachProcess
     [[nodiscard]] static std::expected<AttachProcess, std::string> Start(std::uint16_t port,
                                                                          std::string_view busId,
                                                                          bool showOutput);
-    ~AttachProcess();
-    AttachProcess(AttachProcess&& other) noexcept;
-    AttachProcess(const AttachProcess&) = delete;
-    AttachProcess& operator=(const AttachProcess&) = delete;
-    AttachProcess& operator=(AttachProcess&&) = delete;
 
     // True, once, if the client has just ended with an error.
     [[nodiscard]] bool HasFailed();
 
   private:
-    explicit AttachProcess(void* process);
-    void* process_;
+    explicit AttachProcess(winrt::handle process) : process_(std::move(process)) {}
+    winrt::handle process_;
 };
 
 } // namespace switch2::sessions

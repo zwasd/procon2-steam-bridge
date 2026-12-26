@@ -6,6 +6,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <stop_token>
+#include <thread>
 
 #include <gtest/gtest.h>
 
@@ -151,6 +154,58 @@ TEST(WantedControllersTest, WaitsUntilTheControllerIsReady)
     EXPECT_FALSE(wanted.Report(controller));
     controller.advertisement.hostAddress.fill(std::byte{0x11});
     EXPECT_TRUE(wanted.Report(controller));
+}
+
+TEST(WantedControllersTest, WakesASessionOnceItsControllerIsReady)
+{
+    WantedControllers wanted;
+    std::optional<bluetooth::DiscoveredController> found;
+    {
+        const std::jthread session([&] { found = wanted.WaitFor(0x10, {}); });
+        while (!wanted.Report(MakeController(0x10))) // The session may not wait yet.
+        {
+            std::this_thread::yield();
+        }
+    }
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(found->address, 0x10U);
+    EXPECT_FALSE(wanted.NeedsScan(kStart)); // It connects now.
+}
+
+TEST(WantedControllersTest, AStopEndsTheWaiting)
+{
+    WantedControllers wanted;
+    wanted.SetWatched(false);
+    std::optional<bluetooth::DiscoveredController> found = MakeController(0x10);
+    {
+        std::jthread session(
+            [&](const std::stop_token& stopToken) { found = wanted.WaitFor(0x10, stopToken); });
+        while (!wanted.NeedsScan(kStart)) // Until the session waits.
+        {
+            std::this_thread::yield();
+        }
+    } // Asks it to stop.
+    EXPECT_FALSE(found.has_value());
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+}
+
+TEST(WantedControllersTest, WakesTheScanWhenItIsNeeded)
+{
+    WantedControllers wanted;
+    wanted.SetWatched(false);
+    {
+        // Without a stop, this ends only if the scan is woken.
+        const std::jthread scan([&] { wanted.WaitUntilScanNeeded({}); });
+        wanted.SetWatched(true);
+    }
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
+
+    wanted.SetWatched(false);
+    {
+        const std::jthread scan(
+            [&](const std::stop_token& stopToken) { wanted.WaitUntilScanNeeded(stopToken); });
+    }
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
 }
 
 } // namespace

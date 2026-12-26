@@ -3,11 +3,13 @@
 #include "switch2/bluetooth/types.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stop_token>
 
 namespace switch2::sessions
 {
@@ -41,6 +43,8 @@ class WantedControllers
     // For the scan. True if a session was waiting for this controller, which is then connecting.
     [[nodiscard]] bool Report(const bluetooth::DiscoveredController& controller);
     [[nodiscard]] bool NeedsScan(Clock::time_point now) const;
+    // Waits until a scan is needed. Returns at once if a stop is requested.
+    void WaitUntilScanNeeded(const std::stop_token& stopToken);
 
     // For the user. Starts a search if there is none, or stops it. The scan still runs while a
     // session waits, so end those that should not. There is no automatic search again until the
@@ -51,15 +55,20 @@ class WantedControllers
     // For a session. Starts waiting, and returns the controller once the scan has seen it ready.
     // Only what is seen after the first call counts.
     [[nodiscard]] std::optional<bluetooth::DiscoveredController> Find(std::uint64_t address);
+    // The same, but waits for it. Nothing if a stop is requested, which also ends the waiting.
+    [[nodiscard]] std::optional<bluetooth::DiscoveredController> WaitFor(
+        std::uint64_t address, const std::stop_token& stopToken);
     // Call this once connected. Ends a requested search.
     void SetConnected(std::uint64_t address);
     // Call this after a failure or a lost connection, or to stop waiting.
     void Release(std::uint64_t address);
 
   private:
+    [[nodiscard]] bool NeedsScanLocked(Clock::time_point now) const;
     [[nodiscard]] SearchState SearchLocked(Clock::time_point now) const;
 
     mutable std::mutex mutex_;
+    std::condition_variable_any changed_; // Signalled after a change that others may wait for.
     std::uint64_t ownAddress_{};
     bool watched_{true};
     bool stopped_{}; // By the user.
