@@ -1,8 +1,10 @@
 #include "switch2/sessions/usbip_client.h"
 
+#include "known_folder.h"
+
 #include <windows.h>
 
-#include <shlobj_core.h>
+#include <knownfolders.h>
 
 #include <winrt/base.h>
 
@@ -10,7 +12,6 @@
 #include <expected>
 #include <filesystem>
 #include <format>
-#include <memory>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -20,16 +21,12 @@ namespace switch2::sessions
 
 std::expected<std::filesystem::path, std::string> FindUsbipClient()
 {
-    // Asked of Windows, not of an environment variable, which any program could have changed.
-    PWSTR folder = nullptr;
-    const HRESULT result =
-        SHGetKnownFolderPath(FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, nullptr, &folder);
-    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(folder, CoTaskMemFree);
-    if (FAILED(result))
+    const auto folder = FindKnownFolder(FOLDERID_ProgramFiles);
+    if (!folder)
     {
         return std::unexpected("could not find the Program Files folder");
     }
-    auto client = std::filesystem::path(folder) / L"USBip" / L"usbip.exe";
+    auto client = *folder / L"USBip" / L"usbip.exe";
     std::error_code error;
     if (!std::filesystem::is_regular_file(client, error))
     {

@@ -19,6 +19,8 @@ add_library(Switch2SessionSupport STATIC
     src/battery_warning.cpp
     src/controller_list.cpp
     src/host_requests.cpp
+    src/known_folder.cpp
+    src/known_folder.h
     src/report_schedule.cpp
     src/saved_controllers.cpp
     src/saved_file.cpp

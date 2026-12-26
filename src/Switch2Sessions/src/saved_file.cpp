@@ -1,15 +1,16 @@
 #include "saved_file.h"
 
+#include "known_folder.h"
+
 #include <windows.h>
 
-#include <shlobj_core.h>
+#include <knownfolders.h>
 
 #include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <fstream>
 #include <ios>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,15 +25,12 @@ constexpr std::size_t kMaximumFileSize = 4096; // Far more than any of them need
 
 std::expected<std::filesystem::path, std::string> Folder()
 {
-    PWSTR folder = nullptr;
-    const HRESULT result =
-        SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &folder);
-    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(folder, CoTaskMemFree);
-    if (FAILED(result))
+    const auto folder = FindKnownFolder(FOLDERID_LocalAppData);
+    if (!folder)
     {
         return std::unexpected("the folder for it was not found");
     }
-    return std::filesystem::path(folder) / L"Switch2Windows";
+    return *folder / L"Switch2Windows";
 }
 
 } // namespace
