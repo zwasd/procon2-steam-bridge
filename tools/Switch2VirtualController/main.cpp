@@ -2,7 +2,9 @@
 #include "console.h"
 #include "controller_input.h"
 #include "controller_link.h"
+#include "menu.h"
 #include "network.h"
+#include "selection.h"
 #include "server.h"
 #include "server_options.h"
 #include "session_input.h"
@@ -115,7 +117,6 @@ std::expected<void, std::string> Run(const Options& options)
     {
         return std::unexpected(listener.error());
     }
-    HandleCtrlC();
     std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
                  kBusId);
     const auto link = std::make_shared<ControllerLink>();
@@ -143,6 +144,28 @@ std::expected<void, std::string> Run(const Options& options)
     return bluetoothResult;
 }
 
+// Lets the user pick a controller, then shows it to Steam.
+std::expected<void, std::string> RunMenu()
+{
+    if (const auto client = FindUsbipClient(); !client)
+    {
+        return std::unexpected(client.error());
+    }
+    const auto chosen = ChooseFromMenu();
+    if (!chosen)
+    {
+        return std::unexpected(chosen.error());
+    }
+    if (!*chosen)
+    {
+        return {};
+    }
+    return Run({.bluetooth = true,
+                .attach = true,
+                .device = tools::DeviceSelector{.address = **chosen, .lastByteOnly = false},
+                .showCommands = false});
+}
+
 int RunFromArguments(std::span<const std::string_view> arguments)
 {
     const auto options = ParseOptions(arguments);
@@ -156,7 +179,8 @@ int RunFromArguments(std::span<const std::string_view> arguments)
         std::print("{}", kUsage);
         return 0;
     }
-    if (const auto result = Run(*options); !result)
+    HandleCtrlC();
+    if (const auto result = arguments.empty() ? RunMenu() : Run(*options); !result)
     {
         std::println(stderr, "Error: {}", result.error());
         return 1;

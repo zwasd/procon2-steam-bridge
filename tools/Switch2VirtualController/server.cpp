@@ -112,7 +112,8 @@ void Serve(const Socket& client, const Options& options, ControllerLink& link,
             announced = true;
             std::println("Attached.");
         }
-        for (const auto& message : session.Controller().TakeMessages())
+        const auto messages = session.Controller().TakeMessages();
+        for (const auto& message : options.showCommands ? messages : decltype(messages){})
         {
             std::println("  {}", message);
         }

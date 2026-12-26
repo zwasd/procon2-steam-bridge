@@ -3,6 +3,8 @@ add_library(Switch2VirtualControllerSupport STATIC
     attach_schedule.cpp
     attach_schedule.h
     controller_link.h
+    controller_list.cpp
+    controller_list.h
     host_requests.cpp
     host_requests.h
     server_options.cpp
@@ -21,6 +23,8 @@ add_executable(Switch2VirtualController
     controller_input.cpp
     controller_input.h
     main.cpp
+    menu.cpp
+    menu.h
     network.cpp
     network.h
     server.cpp

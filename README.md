@@ -14,6 +14,15 @@ Not ready for use. What exists today are two command line programs:
 Not tried yet: pairing, automatic reconnection and long sessions. There is no GUI, installer or driver of our
 own. See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
 
+## Using it
+
+Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md). Then:
+
+1. Build the project and start `Switch2VirtualController.exe`, without options.
+2. Hold the controller's sync button until the lights sweep.
+3. Press the number next to your controller. It appears in Steam.
+4. Press Ctrl+C when you stop playing.
+
 ## Goals
 
 - Wireless Bluetooth connectivity.

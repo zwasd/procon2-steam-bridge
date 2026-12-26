@@ -106,6 +106,17 @@ Status: Requires confirmation against the final driver package and current Micro
   safe ones, because an unknown command can crash the controller.
 - Status: both ways tried with the real controller, neither with Steam.
 
+### Decision H: A text menu before the GUI
+
+- Date: 2026-12-26
+- Problem: the goal, a wireless controller in Steam, works, but only through command line options.
+- Alternatives: the planned WinUI app and background service.
+- Selected: a menu in `Switch2VirtualController`, shown when it starts without options. It only listens until
+  the user picks a controller by number. Only that full address is then accepted.
+- Reasoning: the user asked for a simpler milestone. It adds no new dependency.
+- Security impact: a full address prevents mix-ups, but addresses can be faked and the link is not encrypted.
+- Status: works with a real controller in Steam, as the user confirmed on 2026-12-26.
+
 ## 4. Architecture alternatives
 
 If UDE cannot satisfy compatibility requirements, investigate:
@@ -150,7 +161,7 @@ Every major decision should document:
 | Bluetooth protocol | Mostly confirmed on hardware |
 | Protocol implementation | Input, motion, rumble; pairing not tried |
 | UDE feasibility | Investigation required |
-| Steam compatibility | Not proven |
-| GUI | Not started |
+| Steam compatibility | Works through `usbip-win2`; long sessions not tested |
+| GUI | Text menu; WinUI app postponed |
 | Driver signing | Planning |
 | Security review | Not started |

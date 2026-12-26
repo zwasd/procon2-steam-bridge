@@ -6,6 +6,7 @@ add_executable(Switch2Tests
     command_test.cpp
     controller_commands_test.cpp
     controller_data_test.cpp
+    controller_list_test.cpp
     fuzz_corpus_test.cpp
     input_report_test.cpp
     latest_input_test.cpp
