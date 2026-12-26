@@ -29,11 +29,11 @@ if ((Get-FileHash $file).Hash -ne '38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a
 & $file /SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS /COMPONENTS="main,client"
 ```
 
-Restart Windows afterwards. Then this attaches the virtual controller once the real one has connected. If the
-real one is away for 30 seconds, it removes the virtual one until the real one is back:
+Restart Windows afterwards. Then start this and pick your controller. It attaches the virtual one once the real
+one has connected. If the real one is away for 30 seconds, it removes the virtual one until it is back:
 
 ```powershell
-.\build\release\tools\Switch2VirtualController\Switch2VirtualController.exe --device 5A --attach
+.\build\release\tools\Switch2VirtualController\Switch2VirtualController.exe
 ```
 
 ## What Steam needs
@@ -80,7 +80,7 @@ Unknown:
 2. **Virtual controller, no driver.** Built: `Switch2VirtualController` listens only on `127.0.0.1`, and
    uses made-up calibration and serial values. Unit tests and a local test client pass.
    Not included: audio.
-   With `--device 5A` it passes on a real controller's input over Bluetooth. Tested on 2026-12-26: all 21
+   With `--device` it passes on a real controller's input over Bluetooth. Tested on 2026-12-26: all 21
    buttons and both sticks arrived. Stick positions are scaled with the controller's own calibration, and
    rest within about 2% of the virtual centre.
    Motion arrived too, decoded the way SDL does it: turns on all three axes had the right direction, and

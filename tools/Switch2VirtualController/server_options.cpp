@@ -5,8 +5,10 @@
 
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -14,6 +16,22 @@
 
 namespace switch2::emulation
 {
+namespace
+{
+
+std::optional<std::uint16_t> ParsePort(std::string_view text)
+{
+    std::uint16_t port = 0;
+    const char* const end = std::to_address(text.end());
+    const auto [stopped, error] = std::from_chars(std::to_address(text.begin()), end, port);
+    if (error != std::errc{} || stopped != end || port == 0)
+    {
+        return std::nullopt;
+    }
+    return port;
+}
+
+} // namespace
 
 std::expected<Options, std::string> ParseOptions(std::span<const std::string_view> arguments)
 {
@@ -40,9 +58,9 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         else if (name == "--device" && i + 1 < arguments.size())
         {
             const auto device = tools::ParseDeviceSelector(arguments[++i]);
-            if (!device)
+            if (!device || device->lastByteOnly)
             {
-                return std::unexpected(device.error());
+                return std::unexpected("--device needs the full address, which the menu shows");
             }
             options.device = *device;
             options.bluetooth = true;
@@ -53,14 +71,12 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         }
         else if (name == "--port" && i + 1 < arguments.size())
         {
-            const std::string_view text = arguments[++i];
-            const char* const end = std::to_address(text.end());
-            const auto [stopped, error] =
-                std::from_chars(std::to_address(text.begin()), end, options.port);
-            if (error != std::errc{} || stopped != end || options.port == 0)
+            const auto port = ParsePort(arguments[++i]);
+            if (!port)
             {
                 return std::unexpected("--port needs a number from 1 to 65535");
             }
+            options.port = *port;
         }
         else
         {

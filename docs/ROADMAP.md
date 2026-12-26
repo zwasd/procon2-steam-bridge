@@ -1,6 +1,16 @@
 
 # Switch2Windows — Development Roadmap
 
+## Current milestone: a simple program for Steam
+
+Chosen on 2026-12-26. One text program finds controllers, lets the user pick one by its full address, and shows
+it to Steam through `usbip-win2`.
+
+- Done: Steam support for buttons, sticks, motion and rumble; reconnection with the sync button; the menu.
+- To do: test the menu with a real controller. Reconnecting with any other button needs pairing, not tried yet.
+- Postponed: the WinUI app, the background service, our own driver and the installer. The phases below are the
+  long-term plan.
+
 ## Phase 0 — Environment preparation
 
 Tasks:

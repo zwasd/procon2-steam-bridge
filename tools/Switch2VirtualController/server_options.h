@@ -19,6 +19,9 @@ inline constexpr std::uint16_t kDefaultPort = 3241;
 inline constexpr std::string_view kUsage =
     R"(Switch2VirtualController: a virtual Switch 2 Pro Controller for USB/IP clients
 
+Without options, shows a menu of the controllers nearby. The one you pick is
+connected and shown to Steam. This needs usbip-win2.
+
 Accepts connections from this PC only. It installs nothing. A separate USB/IP
 client, such as usbip-win2, must attach the controller to Windows.
 
@@ -30,9 +33,8 @@ Options:
              with this PC. Only that one is accepted until a restart.
              The host sees a made-up serial number and calibration.
              Steam may turn these into mouse clicks and key presses.
-  --device 5A
-             The same, but only for the controller whose address ends like this.
-             A full address is safer if other controllers are nearby.
+  --device 01:02:03:04:05:06
+             The same, but only for the controller with this address. The menu shows it.
   --attach   Attach the controller with usbip-win2, which must already be installed.
              With --bluetooth, this waits until the controller is connected. If the
              controller is away for 30 seconds, it is removed until it comes back.
@@ -55,6 +57,7 @@ struct Options
     InputMode mode{InputMode::Rebuilt};
     std::optional<tools::DeviceSelector> device;
     bool help{};
+    bool showCommands{true}; // Print what the host asks the controller to do.
 };
 
 // `arguments` excludes the program name. The error is a message for the user.

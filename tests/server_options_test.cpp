@@ -28,14 +28,15 @@ TEST(ServerOptionsTest, UsesSafeDefaults)
 
 TEST(ServerOptionsTest, ReadsEveryOption)
 {
-    const auto options =
-        ParseOptions(Arguments{"--port", "4000", "--device", "5A", "--attach", "--native-input"});
+    const auto options = ParseOptions(
+        Arguments{"--port", "4000", "--device", "01:02:03:04:05:5A", "--attach", "--native-input"});
 
     ASSERT_TRUE(options.has_value());
     EXPECT_EQ(options->port, 4000);
     EXPECT_TRUE(options->bluetooth); // Naming a controller asks for one.
     ASSERT_TRUE(options->device.has_value());
-    EXPECT_EQ(options->device->address, 0x5AU);
+    EXPECT_EQ(options->device->address, 0x01020304055AULL);
+    EXPECT_FALSE(options->device->lastByteOnly);
     EXPECT_TRUE(options->attach);
     EXPECT_EQ(options->mode, InputMode::Native);
 }
@@ -55,7 +56,8 @@ INSTANTIATE_TEST_SUITE_P(BadInput, InvalidServerOptionsTest,
                                          Arguments{"--device"}, Arguments{"--device", "xyz"},
                                          Arguments{"--unknown"}, Arguments{"--native-input"},
                                          Arguments{"--demo", "--bluetooth"},
-                                         Arguments{"--demo", "--device", "5A"}));
+                                         Arguments{"--device", "5A"},
+                                         Arguments{"--demo", "--device", "01:02:03:04:05:5A"}));
 
 } // namespace
 } // namespace switch2::emulation
