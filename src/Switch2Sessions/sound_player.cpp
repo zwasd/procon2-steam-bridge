@@ -26,7 +26,7 @@
 #include <thread>
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -63,7 +63,7 @@ class PacketSender
         const auto waiting = connection_->WaitingSounds();
         if (!waiting)
         {
-            return std::unexpected(tools::Describe(waiting.error()));
+            return std::unexpected(common::Describe(waiting.error()));
         }
         if (*waiting > kMaximumWaiting)
         {
@@ -74,12 +74,12 @@ class PacketSender
         const auto [first, second] = protocol::SplitHeadsetPacket(packet);
         if (const auto sent = connection_->SendSound(first); !sent)
         {
-            return std::unexpected(tools::Describe(sent.error()));
+            return std::unexpected(common::Describe(sent.error()));
         }
         std::this_thread::sleep_until(start + kSecondHalfDelay);
         if (const auto sent = connection_->SendSound(second); !sent)
         {
-            return std::unexpected(tools::Describe(sent.error()));
+            return std::unexpected(common::Describe(sent.error()));
         }
         // After a long delay, carry on from now instead of sending a burst.
         if (const auto now = Clock::now(); now > next_ + kPacketTime)
@@ -180,7 +180,7 @@ void SoundPlayer::Capture(const std::stop_token& stopToken)
 
 void SoundPlayer::Send(const std::stop_token& stopToken)
 {
-    const tools::FineTimer fineTimer;
+    const common::FineTimer fineTimer;
     // A late packet can be heard. If this fails, the sound only stutters more easily.
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     Result result;
@@ -204,4 +204,4 @@ void SoundPlayer::Send(const std::stop_token& stopToken)
     }
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

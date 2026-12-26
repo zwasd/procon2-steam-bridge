@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // Small text files in the Switch2Windows folder of the user's local application data. The errors
@@ -18,4 +18,4 @@ namespace switch2::emulation
 [[nodiscard]] std::expected<void, std::string> WriteSavedFile(std::wstring_view name,
                                                               std::string_view text);
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

@@ -4,7 +4,7 @@
 #include <chrono>
 #include <optional>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 bool ReportSchedule::IsNew(std::optional<Clock::time_point> newest) const
@@ -45,4 +45,4 @@ void ReportSchedule::NotSent(Clock::time_point now)
     }
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

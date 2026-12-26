@@ -2,7 +2,7 @@
 
 #include <chrono>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // Decides when the virtual controller should be attached to Windows, so that games see it only
@@ -31,4 +31,4 @@ class AttachSchedule
     Clock::time_point lastConnected_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

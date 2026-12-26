@@ -14,7 +14,7 @@
 #include <string>
 #include <thread>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // One controller that the user picked, from its Bluetooth connection to Steam. Several
@@ -57,4 +57,4 @@ class ControllerSession
     std::jthread server_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

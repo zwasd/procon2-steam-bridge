@@ -36,7 +36,7 @@
 #include <utility>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -104,7 +104,7 @@ void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shar
         if (!found)
         {
             const bool isOff = found.error().code == bluetooth::BluetoothErrorCode::TurnedOff;
-            SetProblem(*shared, isOff ? "Bluetooth is turned off" : tools::Describe(found.error()),
+            SetProblem(*shared, isOff ? "Bluetooth is turned off" : common::Describe(found.error()),
                        isOff);
         }
         const auto retry = Clock::now() + (found ? 0s : 2s);
@@ -420,4 +420,4 @@ ControllerManager::Overview ControllerManager::View() const
             .maximumVolume = audio::kMaximumVolume};
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

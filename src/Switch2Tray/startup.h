@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 
 // Windows passes this when it starts the program at sign-in, so that nothing opens by itself.
@@ -21,4 +21,4 @@ inline constexpr std::wstring_view kSignInOption = L"--at-sign-in";
 // The error is a message for the user.
 [[nodiscard]] std::expected<void, std::string> SetStartsWithWindows(bool on);
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

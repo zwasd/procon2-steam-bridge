@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -230,7 +230,7 @@ Presence ControllerList::PresenceOf(const Entry& entry, std::uint64_t ownAddress
     {
         return Presence::Away;
     }
-    return tools::IsReadyToConnect(*entry.seen, std::nullopt, ownAddress)
+    return common::IsReadyToConnect(*entry.seen, std::nullopt, ownAddress)
                ? Presence::Ready
                : Presence::LooksForAnother;
 }
@@ -256,4 +256,4 @@ std::vector<ControllerView> ControllerList::View(std::uint64_t ownAddress,
     return view;
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

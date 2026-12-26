@@ -1,6 +1,6 @@
 #pragma once
 
-namespace switch2::tools
+namespace switch2::common
 {
 
 // While this exists, waiting programs wake on time. Windows normally wakes them only about every
@@ -19,4 +19,4 @@ class FineTimer
     bool active_;
 };
 
-} // namespace switch2::tools
+} // namespace switch2::common

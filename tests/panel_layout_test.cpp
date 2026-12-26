@@ -17,12 +17,12 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
 
-using Overview = ControllerManager::Overview;
+using Overview = sessions::ControllerManager::Overview;
 
 constexpr std::uint64_t kAddress = 0x010203040A0B;
 constexpr TrayCommand kQuit{.action = TrayAction::Quit};
@@ -36,7 +36,7 @@ constexpr TrayCommand For(TrayAction action)
     return {.action = action, .number = 2, .address = kAddress};
 }
 
-Overview WithSession(std::optional<SessionView> session)
+Overview WithSession(std::optional<sessions::SessionView> session)
 {
     return {.controllers = {{.number = 2,
                              .address = kAddress,
@@ -46,9 +46,9 @@ Overview WithSession(std::optional<SessionView> session)
             .maximumVolume = 10};
 }
 
-SessionView Connected(unsigned level = 8)
+sessions::SessionView Connected(unsigned level = 8)
 {
-    return {.state = SessionState::Connected,
+    return {.state = sessions::SessionState::Connected,
             .attached = true,
             .power = protocol::PowerState{.level = level}};
 }
@@ -90,16 +90,16 @@ void ExpectInsideAndApart(const PanelContent& content)
 TEST(PanelLayoutTest, KeepsEverythingInsideAndControlsApart)
 {
     auto session = Connected(1);
-    session.sound = SoundState::NeedsHeadphones;
+    session.sound = sessions::SoundState::NeedsHeadphones;
     session.problem = "it broke";
     session.firmware = "2.1.4";
     auto overview = WithSession(session);
     overview.controllers.push_back({.number = 3, .address = 0x20});
     overview.problem = "no adapter";
-    overview.search = SearchState::Off;
+    overview.search = sessions::SearchState::Off;
     const auto naming = NextPage(kSettingsPage, For(TrayAction::AskToRename));
     const auto deleting = NextPage(kSettingsPage, For(TrayAction::AskToDelete));
-    for (const auto search : {SearchState::Off, SearchState::Automatic})
+    for (const auto search : {sessions::SearchState::Off, sessions::SearchState::Automatic})
     {
         overview.search = search;
         for (const auto& page : {PanelPage{}, kSettingsPage, kControllerPage, naming, deleting})
@@ -120,7 +120,7 @@ TEST(PanelLayoutTest, ConnectsOrOpensAControllerFromItsRow)
     EXPECT_FALSE(FindControl(idle, toggle)->battery.has_value());
     EXPECT_EQ(FindControl(idle, open), nullptr);
 
-    const auto waiting = LayOutPanel(WithSession(SessionView{}), {}, "", false);
+    const auto waiting = LayOutPanel(WithSession(sessions::SessionView{}), {}, "", false);
     EXPECT_NE(FindText(waiting, "Hold its sync button"), nullptr);
 
     const auto connected = LayOutPanel(WithSession(Connected()), {}, "", false);
@@ -160,7 +160,7 @@ TEST(PanelLayoutTest, ShowsOnlyThatBluetoothIsOff)
     auto overview = WithSession(std::nullopt);
     overview.bluetoothOff = true;
     overview.problem = "Bluetooth is turned off";
-    overview.search = SearchState::Off;
+    overview.search = sessions::SearchState::Off;
     const auto main = LayOutPanel(overview, {}, "Something happened", false);
     EXPECT_NE(FindText(main, "Bluetooth is turned off"), nullptr);
     EXPECT_EQ(FindText(main, "Controller 2"), nullptr);
@@ -176,7 +176,7 @@ TEST(PanelLayoutTest, StartsAndStopsTheSearchAtTheTopRight)
 {
     constexpr TrayCommand kSearch{.action = TrayAction::ToggleSearch};
     auto overview = WithSession(Connected());
-    overview.search = SearchState::Off;
+    overview.search = sessions::SearchState::Off;
     const auto off = LayOutPanel(overview, {}, "", false);
     ASSERT_NE(FindControl(off, kSearch), nullptr);
     EXPECT_GT(FindControl(off, kSearch)->place.left, kPanelWidth / 2.0F);
@@ -187,7 +187,7 @@ TEST(PanelLayoutTest, StartsAndStopsTheSearchAtTheTopRight)
     };
     EXPECT_FALSE(moves(off));
 
-    for (const auto search : {SearchState::Requested, SearchState::Automatic})
+    for (const auto search : {sessions::SearchState::Requested, sessions::SearchState::Automatic})
     {
         overview.search = search;
         const auto searching = LayOutPanel(overview, {}, "", false);
@@ -296,7 +296,7 @@ TEST(PanelLayoutTest, GoesBackToWhereItCameFrom)
 
 TEST(PanelLayoutTest, ShowsTheSettingsOfAController)
 {
-    auto overview = WithSession(SessionView{});
+    auto overview = WithSession(sessions::SessionView{});
     overview.controllers.front().sound = true;
     const auto waiting = LayOutPanel(overview, kControllerPage, "", false);
     EXPECT_TRUE(FindControl(waiting, For(TrayAction::ToggleSound))->on);
@@ -361,4 +361,4 @@ TEST(PanelLayoutTest, TurnsAPlaceOnTheSliderIntoAValue)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::tray

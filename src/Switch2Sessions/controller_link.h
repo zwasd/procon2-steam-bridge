@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <memory>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 enum class InputMode : std::uint8_t
@@ -49,4 +49,4 @@ struct ControllerLink
     SessionStatus status;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

@@ -4,7 +4,7 @@
 
 #include <timeapi.h>
 
-namespace switch2::tools
+namespace switch2::common
 {
 
 FineTimer::FineTimer() : active_(timeBeginPeriod(1) == TIMERR_NOERROR) {}
@@ -17,4 +17,4 @@ FineTimer::~FineTimer()
     }
 }
 
-} // namespace switch2::tools
+} // namespace switch2::common

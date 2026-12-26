@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 enum class SessionState : std::uint8_t
@@ -93,4 +93,4 @@ class SessionStatus
     Clock::time_point nextInput_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

@@ -3,7 +3,7 @@
 #include <optional>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // A whole number from 0 to `maximum`. Nothing for any other text, so that a damaged file cannot
@@ -14,4 +14,4 @@ namespace switch2::emulation
 // saved_file.h, where earlier versions kept one volume for all.
 [[nodiscard]] unsigned LoadVolume(unsigned maximum, unsigned otherwise);
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

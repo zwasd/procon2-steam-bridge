@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 enum class Presence : std::uint8_t
@@ -111,4 +111,4 @@ class ControllerList
     std::array<std::optional<Entry>, kMaximumControllers> entries_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

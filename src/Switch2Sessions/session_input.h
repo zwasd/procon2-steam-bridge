@@ -8,7 +8,7 @@
 
 #include <chrono>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // Presses each button in turn and moves the sticks.
@@ -20,12 +20,12 @@ namespace switch2::emulation
 
 // Chooses the next input report. False if the host should wait, because there is nothing new.
 // `start` is when the host connected.
-[[nodiscard]] bool PrepareReport(VirtualController& controller, const Options& options,
+[[nodiscard]] bool PrepareReport(emulation::VirtualController& controller, const Options& options,
                                  ControllerLink& link, std::chrono::steady_clock::time_point start,
                                  std::chrono::steady_clock::time_point now);
 
 // Hands on what the host asked for.
-void CopyRequests(VirtualController& controller, ControllerLink& link,
+void CopyRequests(emulation::VirtualController& controller, ControllerLink& link,
                   std::chrono::steady_clock::time_point now);
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

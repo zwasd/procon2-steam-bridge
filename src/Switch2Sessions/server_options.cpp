@@ -14,7 +14,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -79,7 +79,7 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         }
         else if (name == "--device" && i + 1 < arguments.size())
         {
-            const auto device = tools::ParseDeviceSelector(arguments[++i]);
+            const auto device = common::ParseDeviceSelector(arguments[++i]);
             if (!device || device->lastByteOnly)
             {
                 return std::unexpected(
@@ -109,4 +109,4 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
     return CheckCombination(options);
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

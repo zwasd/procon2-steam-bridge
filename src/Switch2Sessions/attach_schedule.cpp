@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 void AttachSchedule::Update(bool connected, Clock::time_point now)
@@ -32,4 +32,4 @@ bool AttachSchedule::TakeAttach()
     return std::exchange(attachDue_, false);
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

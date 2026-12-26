@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // The program that usbip-win2's own installer puts in Program Files. An error if it is not there.
@@ -39,4 +39,4 @@ class AttachProcess
     void* process_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

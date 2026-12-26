@@ -14,7 +14,7 @@
 #include <system_error>
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 std::expected<std::filesystem::path, std::string> FindUsbipClient()
@@ -96,4 +96,4 @@ bool AttachProcess::HasFailed()
     return code != 0;
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

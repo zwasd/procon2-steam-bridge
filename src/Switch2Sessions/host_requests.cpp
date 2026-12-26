@@ -7,7 +7,7 @@
 #include <chrono>
 #include <cstdint>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 bool HostRequests::WantsSound(const ControllerLink& link, std::chrono::steady_clock::time_point now)
@@ -59,4 +59,4 @@ HostRequest HostRequests::Next(const ControllerLink& link,
     return NothingToSend{};
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

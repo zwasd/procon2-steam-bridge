@@ -11,7 +11,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -154,4 +154,4 @@ SessionView SessionStatus::View() const
     return view_;
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

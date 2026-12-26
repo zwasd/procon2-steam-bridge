@@ -3,7 +3,7 @@
 #include <chrono>
 #include <optional>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // Decides when the host gets an input report: at once if the controller sent something new, and
@@ -43,4 +43,4 @@ class ReportSchedule
     std::optional<Clock::time_point> lastSent_; // When the input that was sent last arrived.
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

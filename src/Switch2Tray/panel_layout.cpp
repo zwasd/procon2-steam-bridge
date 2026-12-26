@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
@@ -81,12 +81,12 @@ class Builder
     PanelContent content_{.height = kGap};
 };
 
-TrayCommand CommandFor(TrayAction action, const ControllerView& controller)
+TrayCommand CommandFor(TrayAction action, const sessions::ControllerView& controller)
 {
     return {.action = action, .number = controller.number, .address = controller.address};
 }
 
-TrayColour ColourOf(const ControllerView& controller)
+TrayColour ColourOf(const sessions::ControllerView& controller)
 {
     if (HasLowBattery(controller))
     {
@@ -99,14 +99,14 @@ TrayColour ColourOf(const ControllerView& controller)
     return controller.session ? TrayColour::Amber : TrayColour::Grey;
 }
 
-bool IsWaiting(const ControllerView& controller)
+bool IsWaiting(const sessions::ControllerView& controller)
 {
     return controller.session && !controller.session->stopping &&
-           controller.session->state == SessionState::Waiting;
+           controller.session->state == sessions::SessionState::Waiting;
 }
 
 // One short line.
-std::string Summarise(const ControllerView& controller)
+std::string Summarise(const sessions::ControllerView& controller)
 {
     if (controller.session && IsWaiting(controller))
     {
@@ -118,31 +118,31 @@ std::string Summarise(const ControllerView& controller)
     return text;
 }
 
-std::string AddressTextOf(const ControllerView& controller)
+std::string AddressTextOf(const sessions::ControllerView& controller)
 {
     return bluetooth::FormatAddress(controller.address, bluetooth::AddressDisplay::Full);
 }
 
 // Tells controllers without a name apart.
-std::string NoteOf(const ControllerView& controller)
+std::string NoteOf(const sessions::ControllerView& controller)
 {
     return controller.name.empty() ? std::format("({})", AddressTextOf(controller)) : std::string();
 }
 
-std::optional<PanelBattery> BatteryOf(const ControllerView& controller)
+std::optional<PanelBattery> BatteryOf(const sessions::ControllerView& controller)
 {
     if (!controller.session || !IsConnected(controller) || !controller.session->power)
     {
         return std::nullopt;
     }
     const auto& power = *controller.session->power;
-    return PanelBattery{.percent = BatteryPercent(power),
+    return PanelBattery{.percent = sessions::BatteryPercent(power),
                         .charging = power.charging,
                         .low = HasLowBattery(controller)};
 }
 
 // Connects it, or shows more about one that is in use.
-std::optional<TrayCommand> RowCommand(const ControllerView& controller)
+std::optional<TrayCommand> RowCommand(const sessions::ControllerView& controller)
 {
     if (!controller.session)
     {
@@ -155,10 +155,10 @@ std::optional<TrayCommand> RowCommand(const ControllerView& controller)
     return CommandFor(TrayAction::OpenController, controller);
 }
 
-PanelItem MakeRow(const ControllerView& controller)
+PanelItem MakeRow(const sessions::ControllerView& controller)
 {
     return {.part = PanelPart::Row,
-            .text = DisplayName(controller),
+            .text = sessions::DisplayName(controller),
             .note = NoteOf(controller),
             .detail = Summarise(controller),
             .battery = BatteryOf(controller),
@@ -167,7 +167,7 @@ PanelItem MakeRow(const ControllerView& controller)
             .colour = ColourOf(controller)};
 }
 
-void AddProblem(Builder& builder, const ControllerView& controller)
+void AddProblem(Builder& builder, const sessions::ControllerView& controller)
 {
     if (controller.session && !controller.session->problem.empty())
     {
@@ -202,7 +202,7 @@ void AddMessage(Builder& builder, std::string_view message)
 }
 
 // Those that were connected before, or the others.
-void AddSection(Builder& builder, const ControllerManager::Overview& overview, bool saved)
+void AddSection(Builder& builder, const sessions::ControllerManager::Overview& overview, bool saved)
 {
     for (const auto& controller : overview.controllers)
     {
@@ -214,12 +214,12 @@ void AddSection(Builder& builder, const ControllerManager::Overview& overview, b
     }
 }
 
-bool HasAny(const ControllerManager::Overview& overview, bool saved)
+bool HasAny(const sessions::ControllerManager::Overview& overview, bool saved)
 {
-    return std::ranges::contains(overview.controllers, saved, &ControllerView::saved);
+    return std::ranges::contains(overview.controllers, saved, &sessions::ControllerView::saved);
 }
 
-void AddControllers(Builder& builder, const ControllerManager::Overview& overview)
+void AddControllers(Builder& builder, const sessions::ControllerManager::Overview& overview)
 {
     if (!overview.problem.empty())
     {
@@ -238,7 +238,7 @@ void AddControllers(Builder& builder, const ControllerManager::Overview& overvie
     }
     else
     {
-        const bool isSearching = overview.search != SearchState::Off;
+        const bool isSearching = overview.search != sessions::SearchState::Off;
         builder.Skip(kMargin);
         builder.AddText(PanelPart::CentredText,
                         isSearching
@@ -249,11 +249,12 @@ void AddControllers(Builder& builder, const ControllerManager::Overview& overvie
     }
 }
 
-void AddMainHeader(Builder& builder, const ControllerManager::Overview& overview)
+void AddMainHeader(Builder& builder, const sessions::ControllerManager::Overview& overview)
 {
     constexpr float kButtonLeft = kRight + kGap - kIconSize;
     constexpr float kProgressHeight = 3.0F;
-    const bool isSearching = !overview.bluetoothOff && overview.search != SearchState::Off;
+    const bool isSearching =
+        !overview.bluetoothOff && overview.search != sessions::SearchState::Off;
     builder.AddBeside({.part = PanelPart::Title, .text = "Controllers"}, kIconSize, kMargin,
                       kButtonLeft);
     if (!overview.bluetoothOff)
@@ -271,7 +272,8 @@ void AddMainHeader(Builder& builder, const ControllerManager::Overview& overview
     builder.Skip(kProgressHeight); // Always, so that nothing moves when the search ends.
 }
 
-PanelContent LayOutMain(const ControllerManager::Overview& overview, std::string_view message)
+PanelContent LayOutMain(const sessions::ControllerManager::Overview& overview,
+                        std::string_view message)
 {
     Builder builder;
     AddMainHeader(builder, overview);
@@ -313,10 +315,10 @@ void AddQuestion(Builder& builder, PanelItem question, std::string answer, TrayC
                 kCancelLeft, kRight + kGap);
 }
 
-void AddSavedController(Builder& builder, const ControllerView& controller,
+void AddSavedController(Builder& builder, const sessions::ControllerView& controller,
                         PanelPage::Question question)
 {
-    const auto name = DisplayName(controller);
+    const auto name = sessions::DisplayName(controller);
     switch (question)
     {
     case PanelPage::Question::Name:
@@ -355,8 +357,8 @@ void AddSavedController(Builder& builder, const ControllerView& controller,
     builder.Skip(kSettingsRowHeight - kSpace);
 }
 
-PanelContent LayOutSettings(const ControllerManager::Overview& overview, const PanelPage& page,
-                            std::string_view message, bool startsWithWindows)
+PanelContent LayOutSettings(const sessions::ControllerManager::Overview& overview,
+                            const PanelPage& page, std::string_view message, bool startsWithWindows)
 {
     Builder builder;
     AddHeader(builder, "Settings");
@@ -384,7 +386,7 @@ PanelContent LayOutSettings(const ControllerManager::Overview& overview, const P
     return builder.Finish();
 }
 
-void AddInformation(Builder& builder, const ControllerView& controller)
+void AddInformation(Builder& builder, const sessions::ControllerView& controller)
 {
     builder.AddText(IsWaiting(controller) ? PanelPart::Warning : PanelPart::FaintText,
                     Summarise(controller));
@@ -395,7 +397,8 @@ void AddInformation(Builder& builder, const ControllerView& controller)
         {
             const bool isLow = HasLowBattery(controller);
             builder.AddText(isLow ? PanelPart::Warning : PanelPart::FaintText,
-                            std::format("Battery: {}%{}{}", BatteryPercent(*session.power),
+                            std::format("Battery: {}%{}{}",
+                                        sessions::BatteryPercent(*session.power),
                                         session.power->charging ? ", charging" : "",
                                         isLow ? ". Charge it soon." : ""));
         }
@@ -407,11 +410,11 @@ void AddInformation(Builder& builder, const ControllerView& controller)
     builder.AddText(PanelPart::FaintText, "Address: " + AddressTextOf(controller));
 }
 
-PanelContent LayOutController(const ControllerView& controller, unsigned maximumVolume,
+PanelContent LayOutController(const sessions::ControllerView& controller, unsigned maximumVolume,
                               std::string_view message)
 {
     Builder builder;
-    AddHeader(builder, DisplayName(controller));
+    AddHeader(builder, sessions::DisplayName(controller));
     AddInformation(builder, controller);
     AddProblem(builder, controller);
     builder.AddLine();
@@ -421,7 +424,7 @@ PanelContent LayOutController(const ControllerView& controller, unsigned maximum
                  .on = WantsSound(controller)},
                 kControlHeight);
     if (controller.session && IsConnected(controller) &&
-        controller.session->sound == SoundState::NeedsHeadphones)
+        controller.session->sound == sessions::SoundState::NeedsHeadphones)
     {
         builder.AddText(PanelPart::FaintText, "Plug wired headphones into the controller.");
     }
@@ -489,10 +492,10 @@ PanelPage NextPage(PanelPage page, const TrayCommand& command)
     }
 }
 
-PanelPage KeepPage(PanelPage page, const ControllerManager::Overview& overview)
+PanelPage KeepPage(PanelPage page, const sessions::ControllerManager::Overview& overview)
 {
     const auto controller =
-        std::ranges::find(overview.controllers, page.address, &ControllerView::address);
+        std::ranges::find(overview.controllers, page.address, &sessions::ControllerView::address);
     const bool isListed = controller != overview.controllers.end();
     if (page.kind == PanelPage::Kind::Controller && !(isListed && controller->session))
     {
@@ -505,8 +508,8 @@ PanelPage KeepPage(PanelPage page, const ControllerManager::Overview& overview)
     return page;
 }
 
-PanelContent LayOutPanel(const ControllerManager::Overview& overview, const PanelPage& page,
-                         std::string_view message, bool startsWithWindows)
+PanelContent LayOutPanel(const sessions::ControllerManager::Overview& overview,
+                         const PanelPage& page, std::string_view message, bool startsWithWindows)
 {
     const auto shown = KeepPage(page, overview);
     if (shown.kind == PanelPage::Kind::Settings)
@@ -514,7 +517,7 @@ PanelContent LayOutPanel(const ControllerManager::Overview& overview, const Pane
         return LayOutSettings(overview, shown, message, startsWithWindows);
     }
     const auto controller =
-        std::ranges::find(overview.controllers, shown.address, &ControllerView::address);
+        std::ranges::find(overview.controllers, shown.address, &sessions::ControllerView::address);
     if (shown.kind == PanelPage::Kind::Controller && controller != overview.controllers.end())
     {
         return LayOutController(*controller, overview.maximumVolume, message);
@@ -592,4 +595,4 @@ unsigned SliderValueAt(const PanelItem& slider, float x)
     return static_cast<unsigned>(std::lround(part * static_cast<float>(slider.maximum)));
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

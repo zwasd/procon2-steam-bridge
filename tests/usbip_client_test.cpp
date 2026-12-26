@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -15,4 +15,4 @@ TEST(UsbipClientTest, AttachesOnceInLowLatencyModeFromThisPcOnly)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

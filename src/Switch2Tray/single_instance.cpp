@@ -5,7 +5,7 @@
 #include <optional>
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 
 std::optional<SingleInstance> SingleInstance::Acquire()
@@ -40,4 +40,4 @@ SingleInstance::SingleInstance(SingleInstance&& other) noexcept
 {
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

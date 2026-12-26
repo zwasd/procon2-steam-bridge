@@ -8,7 +8,7 @@
 #include <stop_token>
 #include <string>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // Shows the virtual controller to one client after another, until a stop is requested. If the
@@ -18,4 +18,4 @@ namespace switch2::emulation
                                                             ControllerLink& link,
                                                             const std::stop_token& stopToken);
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

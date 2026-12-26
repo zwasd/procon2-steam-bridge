@@ -25,7 +25,7 @@
 #include <utility>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -37,7 +37,7 @@ using Clock = std::chrono::steady_clock;
 constexpr auto kAttachTimeout = 2s;
 
 // False once the client has left.
-bool AnswerClient(const Socket& client, UsbipSession& session)
+bool AnswerClient(const Socket& client, emulation::UsbipSession& session)
 {
     std::array<char, 4096> buffer{};
     const auto received = client.Receive(buffer);
@@ -53,7 +53,7 @@ std::optional<Clock::time_point> NewestInput(const Options& options, const Contr
 }
 
 // Sends an input report if one is due. False once the client has left.
-bool SendReport(const Socket& client, UsbipSession& session, const Options& options,
+bool SendReport(const Socket& client, emulation::UsbipSession& session, const Options& options,
                 ControllerLink& link, ReportSchedule& schedule)
 {
     // Asked before the input itself. If more arrives in between, it is only sent again.
@@ -92,8 +92,8 @@ void Serve(const Socket& client, const Options& options, ControllerLink& link,
     {
         link.status.Warn("the connection to usbip-win2 may be slow or hang");
     }
-    const tools::FineTimer fineTimer;
-    UsbipSession session(options.number);
+    const common::FineTimer fineTimer;
+    emulation::UsbipSession session(options.number);
     if (const auto data = link.data.load(); data)
     {
         session.Controller().UseControllerData(data);
@@ -161,7 +161,7 @@ std::expected<void, std::string> ServeClients(const Socket& listener, const Opti
         }
         if (options.attach && schedule.TakeAttach())
         {
-            auto started = AttachProcess::Start(options.port, kBusId, !options.quiet);
+            auto started = AttachProcess::Start(options.port, emulation::kBusId, !options.quiet);
             if (!started)
             {
                 return std::unexpected(started.error());
@@ -189,4 +189,4 @@ std::expected<void, std::string> ServeClients(const Socket& listener, const Opti
     return {};
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

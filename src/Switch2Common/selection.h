@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::tools
+namespace switch2::common
 {
 
 // Identifies a controller by address, because its position in a scan can change.
@@ -46,4 +46,4 @@ using ReadyCheck = bool (*)(const bluetooth::DiscoveredController&,
     std::span<const bluetooth::DiscoveredController> found,
     const std::optional<DeviceSelector>& selector, std::uint64_t ownAddress = 0);
 
-} // namespace switch2::tools
+} // namespace switch2::common

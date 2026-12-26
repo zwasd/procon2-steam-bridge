@@ -2,7 +2,7 @@
 
 #include <windows.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 WakeEvent::WakeEvent() : handle_(CreateEventW(nullptr, FALSE, FALSE, nullptr)) {}
@@ -23,4 +23,4 @@ void WakeEvent::Signal() const
     }
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

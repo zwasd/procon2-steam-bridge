@@ -15,15 +15,15 @@
 #include <utility>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
 
-using Overview = ControllerManager::Overview;
+using Overview = sessions::ControllerManager::Overview;
 
 // The state, and what else is worth knowing while it is connected.
-std::string DescribeController(const ControllerView& controller)
+std::string DescribeController(const sessions::ControllerView& controller)
 {
     std::string text(DescribeState(controller));
     if (!controller.session || !IsConnected(controller))
@@ -33,13 +33,13 @@ std::string DescribeController(const ControllerView& controller)
     const auto& session = *controller.session;
     if (session.power)
     {
-        text += std::format(", Battery: {}%", BatteryPercent(*session.power));
+        text += std::format(", Battery: {}%", sessions::BatteryPercent(*session.power));
     }
-    if (session.sound == SoundState::On)
+    if (session.sound == sessions::SoundState::On)
     {
         text += ", sound on";
     }
-    else if (session.sound == SoundState::NeedsHeadphones)
+    else if (session.sound == sessions::SoundState::NeedsHeadphones)
     {
         text += ", plug in headphones";
     }
@@ -47,7 +47,7 @@ std::string DescribeController(const ControllerView& controller)
 }
 
 // In words, and without the exact value, because a menu has no slider.
-TrayItem MakeVolumeItem(const ControllerView& controller, unsigned maximum)
+TrayItem MakeVolumeItem(const sessions::ControllerView& controller, unsigned maximum)
 {
     TrayItem item{.text = "Headphone volume"};
     const auto add = [&](std::string text, unsigned from, unsigned to, unsigned volume) {
@@ -67,7 +67,7 @@ TrayItem MakeVolumeItem(const ControllerView& controller, unsigned maximum)
     return item;
 }
 
-TrayItem MakeControllerItem(const ControllerView& controller, unsigned maximumVolume,
+TrayItem MakeControllerItem(const sessions::ControllerView& controller, unsigned maximumVolume,
                             bool bluetoothOff)
 {
     const auto command = [&controller](TrayAction action) {
@@ -75,7 +75,7 @@ TrayItem MakeControllerItem(const ControllerView& controller, unsigned maximumVo
             .action = action, .number = controller.number, .address = controller.address};
     };
     TrayItem item{.text = std::format(
-                      "{}   {}   {}", DisplayName(controller),
+                      "{}   {}   {}", sessions::DisplayName(controller),
                       bluetooth::FormatAddress(controller.address, bluetooth::AddressDisplay::Full),
                       DescribeController(controller)),
                   .checked = IsConnected(controller)};
@@ -92,7 +92,7 @@ TrayItem MakeControllerItem(const ControllerView& controller, unsigned maximumVo
     }
     else if (!controller.session->stopping)
     {
-        const bool isWaiting = controller.session->state == SessionState::Waiting;
+        const bool isWaiting = controller.session->state == sessions::SessionState::Waiting;
         item.submenu.push_back({.text = isWaiting ? "Stop waiting" : "Disconnect",
                                 .command = command(TrayAction::Toggle)});
     }
@@ -108,37 +108,38 @@ TrayItem MakeControllerItem(const ControllerView& controller, unsigned maximumVo
 
 } // namespace
 
-bool IsConnected(const ControllerView& controller)
+bool IsConnected(const sessions::ControllerView& controller)
 {
-    return controller.session && controller.session->state == SessionState::Connected &&
+    return controller.session && controller.session->state == sessions::SessionState::Connected &&
            !controller.session->stopping;
 }
 
-bool WantsSound(const ControllerView& controller)
+bool WantsSound(const sessions::ControllerView& controller)
 {
     // While connected it goes off by itself if it fails.
     return controller.session && IsConnected(controller)
-               ? controller.session->sound != SoundState::Off
+               ? controller.session->sound != sessions::SoundState::Off
                : controller.sound;
 }
 
-bool HasLowBattery(const ControllerView& controller)
+bool HasLowBattery(const sessions::ControllerView& controller)
 {
     const auto& session = controller.session;
-    return session && IsConnected(controller) && session->power && IsBatteryLow(*session->power);
+    return session && IsConnected(controller) && session->power &&
+           sessions::IsBatteryLow(*session->power);
 }
 
-std::string_view DescribeState(const ControllerView& controller)
+std::string_view DescribeState(const sessions::ControllerView& controller)
 {
     if (!controller.session)
     {
         switch (controller.presence)
         {
-        case Presence::Ready:
+        case sessions::Presence::Ready:
             return "ready";
-        case Presence::LooksForAnother:
+        case sessions::Presence::LooksForAnother:
             return "looking for another console or PC";
-        case Presence::Away:
+        case sessions::Presence::Away:
             break;
         }
         return "not connected";
@@ -149,11 +150,11 @@ std::string_view DescribeState(const ControllerView& controller)
     }
     switch (controller.session->state)
     {
-    case SessionState::Connected:
+    case sessions::SessionState::Connected:
         return controller.session->attached ? "connected" : "connected, but not in Steam yet";
-    case SessionState::Connecting:
+    case sessions::SessionState::Connecting:
         return "connecting";
-    case SessionState::Waiting:
+    case sessions::SessionState::Waiting:
         break;
     }
     return "waiting: hold its sync button";
@@ -194,7 +195,7 @@ std::vector<TrayItem> MakeTrayMenu(const Overview& overview, bool startsWithWind
     {
         items.push_back({.text = "Search for controllers",
                          .command = TrayCommand{.action = TrayAction::ToggleSearch},
-                         .checked = overview.search != SearchState::Off});
+                         .checked = overview.search != sessions::SearchState::Off});
     }
     items.push_back({.text = "Start with Windows",
                      .command = TrayCommand{.action = TrayAction::ToggleStartup},
@@ -235,12 +236,12 @@ std::string MakeTooltip(const Overview& overview)
     {
         if (controller.session)
         {
-            text +=
-                std::format("\n{}: {}", DisplayName(controller), DescribeController(controller));
+            text += std::format("\n{}: {}", sessions::DisplayName(controller),
+                                DescribeController(controller));
             any = true;
         }
     }
     return any ? text : text + "\nNo controller connected";
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

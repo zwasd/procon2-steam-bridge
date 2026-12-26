@@ -9,7 +9,7 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -154,4 +154,4 @@ TEST(WantedControllersTest, WaitsUntilTheControllerIsReady)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

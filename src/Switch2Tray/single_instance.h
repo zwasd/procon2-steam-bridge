@@ -3,7 +3,7 @@
 #include <optional>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 
 inline constexpr std::string_view kAlreadyRunning =
@@ -26,4 +26,4 @@ class SingleInstance
     void* mutex_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

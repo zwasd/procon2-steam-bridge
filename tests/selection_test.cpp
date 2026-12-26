@@ -11,7 +11,7 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::tools
+namespace switch2::common
 {
 namespace
 {
@@ -171,4 +171,4 @@ TEST(SelectionTest, WaitsForOtherControllersWhenNoneIsChosen)
 }
 
 } // namespace
-} // namespace switch2::tools
+} // namespace switch2::common

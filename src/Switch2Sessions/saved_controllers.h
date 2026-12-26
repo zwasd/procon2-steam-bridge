@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 inline constexpr unsigned kMaximumControllers = 9; // One key for each.
@@ -52,4 +52,4 @@ inline constexpr std::size_t kMaximumNameLength = 90; // Bytes of UTF-8. At leas
 [[nodiscard]] std::expected<void, std::string> SaveControllers(
     std::span<const SavedController> controllers);
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

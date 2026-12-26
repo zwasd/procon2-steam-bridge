@@ -19,7 +19,7 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -40,7 +40,7 @@ struct Session
         command[1] = std::byte{0x91};
         command[3] = std::byte{0x0D};
         command[5] = std::byte{8};
-        started = controller.HandleOut(kCommandEndpoint, command);
+        started = controller.HandleOut(emulation::kCommandEndpoint, command);
     }
 
     // The next report, or an empty one if the host should wait.
@@ -53,7 +53,7 @@ struct Session
                    : std::vector<std::byte>{};
     }
 
-    VirtualController controller;
+    emulation::VirtualController controller;
     ControllerLink link;
     bool started{};
 };
@@ -217,4 +217,4 @@ TEST(HostRequestsTest, SwitchesReportOnceInNativeMode)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

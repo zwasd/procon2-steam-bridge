@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -63,7 +63,7 @@ std::optional<SavedController> ParseLine(std::string_view line)
     {
         return std::nullopt; // Nothing but the suffix followed the number.
     }
-    const auto device = tools::ParseDeviceSelector(line.substr(2));
+    const auto device = common::ParseDeviceSelector(line.substr(2));
     if (!device || device->lastByteOnly || device->address == 0)
     {
         return std::nullopt;
@@ -182,4 +182,4 @@ std::expected<void, std::string> SaveControllers(std::span<const SavedController
         });
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

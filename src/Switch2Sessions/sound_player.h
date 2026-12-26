@@ -10,7 +10,7 @@
 #include <stop_token>
 #include <thread>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // While this exists, sends the PC's sound to the controller's headphone jack. Create it after
@@ -42,4 +42,4 @@ class SoundPlayer
     std::jthread sender_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

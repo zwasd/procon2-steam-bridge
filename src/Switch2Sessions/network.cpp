@@ -12,7 +12,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -140,4 +140,4 @@ std::expected<Socket, std::string> Listen(std::uint16_t port)
     return listener;
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

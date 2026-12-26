@@ -4,7 +4,7 @@
 
 #include <optional>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -48,4 +48,4 @@ bool BatteryWarning::Update(const std::optional<protocol::PowerState>& power)
     return true;
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

@@ -8,7 +8,7 @@
 #include <string>
 #include <system_error>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
@@ -78,4 +78,4 @@ std::expected<void, std::string> SetStartsWithWindows(bool on)
     return {};
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

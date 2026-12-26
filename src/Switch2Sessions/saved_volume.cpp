@@ -8,7 +8,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -43,4 +43,4 @@ unsigned LoadVolume(unsigned maximum, unsigned otherwise)
     return ParseVolume(**text, maximum).value_or(otherwise);
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

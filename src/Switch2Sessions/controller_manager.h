@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // Tells the user something outside this program's window, if it has one.
@@ -66,4 +66,4 @@ class ControllerManager
     std::unique_ptr<Impl> impl_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

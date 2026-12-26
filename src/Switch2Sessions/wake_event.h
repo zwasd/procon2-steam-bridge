@@ -1,6 +1,6 @@
 #pragma once
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // Lets one thread wake another that waits. A signal is kept until a wait uses it up.
@@ -25,4 +25,4 @@ class WakeEvent
     void* handle_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

@@ -10,7 +10,7 @@
 #include <optional>
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 void WantedControllers::SetOwnAddress(std::uint64_t address)
@@ -37,7 +37,7 @@ bool WantedControllers::Report(const bluetooth::DiscoveredController& controller
     const std::scoped_lock lock(mutex_);
     const auto wanted = wanted_.find(controller.address);
     if (wanted == wanted_.end() || wanted->second ||
-        !tools::IsProControllerReady(controller, std::nullopt, ownAddress_))
+        !common::IsProControllerReady(controller, std::nullopt, ownAddress_))
     {
         return false;
     }
@@ -106,4 +106,4 @@ void WantedControllers::Release(std::uint64_t address)
     connected_.erase(address);
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

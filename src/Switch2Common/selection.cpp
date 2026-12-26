@@ -19,7 +19,7 @@
 #include <system_error>
 #include <vector>
 
-namespace switch2::tools
+namespace switch2::common
 {
 namespace
 {
@@ -152,4 +152,4 @@ std::expected<DiscoveredController, std::string> ChooseController(
     return matching.front();
 }
 
-} // namespace switch2::tools
+} // namespace switch2::common

@@ -5,7 +5,7 @@
 #include <expected>
 #include <string>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 
 inline constexpr const wchar_t* kTrayWindowClass = L"Switch2WindowsTray";
@@ -16,4 +16,4 @@ inline constexpr UINT kOpenPanelMessage = WM_APP + 2;
 // because Windows Terminal would not let a program hide it. The error is a message for the user.
 [[nodiscard]] std::expected<void, std::string> RunTray(HINSTANCE program, bool openPanel);
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

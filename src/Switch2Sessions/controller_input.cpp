@@ -39,7 +39,7 @@
 #include <variant>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -47,7 +47,7 @@ namespace
 using namespace std::chrono_literals;
 using bluetooth::BluetoothError;
 using bluetooth::ControllerConnection;
-using tools::Describe;
+using common::Describe;
 
 constexpr auto kRetryDelay = 2s;
 constexpr auto kPowerInterval = 60s;
@@ -116,7 +116,7 @@ void StartMotion(ControllerConnection& connection, core::MotionTracker& tracker,
 class ControllerInput
 {
   public:
-    ControllerInput(std::stop_token stopToken, const std::optional<tools::DeviceSelector>& device,
+    ControllerInput(std::stop_token stopToken, const std::optional<common::DeviceSelector>& device,
                     InputMode mode, std::shared_ptr<ControllerLink> link, ControllerSource source)
         : stopToken_(std::move(stopToken)), device_(device), mode_(mode), link_(std::move(link)),
           source_(std::move(source))
@@ -145,7 +145,7 @@ class ControllerInput
     void WaitBeforeRetry() const;
 
     std::stop_token stopToken_;
-    std::optional<tools::DeviceSelector> device_;
+    std::optional<common::DeviceSelector> device_;
     InputMode mode_;
     std::shared_ptr<ControllerLink> link_;
     ControllerSource source_;
@@ -155,12 +155,12 @@ class ControllerInput
 
 // Empty if no controller was ready during this scan.
 std::expected<std::optional<bluetooth::DiscoveredController>, std::string> ScanOnce(
-    const std::stop_token& stopToken, const std::optional<tools::DeviceSelector>& device)
+    const std::stop_token& stopToken, const std::optional<common::DeviceSelector>& device)
 {
     // Asked each time, because the user can turn Bluetooth on or change the adapter.
     const std::uint64_t ownAddress = bluetooth::AdapterAddress().value_or(0);
     const auto found = bluetooth::ScanForControllers(
-        tools::ScanUntilReady(tools::IsProControllerReady, device, ownAddress), stopToken);
+        common::ScanUntilReady(common::IsProControllerReady, device, ownAddress), stopToken);
     if (!found)
     {
         return std::unexpected(Describe(found.error()));
@@ -168,7 +168,7 @@ std::expected<std::optional<bluetooth::DiscoveredController>, std::string> ScanO
     std::vector<bluetooth::DiscoveredController> ready;
     for (const auto& controller : found->controllers)
     {
-        if (tools::IsProControllerReady(controller, device, ownAddress))
+        if (common::IsProControllerReady(controller, device, ownAddress))
         {
             ready.push_back(controller);
         }
@@ -177,7 +177,7 @@ std::expected<std::optional<bluetooth::DiscoveredController>, std::string> ScanO
     {
         return std::nullopt;
     }
-    return tools::ChooseController(ready, device, ownAddress).transform([](const auto& chosen) {
+    return common::ChooseController(ready, device, ownAddress).transform([](const auto& chosen) {
         return std::optional(chosen);
     });
 }
@@ -197,8 +197,9 @@ std::expected<void, BluetoothError> ControllerInput::StartRebuilt(
             {
                 if (calibration)
                 {
-                    state->leftStick = ScaleStick(state->leftStick, calibration->left);
-                    state->rightStick = ScaleStick(state->rightStick, calibration->right);
+                    state->leftStick = emulation::ScaleStick(state->leftStick, calibration->left);
+                    state->rightStick =
+                        emulation::ScaleStick(state->rightStick, calibration->right);
                 }
                 link->status.CountReport(state->batteryMillivolts, report.receivedAt);
                 tracker->Add(state->motion);
@@ -378,7 +379,7 @@ std::expected<void, std::string> ControllerInput::Use(
     link_->status.SetState(SessionState::Connected);
     source_.connected();
     // From now on accept only this one. Another nearby must not take over if the link is lost.
-    device_ = tools::DeviceSelector{.address = controller.address, .lastByteOnly = false};
+    device_ = common::DeviceSelector{.address = controller.address, .lastByteOnly = false};
     const auto followed = FollowHost(*connection, kind);
     const bool lost = connection->WasDisconnected();
     connection->StopInput();
@@ -441,7 +442,7 @@ ControllerSource OwnScan()
 }
 
 std::expected<void, std::string> RunControllerInput(
-    const std::stop_token& stopToken, const std::optional<tools::DeviceSelector>& device,
+    const std::stop_token& stopToken, const std::optional<common::DeviceSelector>& device,
     InputMode mode, const std::shared_ptr<ControllerLink>& link, ControllerSource source)
 {
     std::expected<void, std::string> result;
@@ -464,4 +465,4 @@ std::expected<void, std::string> RunControllerInput(
     return result;
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

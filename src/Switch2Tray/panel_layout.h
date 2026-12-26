@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 
 // What is where in the panel that opens from the tray icon. Nothing here uses Windows, so that it
@@ -115,10 +115,11 @@ struct PanelPage
 // The page after the user picked `command`.
 [[nodiscard]] PanelPage NextPage(PanelPage page, const TrayCommand& command);
 // The same page, or without what is about a controller that is gone or no longer in use.
-[[nodiscard]] PanelPage KeepPage(PanelPage page, const ControllerManager::Overview& overview);
+[[nodiscard]] PanelPage KeepPage(PanelPage page,
+                                 const sessions::ControllerManager::Overview& overview);
 
 // `message` is the result of what the user did last, or empty.
-[[nodiscard]] PanelContent LayOutPanel(const ControllerManager::Overview& overview,
+[[nodiscard]] PanelContent LayOutPanel(const sessions::ControllerManager::Overview& overview,
                                        const PanelPage& page, std::string_view message,
                                        bool startsWithWindows);
 
@@ -143,4 +144,4 @@ struct PanelRange
 [[nodiscard]] PanelRange RangeOf(const PanelItem& slider);
 [[nodiscard]] unsigned SliderValueAt(const PanelItem& slider, float x);
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

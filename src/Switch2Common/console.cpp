@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace switch2::tools
+namespace switch2::common
 {
 namespace
 {
@@ -73,4 +73,4 @@ int RunMain(std::span<char* const> programArguments,
     return 1;
 }
 
-} // namespace switch2::tools
+} // namespace switch2::common

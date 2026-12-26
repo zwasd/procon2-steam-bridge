@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
@@ -78,4 +78,4 @@ std::vector<std::uint32_t> DrawTrayPicture(TrayColour colour, unsigned size)
     return pixels;
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

@@ -11,7 +11,7 @@
 #include <optional>
 #include <variant>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 struct SetLights
@@ -65,4 +65,4 @@ class HostRequests
     bool playsSound_{};
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

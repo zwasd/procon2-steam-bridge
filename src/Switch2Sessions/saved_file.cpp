@@ -15,7 +15,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -90,4 +90,4 @@ std::expected<void, std::string> WriteSavedFile(std::wstring_view name, std::str
     return {};
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

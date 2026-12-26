@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
@@ -15,4 +15,4 @@ TEST(StartupTest, PutsTheProgramInQuotes)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::tray

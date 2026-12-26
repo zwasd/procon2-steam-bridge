@@ -9,7 +9,7 @@
 #include <optional>
 #include <set>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 enum class SearchState : std::uint8_t
@@ -68,4 +68,4 @@ class WantedControllers
     std::optional<Clock::time_point> searchEnd_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

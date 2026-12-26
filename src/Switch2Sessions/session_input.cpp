@@ -16,7 +16,7 @@
 #include <numbers>
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 core::ControllerState DemoState(std::chrono::steady_clock::duration elapsed)
@@ -32,7 +32,7 @@ core::ControllerState DemoState(std::chrono::steady_clock::duration elapsed)
     const bool pressed = milliseconds % 500 < 250;
     const double angle = static_cast<double>(milliseconds % 4000) / 4000.0 * 2.0 * std::numbers::pi;
     const auto position = [](double value) {
-        return static_cast<std::uint16_t>(kStickCentre + std::lround(1400.0 * value));
+        return static_cast<std::uint16_t>(emulation::kStickCentre + std::lround(1400.0 * value));
     };
 
     protocol::CommonInputReport state;
@@ -59,8 +59,8 @@ bool IsControllerConnected(const Options& options, const ControllerLink& link,
     return link.data.load() != nullptr && !link.reports.IsSilent(now);
 }
 
-bool PrepareReport(VirtualController& controller, const Options& options, ControllerLink& link,
-                   std::chrono::steady_clock::time_point start,
+bool PrepareReport(emulation::VirtualController& controller, const Options& options,
+                   ControllerLink& link, std::chrono::steady_clock::time_point start,
                    std::chrono::steady_clock::time_point now)
 {
     if (options.demo)
@@ -93,7 +93,7 @@ bool PrepareReport(VirtualController& controller, const Options& options, Contro
     return link.reports.IsSilent(now);
 }
 
-void CopyRequests(VirtualController& controller, ControllerLink& link,
+void CopyRequests(emulation::VirtualController& controller, ControllerLink& link,
                   std::chrono::steady_clock::time_point now)
 {
     if (const auto wanted = controller.TakeRumble(); wanted)
@@ -107,4 +107,4 @@ void CopyRequests(VirtualController& controller, ControllerLink& link,
     }
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

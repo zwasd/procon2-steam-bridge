@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 inline constexpr SOCKET kNoSocket = INVALID_SOCKET;
@@ -107,4 +107,4 @@ class Winsock
 // Accepts connections from this PC only.
 [[nodiscard]] std::expected<Socket, std::string> Listen(std::uint16_t port);
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

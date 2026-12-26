@@ -4,7 +4,7 @@
 
 #include <optional>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // The controller only tells ten levels apart, so this moves in steps of about 11.
@@ -26,4 +26,4 @@ class BatteryWarning
     std::optional<unsigned> warnedLevel_; // The lowest level that the user was told about.
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

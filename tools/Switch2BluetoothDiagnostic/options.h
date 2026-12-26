@@ -31,7 +31,7 @@ struct Options
 {
     Command command{Command::Help};
     std::chrono::seconds duration{}; // How long to scan or capture.
-    std::optional<tools::DeviceSelector> device;
+    std::optional<common::DeviceSelector> device;
     protocol::InputReportKind report{protocol::InputReportKind::Common};
     std::filesystem::path output; // Empty: choose a name from the current time.
     bool motion{};

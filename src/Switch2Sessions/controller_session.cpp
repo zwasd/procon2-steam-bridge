@@ -15,7 +15,7 @@
 #include <thread>
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 std::expected<std::unique_ptr<ControllerSession>, std::string> ControllerSession::Start(
@@ -31,7 +31,7 @@ std::expected<std::unique_ptr<ControllerSession>, std::string> ControllerSession
                           .bluetooth = true,
                           .attach = true,
                           .device =
-                              tools::DeviceSelector{.address = address, .lastByteOnly = false},
+                              common::DeviceSelector{.address = address, .lastByteOnly = false},
                           .quiet = true,
                           .number = number};
     // The constructor is private, which std::make_unique cannot use.
@@ -112,4 +112,4 @@ void ControllerSession::SetVolume(unsigned volume)
     link_->volume = volume;
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 
 // Port 3240 is the usual one, but usbipd-win may already be using it.
@@ -59,7 +59,7 @@ struct Options
     bool attach{};
     bool sound{};
     InputMode mode{InputMode::Rebuilt};
-    std::optional<tools::DeviceSelector> device;
+    std::optional<common::DeviceSelector> device;
     bool help{};
     bool quiet{};       // The tray shows what happens, so print nothing.
     unsigned number{1}; // Gives each controller its own serial number.
@@ -69,4 +69,4 @@ struct Options
 [[nodiscard]] std::expected<Options, std::string> ParseOptions(
     std::span<const std::string_view> arguments);
 
-} // namespace switch2::emulation
+} // namespace switch2::sessions

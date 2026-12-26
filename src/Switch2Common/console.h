@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace switch2::tools
+namespace switch2::common
 {
 
 // Stops the whole program. HandleCtrlC makes Ctrl+C request it.
@@ -24,4 +24,4 @@ void HandleCtrlC();
 [[nodiscard]] int RunMain(std::span<char* const> programArguments,
                           int (*run)(std::span<const std::string_view> arguments)) noexcept;
 
-} // namespace switch2::tools
+} // namespace switch2::common

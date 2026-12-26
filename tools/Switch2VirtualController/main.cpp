@@ -23,13 +23,13 @@
 #include <thread>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::cli
 {
 namespace
 {
 
-using tools::HandleCtrlC;
-using tools::StopSource;
+using common::HandleCtrlC;
+using common::StopSource;
 
 // Ends the Bluetooth thread even if an exception ends the server.
 class StopOnExit
@@ -46,41 +46,43 @@ class StopOnExit
     StopOnExit& operator=(StopOnExit&&) = delete;
 };
 
-unsigned VolumeFor(const Options& options)
+unsigned VolumeFor(const sessions::Options& options)
 {
-    const auto saved = LoadControllers().value_or(std::vector<SavedController>{});
-    const auto found = std::ranges::find_if(saved, [&options](const SavedController& controller) {
-        return options.device && controller.address == options.device->address;
-    });
+    const auto saved =
+        sessions::LoadControllers().value_or(std::vector<sessions::SavedController>{});
+    const auto found =
+        std::ranges::find_if(saved, [&options](const sessions::SavedController& controller) {
+            return options.device && controller.address == options.device->address;
+        });
     if (found != saved.end() && found->volume)
     {
         return *found->volume;
     }
-    return LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume);
+    return sessions::LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume);
 }
 
-std::expected<void, std::string> Run(const Options& options)
+std::expected<void, std::string> Run(const sessions::Options& options)
 {
     if (options.attach)
     {
-        if (const auto client = FindUsbipClient(); !client)
+        if (const auto client = sessions::FindUsbipClient(); !client)
         {
             return std::unexpected(client.error());
         }
     }
-    const Winsock winsock;
+    const sessions::Winsock winsock;
     if (!winsock.IsReady())
     {
         return std::unexpected("Windows networking is unavailable");
     }
-    const auto listener = Listen(options.port);
+    const auto listener = sessions::Listen(options.port);
     if (!listener)
     {
         return std::unexpected(listener.error());
     }
     std::println("Listening on 127.0.0.1:{}, device {}. Press Ctrl+C to stop.", options.port,
-                 kBusId);
-    const auto link = std::make_shared<ControllerLink>();
+                 emulation::kBusId);
+    const auto link = std::make_shared<sessions::ControllerLink>();
     link->status.PrintMessages();
     link->wantsSound = options.sound;
     link->volume = VolumeFor(options);
@@ -89,14 +91,15 @@ std::expected<void, std::string> Run(const Options& options)
     if (options.bluetooth)
     {
         bluetoothThread = std::jthread([&options, &bluetoothResult, link] {
-            bluetoothResult = RunControllerInput(StopSource().get_token(), options.device,
-                                                 options.mode, link, OwnScan());
+            bluetoothResult = sessions::RunControllerInput(StopSource().get_token(), options.device,
+                                                           options.mode, link, sessions::OwnScan());
             // Without a controller there is nothing to serve, so do not carry on.
             StopSource().request_stop();
         });
     }
     const StopOnExit stopOnExit; // Destroyed before the thread, which waits for this.
-    if (const auto served = ServeClients(*listener, options, *link, StopSource().get_token());
+    if (const auto served =
+            sessions::ServeClients(*listener, options, *link, StopSource().get_token());
         !served)
     {
         return served;
@@ -111,15 +114,15 @@ std::expected<void, std::string> Run(const Options& options)
 
 int RunFromArguments(std::span<const std::string_view> arguments)
 {
-    const auto options = ParseOptions(arguments);
+    const auto options = sessions::ParseOptions(arguments);
     if (!options)
     {
-        std::println(stderr, "Error: {}\n\n{}", options.error(), kUsage);
+        std::println(stderr, "Error: {}\n\n{}", options.error(), sessions::kUsage);
         return 2;
     }
     if (options->help || arguments.empty())
     {
-        std::print("{}", kUsage);
+        std::print("{}", sessions::kUsage);
         return 0;
     }
     HandleCtrlC();
@@ -132,12 +135,12 @@ int RunFromArguments(std::span<const std::string_view> arguments)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::cli
 
 int main(int argc, char* argv[])
 {
     // Otherwise a log file stays empty until the program ends. Without this it still works.
     static_cast<void>(std::setvbuf(stdout, nullptr, _IONBF, 0));
-    return switch2::tools::RunMain(std::span(argv, static_cast<std::size_t>(argc)),
-                                   switch2::emulation::RunFromArguments);
+    return switch2::common::RunMain(std::span(argv, static_cast<std::size_t>(argc)),
+                                    switch2::cli::RunFromArguments);
 }
