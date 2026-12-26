@@ -219,10 +219,39 @@ std::vector<SavedController> ControllerList::Saved() const
     return saved;
 }
 
+Presence ControllerList::PresenceOf(const Entry& entry, std::uint64_t ownAddress,
+                                    Clock::time_point now)
+{
+    if (!entry.seen || now - entry.lastSeen > kReadyTime)
+    {
+        return Presence::Away;
+    }
+    return tools::IsReadyToConnect(*entry.seen, std::nullopt, ownAddress)
+               ? Presence::Ready
+               : Presence::LooksForAnother;
+}
+
+std::vector<ControllerView> ControllerList::View(std::uint64_t ownAddress,
+                                                 Clock::time_point now) const
+{
+    std::vector<ControllerView> view;
+    for (unsigned number = 1; number <= entries_.size(); ++number)
+    {
+        if (const auto& entry = entries_.at(number - 1); entry)
+        {
+            view.push_back({.number = number,
+                            .address = entry->address,
+                            .presence = PresenceOf(*entry, ownAddress, now),
+                            .session = entry->session});
+        }
+    }
+    return view;
+}
+
 std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
                                         const Surroundings& surroundings, Clock::time_point now)
 {
-    const bool isNearby = entry.seen && now - entry.lastSeen <= kReadyTime;
+    const auto presence = PresenceOf(entry, surroundings.ownAddress, now);
     // Without a search it could be nearby, but nothing would have noticed.
     const bool isSearching = surroundings.search != SearchState::Off;
     Appearance look{
@@ -231,12 +260,11 @@ std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
     {
         look = Describe(*entry.session, now);
     }
-    else if (isNearby &&
-             tools::IsReadyToConnect(*entry.seen, std::nullopt, surroundings.ownAddress))
+    else if (presence == Presence::Ready)
     {
         look = {.colour = kPlain, .mark = kEmptyDot, .text = "ready"};
     }
-    else if (isNearby)
+    else if (presence == Presence::LooksForAnother)
     {
         look.text = "looking for another console or PC";
     }
@@ -244,7 +272,7 @@ std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
         std::format("  {}  {}{} {}  {}{}", number, look.colour, look.mark,
                     bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
                     look.text, kPlain);
-    if (isNearby && !entry.session)
+    if (entry.seen && presence != Presence::Away && !entry.session)
     {
         text += std::format(", {}", DescribeSignal(entry.seen->signalStrengthDbm));
     }

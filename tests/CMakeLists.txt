@@ -30,6 +30,7 @@ add_executable(Switch2Tests
     sound_file_test.cpp
     sound_test.cpp
     stick_calibration_test.cpp
+    tray_menu_test.cpp
     usbip_client_test.cpp
     usbip_session_test.cpp
     virtual_controller_test.cpp

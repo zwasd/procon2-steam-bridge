@@ -1,46 +1,27 @@
 #include "menu.h"
 
-#include "battery_warning.h"
 #include "console.h"
-#include "controller_input.h"
 #include "controller_list.h"
-#include "controller_session.h"
-#include "network.h"
+#include "controller_manager.h"
 #include "notification.h"
-#include "saved_controllers.h"
-#include "saved_volume.h"
-#include "session_status.h"
-#include "usbip_client.h"
-#include "wanted_controllers.h"
+#include "single_instance.h"
 
 #include "switch2/audio/volume.h"
-#include "switch2/bluetooth/scanner.h"
-#include "switch2/bluetooth/types.h"
 
 #include <windows.h>
 
-#include <winrt/base.h>
-
 #include <conio.h>
 
-#include <algorithm>
-#include <array>
 #include <chrono>
-#include <cstdint>
 #include <cstdio>
-#include <exception>
 #include <expected>
 #include <format>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <print>
-#include <span>
-#include <stop_token>
 #include <string>
 #include <thread>
 #include <utility>
-#include <vector>
 
 namespace switch2::emulation
 {
@@ -48,106 +29,6 @@ namespace
 {
 
 using namespace std::chrono_literals;
-using Clock = std::chrono::steady_clock;
-
-// Shared between the scanning thread, Windows' callbacks, the sessions and the menu.
-struct Shared
-{
-    explicit Shared(std::span<const SavedController> saved) : list(saved) {}
-
-    WantedControllers wanted; // Has its own lock.
-    std::mutex mutex;         // For the rest.
-    ControllerList list;
-    std::uint64_t ownAddress{};
-    std::string problem;
-};
-
-void SetProblem(Shared& shared, std::string problem)
-{
-    const std::scoped_lock lock(shared.mutex);
-    shared.problem = std::move(problem);
-}
-
-void UpdateOwnAddress(Shared& shared)
-{
-    const std::uint64_t address = bluetooth::AdapterAddress().value_or(0);
-    shared.wanted.SetOwnAddress(address);
-    const std::scoped_lock lock(shared.mutex);
-    shared.ownAddress = address;
-}
-
-// Repeats short scans while one is needed, so that turning Bluetooth on or changing the adapter is
-// noticed.
-void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shared>& shared)
-{
-    winrt::init_apartment();
-    while (!stopToken.stop_requested())
-    {
-        if (!shared->wanted.NeedsScan(Clock::now()))
-        {
-            std::this_thread::sleep_for(50ms);
-            continue;
-        }
-        UpdateOwnAddress(*shared);
-        const auto found = bluetooth::ScanForControllers(
-            {.duration = 30s,
-             .onAdvertisement =
-                 [shared](const bluetooth::DiscoveredController& controller) {
-                     {
-                         const std::scoped_lock lock(shared->mutex);
-                         shared->list.Add(controller, Clock::now());
-                         shared->problem.clear();
-                     }
-                     return shared->wanted.Report(controller);
-                 },
-             .isNeeded = [shared] { return shared->wanted.NeedsScan(Clock::now()); }},
-            stopToken);
-        SetProblem(*shared, found ? std::string() : tools::Describe(found.error()));
-        const auto retry = Clock::now() + (found ? 0s : 2s);
-        while (!stopToken.stop_requested() && Clock::now() < retry)
-        {
-            std::this_thread::sleep_for(50ms);
-        }
-    }
-}
-
-// An exception must not leave the thread, because that would end the program.
-void Scan(const std::stop_token& stopToken, const std::shared_ptr<Shared>& shared)
-{
-    try
-    {
-        ScanRepeatedly(stopToken, shared);
-    }
-    catch (const winrt::hresult_error& error)
-    {
-        SetProblem(*shared, "Bluetooth stopped, so restart this program: " +
-                                winrt::to_string(error.message()));
-    }
-    catch (const std::exception& error)
-    {
-        SetProblem(*shared,
-                   std::string("Bluetooth stopped, so restart this program: ") + error.what());
-    }
-}
-
-ControllerSource SharedScan(const std::shared_ptr<Shared>& shared, std::uint64_t address)
-{
-    return {.find = [shared, address](const std::stop_token& stopToken, const auto& /*device*/)
-                -> std::expected<std::optional<bluetooth::DiscoveredController>, std::string> {
-                while (!stopToken.stop_requested())
-                {
-                    if (auto found = shared->wanted.Find(address); found)
-                    {
-                        return found;
-                    }
-                    std::this_thread::sleep_for(50ms);
-                }
-                shared->wanted.Release(address);
-                return std::nullopt;
-            },
-            .connected = [shared, address] { shared->wanted.SetConnected(address); },
-            .ended = [shared, address] { shared->wanted.Release(address); }};
-}
 
 // Lets the menu redraw the page in place, and puts the window back as it was.
 class MenuScreen
@@ -225,50 +106,30 @@ std::optional<int> ReadKey()
 class Menu
 {
   public:
-    Menu(std::shared_ptr<Shared> shared, std::string message)
-        : shared_(std::move(shared)), message_(std::move(message))
-    {
-    }
+    // Uses `manager` for as long as this exists.
+    explicit Menu(ControllerManager& manager) : manager_(&manager) {}
 
     // False if the user wants to quit.
     [[nodiscard]] bool HandleKey(int key);
-    // Notices what the sessions did.
     void Update();
     [[nodiscard]] std::string Format() const;
-    // Starts disconnecting them all. The destructor waits for that.
-    void StopAll();
 
   private:
     void UseNumber(unsigned number, ControllerList::NextKey purpose);
-    void Toggle(unsigned number);
-    void Delete(unsigned number);
-    void ToggleSound(unsigned number);
     void ChangeVolume(int key);
-    void Store();
-    void WarnAboutBattery(unsigned number, const SessionView& view);
-    [[nodiscard]] std::unique_ptr<ControllerSession>& SessionOf(unsigned number)
-    {
-        return sessions_.at(number - 1);
-    }
 
-    std::shared_ptr<Shared> shared_;
-    std::string message_;
-    ControllerList::NextKey nextKey_{ControllerList::NextKey::Toggles};
-    unsigned details_{}; // The controller to show information about, or zero.
-    unsigned volume_{LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume)};
-    std::array<std::unique_ptr<ControllerSession>, kMaximumControllers> sessions_;
-    std::array<BatteryWarning, kMaximumControllers> batteryWarnings_;
-    Notifier notifier_;
+    ControllerManager* manager_;
+    ControllerManager::PageState page_;
 };
 
 bool Menu::HandleKey(int key)
 {
     using enum ControllerList::NextKey;
-    message_.clear();
-    const auto purpose = std::exchange(nextKey_, Toggles);
+    page_.message.clear();
+    const auto purpose = std::exchange(page_.nextKey, Toggles);
     if (purpose == ShowsInformation)
     {
-        details_ = 0;
+        page_.details = 0;
     }
     if (key >= '1' && key <= '9')
     {
@@ -286,15 +147,15 @@ bool Menu::HandleKey(int key)
     }
     if (key == 'd' || key == 'D')
     {
-        nextKey_ = Deletes;
+        page_.nextKey = Deletes;
     }
     else if (key == 'i' || key == 'I')
     {
-        nextKey_ = ShowsInformation;
+        page_.nextKey = ShowsInformation;
     }
     else if (key == 'h' || key == 'H')
     {
-        nextKey_ = TogglesSound;
+        page_.nextKey = TogglesSound;
     }
     else if (key == '+' || key == '=' || key == '-') // Often + needs Shift, and = is that key.
     {
@@ -302,7 +163,7 @@ bool Menu::HandleKey(int key)
     }
     else if (key == 's' || key == 'S')
     {
-        shared_->wanted.ToggleSearch(Clock::now());
+        manager_->ToggleSearch();
     }
     return key != 'q' && key != 'Q';
 }
@@ -312,219 +173,75 @@ void Menu::UseNumber(unsigned number, ControllerList::NextKey purpose)
     switch (purpose)
     {
     case ControllerList::NextKey::Toggles:
-        Toggle(number);
+        manager_->Toggle(number);
         break;
     case ControllerList::NextKey::Deletes:
-        Delete(number);
+        manager_->Delete(number);
         break;
     case ControllerList::NextKey::ShowsInformation:
-        details_ = number;
+        page_.details = number;
         break;
     case ControllerList::NextKey::TogglesSound:
-        ToggleSound(number);
+        manager_->ToggleSound(number);
         break;
     }
-}
-
-void Menu::ToggleSound(unsigned number)
-{
-    if (const auto& session = SessionOf(number);
-        session && session->View().state == SessionState::Connected)
-    {
-        session->ToggleSound();
-        return;
-    }
-    message_ = std::format("Controller {} is not connected", number);
 }
 
 void Menu::ChangeVolume(int key)
 {
-    const unsigned old = volume_;
-    if (key == '-')
-    {
-        volume_ -= volume_ > 0 ? 1U : 0U;
-    }
-    else
-    {
-        volume_ = std::min(volume_ + 1, audio::kMaximumVolume);
-    }
-    if (volume_ == old)
+    const unsigned old = manager_->Volume();
+    if (key == '-' && old == 0)
     {
         return;
     }
-    // Also shown while no sound is on, because it counts for the next time.
-    message_ = std::format("Headphone volume set to {} of {}", volume_, audio::kMaximumVolume);
-    if (const auto stored = SaveVolume(volume_); !stored)
+    manager_->SetVolume(key == '-' ? old - 1 : old + 1);
+    if (const unsigned volume = manager_->Volume(); volume != old)
     {
-        message_ = stored.error();
-    }
-    for (const auto& session : sessions_)
-    {
-        if (session)
-        {
-            session->SetVolume(volume_);
-        }
-    }
-}
-
-void Menu::Toggle(unsigned number)
-{
-    auto& session = SessionOf(number);
-    if (session)
-    {
-        session->Stop();
-        return;
-    }
-    const std::scoped_lock lock(shared_->mutex);
-    const auto address = shared_->list.AddressOf(number);
-    if (!address)
-    {
-        return;
-    }
-    auto started = ControllerSession::Start(number, *address, SharedScan(shared_, *address));
-    if (!started)
-    {
-        message_ = std::format("Controller {}: {}", number, started.error());
-        return;
-    }
-    session = std::move(*started);
-    session->SetVolume(volume_);
-    // At once, so that the list cannot give its number to another controller.
-    shared_->list.SetSession(number, session->View());
-}
-
-void Menu::Delete(unsigned number)
-{
-    if (const auto& session = SessionOf(number); session)
-    {
-        session->Stop();
-    }
-    bool changed = false;
-    {
-        const std::scoped_lock lock(shared_->mutex);
-        changed = shared_->list.Delete(number);
-    }
-    if (changed)
-    {
-        message_ = std::format("Controller {} deleted", number);
-        Store();
-    }
-}
-
-void Menu::Store()
-{
-    const auto saved = [this] {
-        const std::scoped_lock lock(shared_->mutex);
-        return shared_->list.Saved();
-    }();
-    if (const auto stored = SaveControllers(saved); !stored)
-    {
-        message_ = stored.error();
-    }
-}
-
-void Menu::WarnAboutBattery(unsigned number, const SessionView& view)
-{
-    if (view.state == SessionState::Connected && view.power &&
-        batteryWarnings_.at(number - 1).Update(view.power))
-    {
-        // If Windows refuses, the page still shows the warning.
-        static_cast<void>(notifier_.Show(
-            std::format("Controller {} battery: {}%", number, BatteryPercent(*view.power)),
-            "Charge it soon."));
+        // Also shown while no sound is on, because it counts for the next time.
+        page_.message =
+            std::format("Headphone volume set to {} of {}", volume, audio::kMaximumVolume);
     }
 }
 
 void Menu::Update()
 {
-    bool changed = false;
-    for (unsigned number = 1; number <= sessions_.size(); ++number)
+    manager_->Update();
+    if (auto message = manager_->TakeMessage(); !message.empty())
     {
-        auto& session = SessionOf(number);
-        if (!session)
-        {
-            continue;
-        }
-        const bool finished = session->IsFinished();
-        const auto view = session->View();
-        if (!finished)
-        {
-            WarnAboutBattery(number, view);
-        }
-        const std::scoped_lock lock(shared_->mutex);
-        if (finished)
-        {
-            if (!view.problem.empty())
-            {
-                message_ = std::format("Controller {}: {}", number, view.problem);
-            }
-            shared_->list.SetSession(number, std::nullopt);
-            session.reset();
-            batteryWarnings_.at(number - 1) = {}; // The next one may be another controller.
-            continue;
-        }
-        shared_->list.SetSession(number, view);
-        if (view.state == SessionState::Connected && shared_->list.Save(number))
-        {
-            changed = true;
-        }
-    }
-    if (changed)
-    {
-        Store();
+        page_.message = std::move(message);
     }
 }
 
 std::string Menu::Format() const
 {
-    const auto now = Clock::now();
-    const auto search = shared_->wanted.Search(now);
-    const std::scoped_lock lock(shared_->mutex);
-    return shared_->list.Format({.ownAddress = shared_->ownAddress,
-                                 .problem = shared_->problem,
-                                 .message = message_,
-                                 .nextKey = nextKey_,
-                                 .details = details_,
-                                 .search = search,
-                                 .volume = volume_,
-                                 .maximumVolume = audio::kMaximumVolume},
-                                now);
-}
-
-void Menu::StopAll()
-{
-    for (const auto& session : sessions_)
-    {
-        if (session)
-        {
-            session->Stop();
-        }
-    }
+    return manager_->FormatPage(page_);
 }
 
 } // namespace
 
 std::expected<void, std::string> RunMenu()
 {
-    if (const auto client = FindUsbipClient(); !client)
+    const auto instance = SingleInstance::Acquire();
+    if (!instance)
     {
-        return std::unexpected(client.error());
+        return std::unexpected(std::string(kAlreadyRunning));
     }
-    const Winsock winsock;
-    if (!winsock.IsReady())
+    Notifier notifier;
+    auto manager =
+        ControllerManager::Start([&notifier](const std::string& title, const std::string& text) {
+            // If Windows refuses, the page still shows the warning.
+            static_cast<void>(notifier.Show(title, text));
+        });
+    if (!manager)
     {
-        return std::unexpected("Windows networking is unavailable");
+        return std::unexpected(manager.error());
     }
-    const auto saved = LoadControllers();
     MenuScreen screen;
     if (!screen.IsReady())
     {
         return std::unexpected("the menu needs a console window; see --help for the options");
     }
-    const auto shared = std::make_shared<Shared>(saved.value_or(std::vector<SavedController>{}));
-    const std::jthread scanner(
-        [shared](const std::stop_token& stopToken) { Scan(stopToken, shared); });
-    Menu menu(shared, saved.error_or(""));
+    Menu menu(**manager);
     while (!tools::StopRequested())
     {
         menu.Update();
@@ -539,8 +256,8 @@ std::expected<void, std::string> RunMenu()
             break;
         }
     }
-    menu.StopAll();
     screen.Show("Disconnecting...\n");
+    manager->reset(); // Waits, while the page still says so.
     return {};
 }
 

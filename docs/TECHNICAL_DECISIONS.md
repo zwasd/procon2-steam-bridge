@@ -174,6 +174,18 @@ Status: Requires confirmation against the final driver package and current Micro
 - Unknown: how it sounds for longer or with a weak signal, how large the delay really is, and what it does to the
   battery.
 
+### Decision L: An icon next to the clock
+
+- Date: 2026-12-26
+- Problem: the text menu needs a console window that stays open during play.
+- Selected: a second program, `Switch2Tray`, with the same code for everything but the menu.
+- Not used: hiding the console window, because a program cannot do that reliably in Windows Terminal.
+- Only one of the two runs at a time, because they would compete for controllers, ports and files. A named lock
+  for the sign-in session ensures that.
+- Security impact: no administrator rights, no new dependency and no start with Windows. It is easier to forget
+  that it runs, so the icon and its tooltip show when a controller is connected and when sound is on.
+- Status: see the roadmap.
+
 ## 4. Architecture alternatives
 
 If UDE cannot satisfy compatibility requirements, investigate:

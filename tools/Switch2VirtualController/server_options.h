@@ -19,6 +19,8 @@ inline constexpr std::uint16_t kDefaultPort = 3241;
 inline constexpr std::string_view kUsage =
     R"(Switch2VirtualController: a virtual Switch 2 Pro Controller for USB/IP clients
 
+Switch2Tray does the same as the menu, from an icon next to the clock.
+
 Without options, shows a menu of the controllers nearby and those used before.
 The ones you pick are connected and shown to Steam. This needs usbip-win2. It
 uses a port for each controller, 3241 to 3249.
