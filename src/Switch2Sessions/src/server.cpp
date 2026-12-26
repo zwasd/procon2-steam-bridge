@@ -105,7 +105,8 @@ void Serve(const Socket& client, const SessionSettings& settings, ControllerLink
     const ClientWait clientWait(client, link.inputArrived.Handle());
     while (!stopToken.stop_requested() && !session.IsFinished())
     {
-        if (clientWait.Wait(reports.WaitTime(Clock::now())) && !AnswerClient(client, session))
+        const auto waitTime = reports.WaitTime(NewestInput(settings, link), Clock::now());
+        if (clientWait.Wait(waitTime) && !AnswerClient(client, session))
         {
             break;
         }

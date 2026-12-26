@@ -39,7 +39,11 @@ We use its facts, not its text or code, because we found no licence for it.
   interval was often cut short. Some patterns repeated every 105 ms (7 intervals).
 - Observed (2026-12-26): the rate fell in the same way, from about 300 to 70, with two versions of our program.
 - Unknown: whether this PC's radio or the controller ends the sending early. The PC has an Intel AX211, which
-  handles both Wi-Fi and Bluetooth, so Wi-Fi may play a part. Not tested.
+  handles both Wi-Fi and Bluetooth.
+- Observed (2026-12-27, one 75 s capture): the rate fell from about 330 to 80 after 24 s, while Wi-Fi was on. Turning
+  Wi-Fi off 11 s later did not bring it back (about 93 per second), and it varied from 75 to 287 after Wi-Fi was on
+  again. So Wi-Fi traffic is not the main cause here. Two or three times a second an interval brought no report, with
+  Wi-Fi on or off, which makes a gap of about 30 ms.
 
 ## Advertisement
 
