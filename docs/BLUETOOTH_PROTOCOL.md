@@ -31,8 +31,15 @@ We use its facts, not its text or code, because we found no licence for it.
   `ThroughputOptimized`, requests exactly 15 ms.
 - Observed (2026-12-25): input is not limited to one report per interval. Report 0x05 averaged 226 to
   301 per second while Windows gave the interval as 15 ms.
-- Unknown: why the rate varies; it fell to about 100 per second in the last 35 s of one capture. On
-  2026-12-26 it changed suddenly from about 300 to 70, which is close to one report per 15 ms interval.
+- Observed (four captures of 2025-12-25, by the controller's own clock): the link kept its 15 ms interval all the
+  time, about 66 per second, also while the rate was low. Reports were not lost. The controller sent several in each
+  interval, 2 ms apart, or only one, which gives about 70 per second.
+- Observed: in the two long captures, the time in each interval in which it sent grew from about 2 to 12 ms over 30 to
+  50 s, went back to 2 ms, grew again, and fell to a single report after about 87 s. For part of that time every second
+  interval was often cut short. Some patterns repeated every 105 ms (7 intervals).
+- Observed (2026-12-26): the rate fell in the same way, from about 300 to 70, with two versions of our program.
+- Unknown: whether this PC's radio or the controller ends the sending early. The PC has an Intel AX211, which
+  handles both Wi-Fi and Bluetooth, so Wi-Fi may play a part. Not tested.
 
 ## Advertisement
 
