@@ -12,6 +12,7 @@ namespace switch2::bluetooth
 enum class BluetoothErrorCode : std::uint8_t
 {
     AdapterUnavailable,
+    TurnedOff, // By the user, in Windows.
     DeviceUnreachable,
     Timeout,
     AccessDenied,

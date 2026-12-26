@@ -155,6 +155,21 @@ TEST(ControllerListTest, RemembersSoundForEachController)
     EXPECT_TRUE(list.Saved().at(1).sound);
 }
 
+TEST(ControllerListTest, RemembersTheVolumeForEachController)
+{
+    ControllerList list(
+        Saved{{.number = 1, .address = 0x10, .volume = 7}, {.number = 2, .address = 0x20}});
+    list.SetFirstVolume(4);
+    EXPECT_EQ(list.VolumeOf(1), 7U);
+    EXPECT_EQ(list.VolumeOf(2), 4U);
+    EXPECT_EQ(list.VolumeOf(9), 4U);
+    EXPECT_TRUE(list.SetVolume(2, 5));
+    EXPECT_FALSE(list.SetVolume(2, 5)); // Nothing new to save.
+    EXPECT_FALSE(list.SetVolume(3, 5)); // Nothing there.
+    EXPECT_EQ(list.VolumeOf(1), 7U);
+    EXPECT_EQ(list.Saved().at(1).volume, 5U);
+}
+
 TEST(ControllerListTest, DeletesAControllerOnceItIsNotInUse)
 {
     ControllerList list(Saved{{.number = 1, .address = 0x10}, {.number = 2, .address = 0x20}});
@@ -202,17 +217,17 @@ TEST(ControllerListTest, ShowsProblemsMessagesAndTheKeys)
     const ControllerList list(Saved{{.number = 1, .address = 0x10}});
     EXPECT_THAT(list.Format({.message = "Controller 2 deleted"}, kStart),
                 HasSubstr("Controller 2 deleted."));
-    EXPECT_THAT(list.Format({}, kStart), HasSubstr("D: delete"));
-    EXPECT_THAT(list.Format({.nextKey = ControllerList::NextKey::Deletes}, kStart),
-                HasSubstr("Delete which one?"));
+    EXPECT_THAT(list.Format({.selected = 1}, kStart), HasSubstr("D: delete"));
+    EXPECT_THAT(list.Format({.selected = 1, .asksToDelete = true}, kStart),
+                AllOf(HasSubstr("Delete controller 1 from the list?"), Not(HasSubstr("D: "))));
 }
 
-TEST(ControllerListTest, ShowsInformationAboutOneController)
+TEST(ControllerListTest, ShowsInformationAboutTheSelectedController)
 {
     ControllerList list(Saved{{.number = 1, .address = 0x10}});
-    EXPECT_THAT(list.Format({}, kStart), Not(HasSubstr("Controller 1")));
-    EXPECT_THAT(list.Format({.details = 2}, kStart), Not(HasSubstr("Controller 2")));
-    EXPECT_THAT(list.Format({.details = 1}, kStart), HasSubstr("Connect it to see"));
+    EXPECT_THAT(list.Format({}, kStart), Not(HasSubstr("Address")));
+    EXPECT_THAT(list.Format({.selected = 2}, kStart), Not(HasSubstr("Address")));
+    EXPECT_THAT(list.Format({.selected = 1}, kStart), HasSubstr("Connect it to see"));
 
     list.SetSession(1, SessionView{.state = SessionState::Connected,
                                    .attached = true,
@@ -222,7 +237,7 @@ TEST(ControllerListTest, ShowsInformationAboutOneController)
                                    .reportsPerSecond = 120,
                                    .longestGap = 15250us,
                                    .averageDelay = 125us});
-    const auto text = list.Format({.details = 1}, kStart);
+    const auto text = list.Format({.selected = 1}, kStart);
     EXPECT_THAT(text, HasSubstr("Firmware    2.1.4"));
     EXPECT_THAT(text, HasSubstr("Battery     89%\n"));
     EXPECT_THAT(text, HasSubstr("Voltage     3.9"));
@@ -249,20 +264,17 @@ TEST(ControllerListTest, ShowsTheBatteryNextToAConnectedController)
 
 TEST(ControllerListTest, ShowsHeadphoneSoundOnlyWhileConnected)
 {
-    ControllerList list(Saved{{.number = 1, .address = 0x10}});
+    ControllerList list(Saved{{.number = 1, .address = 0x10, .volume = 4}});
     const auto shown = [&list](SessionState state, SoundState sound) {
         list.SetSession(1, SessionView{.state = state, .sound = sound});
-        return list.Format({.volume = 4, .maximumVolume = 10}, kStart);
+        return list.Format({.selected = 1, .maximumVolume = 10}, kStart);
     };
     constexpr auto kConnected = SessionState::Connected;
     EXPECT_THAT(shown(kConnected, SoundState::Off),
-                AllOf(HasSubstr("H: headphone"), Not(HasSubstr("volume")),
-                      Not(HasSubstr("headphone sound on"))));
-    EXPECT_THAT(shown(kConnected, SoundState::On),
-                AllOf(HasSubstr("headphone sound on"), HasSubstr("volume: 4 of 10")));
+                AllOf(HasSubstr("[####------]"), Not(HasSubstr("headphone sound on"))));
+    EXPECT_THAT(shown(kConnected, SoundState::On), HasSubstr("headphone sound on"));
     EXPECT_THAT(shown(kConnected, SoundState::NeedsHeadphones), HasSubstr("plug in wired"));
-    EXPECT_THAT(shown(SessionState::Waiting, SoundState::On),
-                AllOf(Not(HasSubstr("sound")), Not(HasSubstr("volume"))));
+    EXPECT_THAT(shown(SessionState::Waiting, SoundState::On), Not(HasSubstr("headphone sound on")));
 }
 
 TEST(ControllerListTest, MovesTheSelectionPastUnusedNumbers)
@@ -291,9 +303,9 @@ TEST(ControllerListTest, MarksOnlyTheSelectedController)
     const ControllerList list(
         Saved{{.number = 1, .address = 0x10}, {.number = 2, .address = 0x20}});
     const auto text = list.Format({.selected = 2}, kStart);
-    EXPECT_THAT(text, HasSubstr("> 2"));
-    EXPECT_THAT(text, HasSubstr("  1"));
-    EXPECT_THAT(text, Not(HasSubstr("> 1")));
+    EXPECT_THAT(text, HasSubstr("> Controller 2"));
+    EXPECT_THAT(text, HasSubstr("  Controller 1"));
+    EXPECT_THAT(text, Not(HasSubstr("> Controller 1")));
     EXPECT_THAT(list.Format({}, kStart), Not(HasSubstr(">")));
 }
 
@@ -302,13 +314,13 @@ TEST(ControllerListTest, SaysWhetherItSearches)
     const ControllerList list(Saved{{.number = 1, .address = 0x10}});
     EXPECT_THAT(list.Format({}, kStart), Not(HasSubstr("S: ")));
 
-    const auto off = list.Format({.search = SearchState::Off}, kStart);
+    const auto off = list.Format({.selected = 1, .search = SearchState::Off}, kStart);
     EXPECT_THAT(off, HasSubstr("press S"));
     EXPECT_THAT(off, HasSubstr("S: search"));
     EXPECT_THAT(off, HasSubstr("not connected"));
     EXPECT_THAT(off, Not(HasSubstr("not nearby")));
 
-    const auto requested = list.Format({.search = SearchState::Requested}, kStart);
+    const auto requested = list.Format({.selected = 1, .search = SearchState::Requested}, kStart);
     EXPECT_THAT(requested, HasSubstr("Searching for more"));
     EXPECT_THAT(requested, HasSubstr("S: stop searching"));
 }

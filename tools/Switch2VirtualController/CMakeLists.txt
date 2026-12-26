@@ -10,6 +10,8 @@ add_library(Switch2VirtualControllerSupport STATIC
     controller_manager.h
     host_requests.cpp
     host_requests.h
+    panel_layout.cpp
+    panel_layout.h
     report_schedule.cpp
     report_schedule.h
     saved_controllers.cpp
@@ -24,6 +26,8 @@ add_library(Switch2VirtualControllerSupport STATIC
     session_input.h
     session_status.cpp
     session_status.h
+    startup.cpp
+    startup.h
     tray_menu.cpp
     tray_menu.h
     tray_picture.cpp
@@ -37,7 +41,7 @@ add_library(Switch2VirtualControllerSupport STATIC
 target_include_directories(Switch2VirtualControllerSupport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(Switch2VirtualControllerSupport
     PUBLIC Switch2ControllerCore Switch2Emulation Switch2ToolSupport
-    PRIVATE ole32 shell32)
+    PRIVATE advapi32 ole32 shell32)
 switch2_configure_target(Switch2VirtualControllerSupport)
 
 if(SWITCH2_BUILD_FUZZERS)
@@ -76,6 +80,8 @@ switch2_configure_target(Switch2VirtualController)
 add_executable(Switch2Tray WIN32
     tray.cpp
     tray.h
-    tray_main.cpp)
-target_link_libraries(Switch2Tray PRIVATE Switch2ControllerSessions gdi32)
+    tray_main.cpp
+    tray_panel.cpp
+    tray_panel.h)
+target_link_libraries(Switch2Tray PRIVATE Switch2ControllerSessions advapi32 d2d1 dwmapi dwrite gdi32)
 switch2_configure_target(Switch2Tray)

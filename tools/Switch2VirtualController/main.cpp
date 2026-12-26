@@ -3,6 +3,7 @@
 #include "controller_link.h"
 #include "menu.h"
 #include "network.h"
+#include "saved_controllers.h"
 #include "saved_volume.h"
 #include "server.h"
 #include "server_options.h"
@@ -11,6 +12,7 @@
 #include "switch2/audio/volume.h"
 #include "switch2/emulation/usbip_session.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <expected>
@@ -20,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace switch2::emulation
 {
@@ -43,6 +46,19 @@ class StopOnExit
     StopOnExit(StopOnExit&&) = delete;
     StopOnExit& operator=(StopOnExit&&) = delete;
 };
+
+unsigned VolumeFor(const Options& options)
+{
+    const auto saved = LoadControllers().value_or(std::vector<SavedController>{});
+    const auto found = std::ranges::find_if(saved, [&options](const SavedController& controller) {
+        return options.device && controller.address == options.device->address;
+    });
+    if (found != saved.end() && found->volume)
+    {
+        return *found->volume;
+    }
+    return LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume);
+}
 
 std::expected<void, std::string> Run(const Options& options)
 {
@@ -68,7 +84,7 @@ std::expected<void, std::string> Run(const Options& options)
     const auto link = std::make_shared<ControllerLink>();
     link->status.PrintMessages();
     link->wantsSound = options.sound;
-    link->volume = LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume);
+    link->volume = VolumeFor(options);
     std::expected<void, std::string> bluetoothResult; // Read only after the thread has ended.
     std::jthread bluetoothThread;
     if (options.bluetooth)

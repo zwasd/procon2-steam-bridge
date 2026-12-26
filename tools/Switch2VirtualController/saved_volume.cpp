@@ -3,11 +3,8 @@
 #include "saved_file.h"
 
 #include <charconv>
-#include <expected>
-#include <format>
 #include <memory>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <system_error>
 
@@ -44,13 +41,6 @@ unsigned LoadVolume(unsigned maximum, unsigned otherwise)
         return otherwise;
     }
     return ParseVolume(**text, maximum).value_or(otherwise);
-}
-
-std::expected<void, std::string> SaveVolume(unsigned volume)
-{
-    return WriteSavedFile(kFileName, std::format("{}\n", volume))
-        .transform_error(
-            [](const std::string& error) { return "The volume was not saved: " + error; });
 }
 
 } // namespace switch2::emulation

@@ -1,12 +1,12 @@
 #pragma once
 
+#include "controller_list.h"
 #include "controller_manager.h"
-#include "session_status.h"
 
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace switch2::emulation
@@ -21,14 +21,22 @@ enum class TrayAction : std::uint8_t
     Delete,
     SetVolume,
     ToggleSearch,
+    ToggleStartup, // With Windows.
     Quit,
+    // These only change what the panel shows.
+    OpenSettings,
+    OpenController,
+    AskToDelete,
+    CancelDelete,
+    GoBack,
 };
 
 struct TrayCommand
 {
     TrayAction action{};
-    unsigned number{};       // The controller, or the volume.
-    std::uint64_t address{}; // The controller. Its number may be reused while the menu is open.
+    unsigned number{};       // The controller.
+    std::uint64_t address{}; // The same. Its number may be reused while the menu is open.
+    unsigned volume{};       // Only to set it.
 
     bool operator==(const TrayCommand&) const = default;
 };
@@ -41,7 +49,15 @@ struct TrayItem
     std::vector<TrayItem> submenu;
 };
 
-[[nodiscard]] std::vector<TrayItem> MakeTrayMenu(const ControllerManager::Overview& overview);
+// In use, and not about to be disconnected.
+[[nodiscard]] bool IsConnected(const ControllerView& controller);
+// Whether to play sound in its headphones, now or once it connects.
+[[nodiscard]] bool WantsSound(const ControllerView& controller);
+[[nodiscard]] bool HasLowBattery(const ControllerView& controller);
+[[nodiscard]] std::string_view DescribeState(const ControllerView& controller);
+
+[[nodiscard]] std::vector<TrayItem> MakeTrayMenu(const ControllerManager::Overview& overview,
+                                                 bool startsWithWindows);
 
 enum class TrayColour : std::uint8_t
 {
@@ -54,16 +70,5 @@ enum class TrayColour : std::uint8_t
 [[nodiscard]] TrayColour ChooseTrayColour(const ControllerManager::Overview& overview);
 // Shown while the mouse is over the icon. Windows cuts it off after 127 characters.
 [[nodiscard]] std::string MakeTooltip(const ControllerManager::Overview& overview);
-
-// Notices what the user must do something about, since there is no window to show it.
-class TrayNews
-{
-  public:
-    // One message for each controller that has just started to wait, or lost its connection.
-    [[nodiscard]] std::vector<std::string> Update(const ControllerManager::Overview& overview);
-
-  private:
-    std::map<std::uint64_t, SessionState> states_; // By address.
-};
 
 } // namespace switch2::emulation

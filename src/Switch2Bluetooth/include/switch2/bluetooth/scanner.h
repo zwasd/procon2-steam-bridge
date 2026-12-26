@@ -25,6 +25,7 @@ struct ScanResult
 struct ScanOptions
 {
     std::chrono::milliseconds duration{};
+    std::function<void()> onStarted; // Called once the radio listens, if set.
     // Called for every advertisement, one at a time, on a Windows thread-pool thread. Returning
     // true ends the scan after `settleTime`, which leaves time to notice other controllers.
     std::function<bool(const DiscoveredController&)> onAdvertisement;

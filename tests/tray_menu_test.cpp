@@ -22,9 +22,8 @@ namespace switch2::emulation
 namespace
 {
 
-using testing::ElementsAre;
+using testing::AllOf;
 using testing::HasSubstr;
-using testing::IsEmpty;
 using testing::Not;
 using Overview = ControllerManager::Overview;
 
@@ -32,8 +31,8 @@ constexpr std::uint64_t kAddress = 0x010203040A0B;
 
 Overview WithSession(std::optional<SessionView> session)
 {
-    return {.controllers = {{.number = 2, .address = kAddress, .session = std::move(session)}},
-            .volume = 3,
+    return {.controllers =
+                {{.number = 2, .address = kAddress, .volume = 3, .session = std::move(session)}},
             .maximumVolume = 10};
 }
 
@@ -59,7 +58,7 @@ const TrayItem* Find(const std::vector<TrayItem>& items, std::string_view text)
 
 TEST(TrayMenuTest, ConnectsAControllerThatIsNotInUse)
 {
-    const auto items = MakeTrayMenu(WithSession(std::nullopt));
+    const auto items = MakeTrayMenu(WithSession(std::nullopt), false);
     const auto* const controller = Find(items, "01:02:03:04:0A:0B");
     ASSERT_NE(controller, nullptr);
     EXPECT_FALSE(controller->checked);
@@ -67,16 +66,21 @@ TEST(TrayMenuTest, ConnectsAControllerThatIsNotInUse)
     ASSERT_NE(connect, nullptr);
     EXPECT_EQ(connect->command,
               (TrayCommand{.action = TrayAction::Toggle, .number = 2, .address = kAddress}));
-    EXPECT_EQ(Find(controller->submenu, "sound"), nullptr);
-    EXPECT_EQ(Find(items, "volume"), nullptr);
+    // Only after a second step.
+    const auto* const remove = Find(controller->submenu, "Delete");
+    ASSERT_NE(remove, nullptr);
+    EXPECT_FALSE(remove->command.has_value());
+    ASSERT_EQ(remove->submenu.size(), 1U);
+    EXPECT_EQ(remove->submenu.front().command,
+              (TrayCommand{.action = TrayAction::Delete, .number = 2, .address = kAddress}));
     EXPECT_NE(Find(items, "Quit"), nullptr);
 }
 
-TEST(TrayMenuTest, OffersSoundAndVolumeOnceConnected)
+TEST(TrayMenuTest, OffersSoundAndVolume)
 {
     auto session = Connected();
     session.sound = SoundState::On;
-    const auto items = MakeTrayMenu(WithSession(session));
+    const auto items = MakeTrayMenu(WithSession(session), false);
     const auto* const controller = Find(items, "connected, Battery: 89%, sound on");
     ASSERT_NE(controller, nullptr);
     EXPECT_TRUE(controller->checked);
@@ -84,19 +88,23 @@ TEST(TrayMenuTest, OffersSoundAndVolumeOnceConnected)
     const auto* const sound = Find(controller->submenu, "sound");
     ASSERT_NE(sound, nullptr);
     EXPECT_TRUE(sound->checked);
-    const auto* const volume = Find(items, "Headphone volume: 3");
+    const auto* const volume = Find(controller->submenu, "Headphone volume");
     ASSERT_NE(volume, nullptr);
-    ASSERT_EQ(volume->submenu.size(), 11U);
-    EXPECT_TRUE(volume->submenu.at(3).checked);
-    EXPECT_EQ(volume->submenu.at(7).command,
-              (TrayCommand{.action = TrayAction::SetVolume, .number = 7}));
+    ASSERT_EQ(volume->submenu.size(), 4U);
+    EXPECT_FALSE(volume->submenu.at(0).checked);
+    EXPECT_TRUE(volume->submenu.at(1).checked);
+    EXPECT_FALSE(volume->submenu.at(2).checked);
+    EXPECT_EQ(
+        volume->submenu.at(3).command,
+        (TrayCommand{
+            .action = TrayAction::SetVolume, .number = 2, .address = kAddress, .volume = 10}));
 }
 
 TEST(TrayMenuTest, OffersNothingTwiceWhileDisconnecting)
 {
     auto session = Connected();
     session.stopping = true;
-    const auto items = MakeTrayMenu(WithSession(session));
+    const auto items = MakeTrayMenu(WithSession(session), false);
     const auto* const controller = Find(items, "disconnecting");
     ASSERT_NE(controller, nullptr);
     EXPECT_EQ(Find(controller->submenu, "onnect"), nullptr);
@@ -105,9 +113,9 @@ TEST(TrayMenuTest, OffersNothingTwiceWhileDisconnecting)
 TEST(TrayMenuTest, ShowsProblemsWithoutACommand)
 {
     auto overview = WithSession(SessionView{.problem = "it broke"});
-    overview.problem = "Bluetooth is turned off";
-    const auto items = MakeTrayMenu(overview);
-    const auto* const problem = Find(items, "Bluetooth is turned off");
+    overview.problem = "no adapter";
+    const auto items = MakeTrayMenu(overview, false);
+    const auto* const problem = Find(items, "Problem: no adapter");
     ASSERT_NE(problem, nullptr);
     EXPECT_FALSE(problem->command.has_value());
     const auto* const controller = Find(items, "waiting");
@@ -116,17 +124,35 @@ TEST(TrayMenuTest, ShowsProblemsWithoutACommand)
     EXPECT_NE(Find(controller->submenu, "Stop waiting"), nullptr);
 }
 
+TEST(TrayMenuTest, OffersOnlySettingsWhileBluetoothIsOff)
+{
+    auto overview = WithSession(std::nullopt);
+    overview.bluetoothOff = true;
+    overview.problem = "Bluetooth is turned off";
+    const auto items = MakeTrayMenu(overview, false);
+    EXPECT_EQ(items.front().text, "Bluetooth is turned off");
+    const auto* const settings = Find(items, "Controller settings");
+    ASSERT_NE(settings, nullptr);
+    ASSERT_EQ(settings->submenu.size(), 1U);
+    EXPECT_EQ(Find(settings->submenu.front().submenu, "Connect"), nullptr);
+    EXPECT_NE(Find(settings->submenu.front().submenu, "Delete"), nullptr);
+    EXPECT_EQ(ChooseTrayColour(overview), TrayColour::Grey);
+    EXPECT_THAT(MakeTooltip(overview),
+                AllOf(HasSubstr("Bluetooth is turned off"), Not(HasSubstr("Problem"))));
+}
+
 TEST(TrayMenuTest, OffersASearchOnlyWhenItIsNotAutomatic)
 {
     Overview overview;
-    EXPECT_EQ(Find(MakeTrayMenu(overview), "Search"), nullptr);
+    EXPECT_EQ(Find(MakeTrayMenu(overview, false), "Search"), nullptr);
     overview.search = SearchState::Off;
-    auto items = MakeTrayMenu(overview);
+    auto items = MakeTrayMenu(overview, false);
     ASSERT_NE(Find(items, "Search"), nullptr);
     EXPECT_FALSE(Find(items, "Search")->checked);
     overview.search = SearchState::Requested;
-    items = MakeTrayMenu(overview);
+    items = MakeTrayMenu(overview, true);
     EXPECT_TRUE(Find(items, "Search")->checked);
+    EXPECT_TRUE(Find(items, "Start with Windows")->checked);
 }
 
 TEST(TrayMenuTest, ChoosesTheColour)
@@ -136,7 +162,7 @@ TEST(TrayMenuTest, ChoosesTheColour)
     EXPECT_EQ(ChooseTrayColour(WithSession(SessionView{})), TrayColour::Amber);
     EXPECT_EQ(ChooseTrayColour(WithSession(Connected())), TrayColour::Green);
     EXPECT_EQ(ChooseTrayColour(WithSession(Connected(1))), TrayColour::Red);
-    EXPECT_EQ(ChooseTrayColour({.problem = "Bluetooth is turned off"}), TrayColour::Red);
+    EXPECT_EQ(ChooseTrayColour({.problem = "no adapter"}), TrayColour::Red);
 }
 
 TEST(TrayMenuTest, DescribesOnlyControllersInUseInTheTooltip)
@@ -146,26 +172,6 @@ TEST(TrayMenuTest, DescribesOnlyControllersInUseInTheTooltip)
     EXPECT_THAT(text, HasSubstr("2: connected, Battery: 89%"));
     EXPECT_THAT(text, Not(HasSubstr("No controller")));
     EXPECT_THAT(MakeTooltip({.problem = "it broke"}), HasSubstr("Problem: it broke"));
-}
-
-TEST(TrayNewsTest, TellsOnceToHoldTheSyncButton)
-{
-    TrayNews news;
-    EXPECT_THAT(news.Update(WithSession(std::nullopt)), IsEmpty());
-    EXPECT_THAT(news.Update(WithSession(SessionView{})),
-                ElementsAre("Controller 2: hold its sync button until the lights sweep."));
-    EXPECT_THAT(news.Update(WithSession(SessionView{})), IsEmpty());
-    EXPECT_THAT(news.Update(WithSession(Connected())), IsEmpty());
-    EXPECT_THAT(news.Update(WithSession(SessionView{})),
-                ElementsAre(HasSubstr("lost its connection")));
-}
-
-TEST(TrayNewsTest, SaysNothingWhenTheUserDisconnects)
-{
-    TrayNews news;
-    EXPECT_THAT(news.Update(WithSession(Connected())), IsEmpty());
-    EXPECT_THAT(news.Update(WithSession(SessionView{.stopping = true})), IsEmpty());
-    EXPECT_THAT(news.Update(WithSession(std::nullopt)), IsEmpty());
 }
 
 TEST(TrayPictureTest, DrawsAColouredShapeOnATransparentBackground)

@@ -18,6 +18,12 @@ void WantedControllers::SetOwnAddress(std::uint64_t address)
     ownAddress_ = address;
 }
 
+void WantedControllers::SetWatched(bool watched)
+{
+    const std::scoped_lock lock(mutex_);
+    watched_ = watched;
+}
+
 bool WantedControllers::Report(const bluetooth::DiscoveredController& controller)
 {
     const std::scoped_lock lock(mutex_);
@@ -63,7 +69,7 @@ SearchState WantedControllers::Search(Clock::time_point now) const
 
 SearchState WantedControllers::SearchLocked(Clock::time_point now) const
 {
-    if (connected_.empty() || !wanted_.empty())
+    if (!wanted_.empty() || (connected_.empty() && watched_))
     {
         return SearchState::Automatic;
     }

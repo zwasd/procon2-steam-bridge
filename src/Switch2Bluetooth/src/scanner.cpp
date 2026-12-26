@@ -63,8 +63,8 @@ std::expected<void, BluetoothError> CheckAdapter()
     }
     if (*radio && radio->State() != winrt::Windows::Devices::Radios::RadioState::On)
     {
-        return std::unexpected(BluetoothError{.code = BluetoothErrorCode::AdapterUnavailable,
-                                              .detail = "Bluetooth is turned off"});
+        return std::unexpected(BluetoothError{.code = BluetoothErrorCode::TurnedOff,
+                                              .detail = "turn it on in Windows"});
     }
     return {};
 }
@@ -158,6 +158,10 @@ std::expected<ScanResult, BluetoothError> ScanForControllers(ScanOptions options
             HandleAdvertisement(*state, arguments);
         });
         watcher.Start();
+        if (state->options.onStarted)
+        {
+            state->options.onStarted();
+        }
 
         const auto deadline = std::chrono::steady_clock::now() + state->options.duration;
         while (!stopToken.stop_requested() && !IsFinished(*state) &&

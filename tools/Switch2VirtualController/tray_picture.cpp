@@ -12,23 +12,6 @@ namespace switch2::emulation
 namespace
 {
 
-// Clear on both a light and a dark taskbar.
-std::uint32_t ToRgb(TrayColour colour)
-{
-    switch (colour)
-    {
-    case TrayColour::Amber:
-        return 0xE69500;
-    case TrayColour::Green:
-        return 0x28AA46;
-    case TrayColour::Red:
-        return 0xDC3232;
-    case TrayColour::Grey:
-        break;
-    }
-    return 0x8C8C8C;
-}
-
 bool IsInCircle(float x, float y, float centreX, float centreY, float radius)
 {
     return std::hypot(x - centreX, y - centreY) <= radius;
@@ -53,6 +36,22 @@ bool IsInController(float x, float y)
 }
 
 } // namespace
+
+std::uint32_t ToRgb(TrayColour colour)
+{
+    switch (colour)
+    {
+    case TrayColour::Amber:
+        return 0xE69500;
+    case TrayColour::Green:
+        return 0x28AA46;
+    case TrayColour::Red:
+        return 0xDC3232;
+    case TrayColour::Grey:
+        break;
+    }
+    return 0x8C8C8C;
+}
 
 std::vector<std::uint32_t> DrawTrayPicture(TrayColour colour, unsigned size)
 {

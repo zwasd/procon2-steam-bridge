@@ -3,7 +3,10 @@
 #include "controller_list.h"
 #include "controller_manager.h"
 #include "notification.h"
+#include "panel_layout.h"
+#include "startup.h"
 #include "tray_menu.h"
+#include "tray_panel.h"
 #include "tray_picture.h"
 
 #include <windows.h>
@@ -15,7 +18,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
 #include <expected>
 #include <memory>
 #include <optional>
@@ -30,7 +32,6 @@ namespace switch2::emulation
 namespace
 {
 
-constexpr const wchar_t* kWindowClass = L"Switch2WindowsTray";
 constexpr const wchar_t* kTrayProperty = L"Switch2WindowsTray"; // The window's Tray object.
 constexpr UINT kIconMessage = WM_APP + 1;
 constexpr UINT kIconId = 1;
@@ -118,7 +119,10 @@ PopupMenu MakeMenu(const std::vector<TrayItem>& items, std::vector<TrayCommand>&
 class Tray
 {
   public:
-    explicit Tray(HWND window) : window_(window) {}
+    Tray(HINSTANCE program, HWND window)
+        : window_(window), panel_(program, [this](const TrayCommand& command) { Run(command); })
+    {
+    }
     ~Tray()
     {
         auto data = IconData();
@@ -129,7 +133,7 @@ class Tray
     Tray(Tray&&) = delete;
     Tray& operator=(Tray&&) = delete;
 
-    [[nodiscard]] std::expected<void, std::string> Start();
+    [[nodiscard]] std::expected<void, std::string> Start(bool openPanel);
     // Nothing if Windows should handle the message itself.
     [[nodiscard]] std::optional<LRESULT> Handle(UINT message, WPARAM first, LPARAM second);
 
@@ -138,6 +142,8 @@ class Tray
     [[nodiscard]] bool AddIcon();
     void Refresh();
     void Notify(std::string_view title, std::string_view text);
+    void OpenPanel();
+    [[nodiscard]] PanelContent MakePanel() const;
     void OpenMenu(POINT place);
     void Run(const TrayCommand& command);
     void Quit();
@@ -149,7 +155,10 @@ class Tray
     std::string tooltip_;
     bool added_{};
     bool menuOpen_{};
-    TrayNews news_;
+    bool startsWithWindows_{StartsWithWindows()};
+    PanelPage page_;
+    std::string message_; // The result of what the user did last, or empty.
+    TrayPanel panel_;
     std::unique_ptr<ControllerManager> manager_;
 };
 
@@ -176,7 +185,7 @@ bool Tray::AddIcon()
     return added_;
 }
 
-std::expected<void, std::string> Tray::Start()
+std::expected<void, std::string> Tray::Start(bool openPanel)
 {
     auto manager = ControllerManager::Start(
         [this](const std::string& title, const std::string& text) { Notify(title, text); });
@@ -191,13 +200,16 @@ std::expected<void, std::string> Tray::Start()
     {
         return std::unexpected("Windows could not start a timer");
     }
-    Notify("Switch2Windows is running",
-           "Click its icon next to the clock to connect a controller.");
+    if (openPanel)
+    {
+        OpenPanel();
+    }
     return {};
 }
 
 void Tray::Refresh()
 {
+    manager_->SetWatched(panel_.IsOpen());
     manager_->Update();
     const auto overview = manager_->View();
     const auto colour = ChooseTrayColour(overview);
@@ -220,24 +232,50 @@ void Tray::Refresh()
         auto data = IconData();
         added_ = Shell_NotifyIconW(NIM_MODIFY, &data) != FALSE;
     }
-    if (const auto message = manager_->TakeMessage(); !message.empty())
+    if (auto message = manager_->TakeMessage(); !message.empty())
     {
-        Notify("Switch2Windows", message);
+        message_ = std::move(message);
     }
-    for (const auto& text : news_.Update(overview))
+    page_ = KeepPage(page_, overview);
+    if (panel_.IsOpen())
     {
-        Notify("Switch2Windows", text);
+        panel_.Update(MakePanel());
     }
+}
+
+PanelContent Tray::MakePanel() const
+{
+    return LayOutPanel(manager_->View(), page_, message_, startsWithWindows_);
+}
+
+void Tray::OpenPanel()
+{
+    startsWithWindows_ = StartsWithWindows(); // Another program may have changed it.
+    page_ = {};
+    manager_->SetWatched(true);
+    NOTIFYICONIDENTIFIER identifier{};
+    identifier.cbSize = sizeof(identifier);
+    identifier.hWnd = window_;
+    identifier.uID = kIconId;
+    RECT icon{};
+    if (FAILED(Shell_NotifyIconGetRect(&identifier, &icon)))
+    {
+        // Where the clock usually is.
+        icon.left = icon.right = GetSystemMetrics(SM_CXSCREEN) - 1;
+        icon.top = icon.bottom = GetSystemMetrics(SM_CYSCREEN) - 1;
+    }
+    panel_.Open({.x = (icon.left + icon.right) / 2, .y = (icon.top + icon.bottom) / 2},
+                MakePanel());
 }
 
 void Tray::Notify(std::string_view title, std::string_view text)
 {
     auto data = IconData();
     data.uFlags |= NIF_INFO;
-    data.dwInfoFlags = NIIF_INFO;
+    data.dwInfoFlags = NIIF_WARNING;
     CopyText(title, data.szInfoTitle);
     CopyText(text, data.szInfo);
-    // If Windows refuses, the menu and the icon's colour still say most of it.
+    // Only for a low battery. If Windows refuses, the panel and the icon's colour still say it.
     Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 
@@ -248,7 +286,7 @@ void Tray::OpenMenu(POINT place)
         return; // Windows still handles messages while the menu is open.
     }
     std::vector<TrayCommand> commands;
-    const auto menu = MakeMenu(MakeTrayMenu(manager_->View()), commands);
+    const auto menu = MakeMenu(MakeTrayMenu(manager_->View(), startsWithWindows_), commands);
     // Without these two, the menu stays open after a click somewhere else.
     SetForegroundWindow(window_);
     const int picked = TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
@@ -257,7 +295,12 @@ void Tray::OpenMenu(POINT place)
     menuOpen_ = false;
     if (picked > 0 && static_cast<std::size_t>(picked) <= commands.size())
     {
-        Run(commands.at(static_cast<std::size_t>(picked) - 1));
+        const auto command = commands.at(static_cast<std::size_t>(picked) - 1);
+        Run(command);
+        if (command.action == TrayAction::Toggle && manager_)
+        {
+            OpenPanel(); // It says what to do next.
+        }
     }
 }
 
@@ -270,6 +313,8 @@ void Tray::Run(const TrayCommand& command)
     const auto isSame = [&command](const ControllerView& controller) {
         return controller.number == command.number && controller.address == command.address;
     };
+    message_.clear();
+    page_ = NextPage(page_, command);
     const bool isListed = std::ranges::any_of(manager_->View().controllers, isSame);
     switch (command.action)
     {
@@ -292,10 +337,26 @@ void Tray::Run(const TrayCommand& command)
         }
         break;
     case TrayAction::SetVolume:
-        manager_->SetVolume(command.number);
+        if (isListed)
+        {
+            manager_->SetVolume(command.number, command.volume);
+        }
         break;
     case TrayAction::ToggleSearch:
         manager_->ToggleSearch();
+        break;
+    case TrayAction::ToggleStartup:
+        if (const auto changed = SetStartsWithWindows(!startsWithWindows_); !changed)
+        {
+            message_ = changed.error();
+        }
+        startsWithWindows_ = StartsWithWindows();
+        break;
+    case TrayAction::OpenSettings:
+    case TrayAction::OpenController:
+    case TrayAction::AskToDelete:
+    case TrayAction::CancelDelete:
+    case TrayAction::GoBack:
         break;
     case TrayAction::Quit:
         Quit();
@@ -307,6 +368,7 @@ void Tray::Run(const TrayCommand& command)
 void Tray::Quit()
 {
     KillTimer(window_, kTimerId);
+    panel_.Close();
     manager_.reset(); // Waits until every controller is disconnected.
     PostQuitMessage(0);
 }
@@ -328,6 +390,11 @@ std::optional<LRESULT> Tray::Handle(UINT message, WPARAM first, LPARAM second)
         Refresh();
         return 0;
     }
+    if (message == kOpenPanelMessage)
+    {
+        OpenPanel();
+        return 0;
+    }
     if (message == WM_TIMER && first == kTimerId)
     {
         Refresh();
@@ -336,7 +403,14 @@ std::optional<LRESULT> Tray::Handle(UINT message, WPARAM first, LPARAM second)
     if (message == kIconMessage)
     {
         const auto event = LOWORD(second);
-        if (event == NIN_SELECT || event == NIN_KEYSELECT || event == WM_CONTEXTMENU)
+        if (event == NIN_SELECT || event == NIN_KEYSELECT)
+        {
+            if (!panel_.IsOpen() && !panel_.HasJustClosed())
+            {
+                OpenPanel();
+            }
+        }
+        else if (event == WM_CONTEXTMENU)
         {
             // Signed, because a screen to the left of the main one has negative positions.
             OpenMenu({.x = static_cast<std::int16_t>(LOWORD(first)),
@@ -360,7 +434,7 @@ LRESULT CALLBACK HandleMessage(HWND window, UINT message, WPARAM first, LPARAM s
             }
         }
     }
-    catch (const std::exception&)
+    catch (...) // Those of WinRT are not of type std::exception.
     {
         PostQuitMessage(1); // RunTray reports it, and disconnects the controllers.
         return 0;
@@ -397,10 +471,10 @@ class HiddenWindow
         WNDCLASSW information{};
         information.lpfnWndProc = HandleMessage;
         information.hInstance = program;
-        information.lpszClassName = kWindowClass;
+        information.lpszClassName = kTrayWindowClass;
         RegisterClassW(&information);
-        return CreateWindowExW(WS_EX_TOOLWINDOW, kWindowClass, L"Switch2Windows", WS_POPUP, 0, 0, 0,
-                               0, nullptr, nullptr, program, nullptr);
+        return CreateWindowExW(WS_EX_TOOLWINDOW, kTrayWindowClass, L"Switch2Windows", WS_POPUP, 0,
+                               0, 0, 0, nullptr, nullptr, program, nullptr);
     }
 
     HWND window_;
@@ -435,20 +509,20 @@ class Attachment
 
 } // namespace
 
-std::expected<void, std::string> RunTray(HINSTANCE program)
+std::expected<void, std::string> RunTray(HINSTANCE program, bool openPanel)
 {
     const HiddenWindow window(program);
     if (window.Get() == nullptr)
     {
         return std::unexpected("Windows could not create a window");
     }
-    Tray tray(window.Get());
+    Tray tray(program, window.Get());
     const Attachment attachment(window.Get(), tray);
     if (!attachment.IsDone())
     {
         return std::unexpected("Windows is out of memory");
     }
-    if (const auto started = tray.Start(); !started)
+    if (const auto started = tray.Start(openPanel); !started)
     {
         return started;
     }
