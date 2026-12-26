@@ -1,12 +1,17 @@
 #include "controller_list.h"
 
+#include "saved_controllers.h"
+#include "session_status.h"
+
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -22,7 +27,9 @@ using protocol::ControllerModel;
 using testing::HasSubstr;
 using testing::Not;
 
-constexpr ControllerList::Clock::time_point kStart{10s};
+using Saved = std::vector<SavedController>;
+
+constexpr ControllerList::Clock::time_point kStart{100s};
 
 bluetooth::DiscoveredController MakeController(
     std::uint64_t address, ControllerModel model = ControllerModel::ProController2)
@@ -38,32 +45,23 @@ TEST(ControllerListTest, ShowsTheFullAddressAndThatItIsReady)
 {
     ControllerList list;
     list.Add(MakeController(0x010203040A0B), kStart);
-    const auto text = list.Format(0, "", kStart);
-    EXPECT_THAT(text, HasSubstr("01:02:03:04:0A:0B"));
-    EXPECT_THAT(text, HasSubstr("signal  ready"));
+    const auto text = list.Format({}, kStart);
+    EXPECT_THAT(text, HasSubstr("01:02:03:04:0A:0B  ready"));
+    EXPECT_THAT(text, Not(HasSubstr("(saved)")));
 }
 
-TEST(ControllerListTest, ChoosesByNumberOnly)
+TEST(ControllerListTest, FindsAddressesByNumber)
 {
     ControllerList list;
     list.Add(MakeController(0x10), kStart);
     list.Add(MakeController(0x20), kStart);
-    EXPECT_EQ(list.Choose('1'), 0x10U);
-    EXPECT_EQ(list.Choose('2'), 0x20U);
-    for (const char key : {'0', '3', '9', 'a', '\r', '\0', '\xE0'})
+    list.Add(MakeController(0x10), kStart + 1s); // Seen again: keeps its number.
+    EXPECT_EQ(list.AddressOf(1), 0x10U);
+    EXPECT_EQ(list.AddressOf(2), 0x20U);
+    for (const unsigned number : {0U, 3U, 9U, 10U})
     {
-        EXPECT_EQ(list.Choose(key), std::nullopt);
+        EXPECT_EQ(list.AddressOf(number), std::nullopt);
     }
-}
-
-TEST(ControllerListTest, KeepsNumbersWhenAControllerIsSeenAgain)
-{
-    ControllerList list;
-    list.Add(MakeController(0x10), kStart);
-    list.Add(MakeController(0x20), kStart);
-    list.Add(MakeController(0x10), kStart + 1s);
-    EXPECT_EQ(list.Choose('1'), 0x10U);
-    EXPECT_EQ(list.Choose('3'), std::nullopt);
 }
 
 TEST(ControllerListTest, IgnoresOtherModels)
@@ -71,58 +69,134 @@ TEST(ControllerListTest, IgnoresOtherModels)
     ControllerList list;
     list.Add(MakeController(0x10, ControllerModel::JoyCon2Left), kStart);
     list.Add(MakeController(0x20, ControllerModel::Unknown), kStart);
-    EXPECT_EQ(list.Choose('1'), std::nullopt);
-    EXPECT_THAT(list.Format(0, "", kStart), HasSubstr("Looking for controllers"));
+    EXPECT_EQ(list.AddressOf(1), std::nullopt);
+    EXPECT_THAT(list.Format({}, kStart), HasSubstr("Looking for controllers"));
 }
 
-TEST(ControllerListTest, SaysWhenAControllerIsNoLongerReady)
+TEST(ControllerListTest, SaysWhenAControllerIsNoLongerNearby)
 {
     ControllerList list;
     list.Add(MakeController(0x10), kStart);
-    EXPECT_THAT(list.Format(0, "", kStart + 6s), HasSubstr("not ready"));
+    EXPECT_THAT(list.Format({}, kStart + 6s), HasSubstr("not nearby"));
     // It can still be picked: the program then waits for it.
-    EXPECT_EQ(list.Choose('1'), 0x10U);
+    EXPECT_EQ(list.AddressOf(1), 0x10U);
 }
 
-TEST(ControllerListTest, SaysWhenAControllerLooksForAnotherHost)
-{
-    auto controller = MakeController(0x10);
-    controller.advertisement.kind = AdvertisementKind::Reconnection;
-    ControllerList list;
-    list.Add(controller, kStart);
-    EXPECT_THAT(list.Format(0x99, "", kStart), HasSubstr("looking for another"));
-}
-
-TEST(ControllerListTest, IsReadyAfterAButtonPressIfPairedWithThisPc)
+TEST(ControllerListTest, SaysWhichHostAControllerLooksFor)
 {
     auto controller = MakeController(0x10);
     controller.advertisement.kind = AdvertisementKind::Reconnection;
     controller.advertisement.hostAddress.fill(std::byte{0x11});
     ControllerList list;
     list.Add(controller, kStart);
-    EXPECT_THAT(list.Format(0x111111111111, "", kStart), HasSubstr("signal  ready"));
-    EXPECT_THAT(list.Format(0x222222222222, "", kStart), HasSubstr("looking for another"));
+    EXPECT_THAT(list.Format({.ownAddress = 0x111111111111}, kStart), HasSubstr("  ready"));
+    EXPECT_THAT(list.Format({.ownAddress = 0x222222222222}, kStart),
+                HasSubstr("looking for another"));
 }
 
 TEST(ControllerListTest, ReusesOnlyNumbersThatAreLongUnused)
 {
-    ControllerList list;
-    for (std::uint64_t address = 1; address <= ControllerList::kMaximumEntries; ++address)
+    ControllerList list(std::array{SavedController{.number = 1, .address = 1}});
+    for (std::uint64_t address = 2; address <= kMaximumControllers; ++address)
     {
-        list.Add(MakeController(address), kStart + (address == 1 ? 0s : 30s));
+        list.Add(MakeController(address), kStart + (address <= 3 ? 0s : 30s));
     }
+    list.SetSession(2, SessionView{});
     list.Add(MakeController(0x50), kStart + 60s);
-    EXPECT_EQ(list.Choose('1'), 1U);
+    EXPECT_THAT(list.Format({}, kStart), HasSubstr("The list is full"));
+    EXPECT_EQ(list.AddressOf(3), 3U);
     list.Add(MakeController(0x50), kStart + 61s);
-    EXPECT_EQ(list.Choose('1'), 0x50U);
-    EXPECT_EQ(list.Choose('2'), 2U);
+    EXPECT_EQ(list.AddressOf(1), 1U); // Saved.
+    EXPECT_EQ(list.AddressOf(2), 2U); // In use.
+    EXPECT_EQ(list.AddressOf(3), 0x50U);
 }
 
-TEST(ControllerListTest, ShowsAProblem)
+TEST(ControllerListTest, KeepsSavedControllersAndTheirNumbers)
 {
-    const ControllerList list;
-    EXPECT_THAT(list.Format(0, "Bluetooth is turned off", kStart), HasSubstr("turned off"));
-    EXPECT_THAT(list.Format(0, "", kStart), Not(HasSubstr("Problem")));
+    const Saved saved{{.number = 2, .address = 0x20}};
+    ControllerList list(saved);
+    EXPECT_THAT(list.Format({}, kStart), HasSubstr("not nearby"));
+    list.Add(MakeController(0x30), kStart);
+    list.Add(MakeController(0x20), kStart);
+    EXPECT_EQ(list.AddressOf(1), 0x30U);
+    EXPECT_EQ(list.AddressOf(2), 0x20U);
+    EXPECT_EQ(list.Saved(), saved);
+
+    EXPECT_TRUE(list.Save(1));
+    EXPECT_FALSE(list.Save(1)); // Already saved.
+    EXPECT_FALSE(list.Save(5)); // Nothing there.
+    EXPECT_EQ(list.Saved(),
+              (Saved{{.number = 1, .address = 0x30}, {.number = 2, .address = 0x20}}));
+}
+
+TEST(ControllerListTest, DeletesAControllerOnceItIsNotInUse)
+{
+    ControllerList list(Saved{{.number = 1, .address = 0x10}, {.number = 2, .address = 0x20}});
+    EXPECT_TRUE(list.Delete(1));
+    EXPECT_EQ(list.AddressOf(1), std::nullopt);
+    EXPECT_FALSE(list.Delete(1));
+
+    list.SetSession(2, SessionView{.state = SessionState::Connected});
+    EXPECT_TRUE(list.Delete(2));
+    EXPECT_EQ(list.Saved(), Saved{});
+    EXPECT_EQ(list.AddressOf(2), 0x20U); // Its number stays taken while it disconnects.
+    EXPECT_FALSE(list.Save(2));          // Being connected must not save it again.
+    list.SetSession(2, std::nullopt);
+    EXPECT_EQ(list.AddressOf(2), std::nullopt);
+}
+
+TEST(ControllerListTest, ShowsWhatEachSessionDoes)
+{
+    ControllerList list(Saved{{.number = 1, .address = 0x10}});
+    const auto shown = [&list](const SessionView& view, std::chrono::milliseconds later = 0ms) {
+        list.SetSession(1, view);
+        return list.Format({}, kStart + later);
+    };
+    const SessionView waiting;
+    EXPECT_THAT(shown(waiting), HasSubstr("WAITING: hold its sync button"));
+    EXPECT_NE(shown(waiting), shown(waiting, 150ms)); // The mark moves.
+    EXPECT_THAT(shown({.state = SessionState::Connecting}), HasSubstr("connecting"));
+    const SessionView connected{.state = SessionState::Connected, .attached = true};
+    EXPECT_THAT(shown(connected), HasSubstr("CONNECTED\x1b"));
+    EXPECT_EQ(shown(connected), shown(connected, 150ms));
+    EXPECT_THAT(shown({.state = SessionState::Connected}), HasSubstr("not in Steam yet"));
+    EXPECT_THAT(shown({.attached = true}), HasSubstr("CONNECTION LOST"));
+    EXPECT_THAT(shown({.stopping = true}), HasSubstr("disconnecting"));
+    EXPECT_THAT(shown({.problem = "it broke"}), HasSubstr("it broke"));
+}
+
+TEST(ControllerListTest, ShowsProblemsMessagesAndTheKeys)
+{
+    const ControllerList empty;
+    EXPECT_THAT(empty.Format({.problem = "Bluetooth is turned off"}, kStart),
+                HasSubstr("Problem: Bluetooth is turned off"));
+    EXPECT_THAT(empty.Format({}, kStart), Not(HasSubstr("Problem")));
+    EXPECT_THAT(empty.Format({}, kStart), Not(HasSubstr("D: delete")));
+
+    const ControllerList list(Saved{{.number = 1, .address = 0x10}});
+    EXPECT_THAT(list.Format({.message = "Controller 2 deleted"}, kStart),
+                HasSubstr("Controller 2 deleted."));
+    EXPECT_THAT(list.Format({}, kStart), HasSubstr("D: delete"));
+    EXPECT_THAT(list.Format({.nextKey = ControllerList::NextKey::Deletes}, kStart),
+                HasSubstr("Delete which number?"));
+}
+
+TEST(ControllerListTest, ShowsInformationAboutOneController)
+{
+    ControllerList list(Saved{{.number = 1, .address = 0x10}});
+    EXPECT_THAT(list.Format({}, kStart), Not(HasSubstr("Controller 1")));
+    EXPECT_THAT(list.Format({.details = 2}, kStart), Not(HasSubstr("Controller 2")));
+    EXPECT_THAT(list.Format({.details = 1}, kStart), HasSubstr("Connect it to see"));
+
+    list.SetSession(1, SessionView{.state = SessionState::Connected,
+                                   .attached = true,
+                                   .firmware = "2.1.4",
+                                   .batteryMillivolts = 3925,
+                                   .reportsPerSecond = 120});
+    const auto text = list.Format({.details = 1}, kStart);
+    EXPECT_THAT(text, HasSubstr("Firmware    2.1.4"));
+    EXPECT_THAT(text, HasSubstr("Battery     3.9"));
+    EXPECT_THAT(text, HasSubstr("120 reports per second"));
 }
 
 } // namespace

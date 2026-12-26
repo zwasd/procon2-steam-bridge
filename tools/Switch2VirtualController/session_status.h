@@ -1,0 +1,68 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <string_view>
+
+namespace switch2::emulation
+{
+
+enum class SessionState : std::uint8_t
+{
+    Waiting, // For the user to make the controller connect.
+    Connecting,
+    Connected,
+};
+
+struct SessionView
+{
+    SessionState state{SessionState::Waiting};
+    bool attached{}; // Windows has the virtual controller.
+    bool stopping{};
+    std::string problem; // The latest one, or empty.
+
+    // What the controller said since it connected.
+    std::string firmware; // Empty if unknown.
+    unsigned batteryMillivolts{};
+    unsigned reportsPerSecond{};
+};
+
+// What one controller is doing. The threads that serve it write this, and the menu shows it.
+// Without the menu, the messages are printed instead.
+class SessionStatus
+{
+  public:
+    // Call this before the threads start.
+    void PrintMessages();
+
+    using Clock = std::chrono::steady_clock;
+
+    // A new attempt to connect forgets the last problem and what the controller said.
+    void SetState(SessionState state);
+    void SetAttached(bool attached);
+    void SetFirmware(std::string_view version);
+    // Call this for every input report.
+    void CountReport(unsigned batteryMillivolts, Clock::time_point now);
+
+    // The menu leaves this out.
+    void Inform(std::string_view message) const;
+    void Warn(std::string_view problem);
+    // Why the connection ended or could not be made.
+    void Report(std::string_view problem);
+
+    [[nodiscard]] SessionView View() const;
+
+  private:
+    void Keep(std::string_view problem);
+
+    bool print_{};
+    mutable std::mutex mutex_;
+    SessionView view_;
+    // For the reports in the current second.
+    unsigned reports_{};
+    Clock::time_point countingSince_;
+};
+
+} // namespace switch2::emulation

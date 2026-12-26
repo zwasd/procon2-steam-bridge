@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -120,6 +121,23 @@ std::expected<protocol::ControllerData, BluetoothError> ControllerCommands::Read
         data.firmware = protocol::ParseFirmwareReply(*reply).value_or(std::vector<std::byte>{});
     }
     return data;
+}
+
+std::expected<std::string, BluetoothError> ControllerCommands::ReadFirmwareVersion() const
+{
+    const auto reply = send_(protocol::MakeReadFirmware());
+    if (!reply)
+    {
+        return std::unexpected(reply.error());
+    }
+    const auto version = protocol::ParseFirmwareReply(*reply).and_then(
+        [](const auto& firmware) { return protocol::FormatFirmwareVersion(firmware); });
+    if (!version)
+    {
+        return std::unexpected(BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                                              .detail = "the firmware version is too short"});
+    }
+    return *version;
 }
 
 std::expected<std::vector<std::uint64_t>, BluetoothError> ControllerCommands::ReadPairedHosts()

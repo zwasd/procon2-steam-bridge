@@ -1,0 +1,52 @@
+#include "wanted_controllers.h"
+
+#include "selection.h"
+
+#include "switch2/bluetooth/types.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <mutex>
+#include <optional>
+
+namespace switch2::emulation
+{
+
+void WantedControllers::SetOwnAddress(std::uint64_t address)
+{
+    const std::scoped_lock lock(mutex_);
+    ownAddress_ = address;
+}
+
+bool WantedControllers::Report(const bluetooth::DiscoveredController& controller)
+{
+    const std::scoped_lock lock(mutex_);
+    const auto wanted = wanted_.find(controller.address);
+    if (wanted == wanted_.end() || wanted->second ||
+        !tools::IsProControllerReady(controller, std::nullopt, ownAddress_))
+    {
+        return false;
+    }
+    wanted->second = controller;
+    return true;
+}
+
+bool WantedControllers::IsConnecting() const
+{
+    const std::scoped_lock lock(mutex_);
+    return std::ranges::any_of(wanted_, [](const auto& entry) { return entry.second.has_value(); });
+}
+
+std::optional<bluetooth::DiscoveredController> WantedControllers::Find(std::uint64_t address)
+{
+    const std::scoped_lock lock(mutex_);
+    return wanted_[address];
+}
+
+void WantedControllers::Release(std::uint64_t address)
+{
+    const std::scoped_lock lock(mutex_);
+    wanted_.erase(address);
+}
+
+} // namespace switch2::emulation

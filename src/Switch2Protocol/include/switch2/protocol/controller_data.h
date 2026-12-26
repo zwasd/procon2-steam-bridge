@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace switch2::protocol
@@ -49,5 +50,7 @@ using ShortCommand = std::array<std::byte, 8>;
 // Nothing if the reply has no data or more than a real one could have.
 [[nodiscard]] std::optional<std::vector<std::byte>> ParseFirmwareReply(
     std::span<const std::byte> reply);
+// The version as people write it, such as 2.1.4. `firmware` is what ParseFirmwareReply returned.
+[[nodiscard]] std::optional<std::string> FormatFirmwareVersion(std::span<const std::byte> firmware);
 
 } // namespace switch2::protocol

@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace switch2::protocol
@@ -64,6 +66,17 @@ std::optional<std::vector<std::byte>> ParseFirmwareReply(std::span<const std::by
     }
     const auto data = reply.subspan(kCommandHeaderSize);
     return std::vector(data.begin(), data.end());
+}
+
+std::optional<std::string> FormatFirmwareVersion(std::span<const std::byte> firmware)
+{
+    if (firmware.size() < 3)
+    {
+        return std::nullopt;
+    }
+    return std::format("{}.{}.{}", std::to_integer<unsigned>(firmware[0]),
+                       std::to_integer<unsigned>(firmware[1]),
+                       std::to_integer<unsigned>(firmware[2]));
 }
 
 } // namespace switch2::protocol

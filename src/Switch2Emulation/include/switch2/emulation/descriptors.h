@@ -28,7 +28,9 @@ inline constexpr std::uint8_t kMicrosoftVendorCode = 0x01;
 [[nodiscard]] std::vector<std::byte> ConfigurationDescriptor();
 [[nodiscard]] std::vector<std::byte> HidDescriptor();
 [[nodiscard]] std::vector<std::byte> HidReportDescriptor();
-[[nodiscard]] std::optional<std::vector<std::byte>> StringDescriptor(std::uint8_t index);
+// `number` tells controllers on the same PC apart by their serial numbers. The first is 1.
+[[nodiscard]] std::optional<std::vector<std::byte>> StringDescriptor(std::uint8_t index,
+                                                                     unsigned number = 1);
 
 // These make Windows use its own WinUSB driver for the command interface.
 [[nodiscard]] std::vector<std::byte> MicrosoftCompatibleIdDescriptor();

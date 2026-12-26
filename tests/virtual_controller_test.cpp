@@ -116,6 +116,29 @@ TEST(VirtualControllerTest, AnswersEnumeration)
     EXPECT_EQ(controller.HandleControl(MakeSetup(0x80, 0x08, 0, 0, 1), {}), Bytes({1}));
 }
 
+// Without this, Windows and Steam could take two controllers for the same one.
+TEST(VirtualControllerTest, EachNumberHasItsOwnSerialNumbers)
+{
+    VirtualController first;
+    VirtualController second(2);
+    const auto usbSerial = MakeSetup(0x80, 0x06, 0x0303, 0x0409, 64);
+    const auto firstSerial = first.HandleControl(usbSerial, {});
+    ASSERT_TRUE(firstSerial.has_value());
+    EXPECT_EQ(*firstSerial, Bytes({0x06, 0x03, '0', 0, '0', 0})); // As a real one says.
+    EXPECT_NE(second.HandleControl(usbSerial, {}), firstSerial);
+
+    const auto readIdentity = {0x02U, 0x91U, 0x00U, 0x01U, 0x00U, 0x08U, 0x00U, 0x00U,
+                               0x40U, 0x7EU, 0x00U, 0x00U, 0x00U, 0x30U, 0x01U, 0x00U};
+    static_cast<void>(second.HandleControl(MakeSetup(0x23, 0x03, 4, 1, 0), {})); // A port reset.
+    const auto firstReply = Exchange(first, readIdentity);
+    const auto secondReply = Exchange(second, readIdentity);
+    // The reply header, the length, the address and two other bytes come first.
+    constexpr std::size_t kLastDigit = 8 + 8 + 2 + 13;
+    ASSERT_GT(secondReply.size(), kLastDigit);
+    EXPECT_EQ(At(firstReply, kLastDigit), '1');
+    EXPECT_EQ(At(secondReply, kLastDigit), '2');
+}
+
 TEST(VirtualControllerTest, ShortensDescriptorsToTheRequestedLength)
 {
     VirtualController controller;

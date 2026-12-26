@@ -46,7 +46,7 @@ function Invoke-Fuzzers {
     # Inputs that reach new code are kept here, so that later runs start from them.
     $output = Join-Path $root 'build\fuzz'
     New-Item -ItemType Directory -Force "$output\crashes" | Out-Null
-    $fuzzers = foreach ($target in 'BluetoothReplies', 'BluetoothReports', 'UsbipClient') {
+    $fuzzers = foreach ($target in 'BluetoothReplies', 'BluetoothReports', 'SavedControllers', 'UsbipClient') {
         New-Item -ItemType Directory -Force "$output\found\$target" | Out-Null
         $arguments = "`"$output\found\$target`" `"$root\fuzz\corpus\$target`" -max_total_time=$FuzzSeconds " +
             "-max_len=2048 -timeout=10 -artifact_prefix=`"$output\crashes\$target-`""

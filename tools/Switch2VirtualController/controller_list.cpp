@@ -1,17 +1,24 @@
 #include "controller_list.h"
 
+#include "saved_controllers.h"
 #include "selection.h"
+#include "session_status.h"
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace switch2::emulation
 {
@@ -20,18 +27,81 @@ namespace
 
 using bluetooth::DiscoveredController;
 
+constexpr std::string_view kGreen = "\x1b[92m";
+constexpr std::string_view kYellow = "\x1b[93m";
+constexpr std::string_view kRed = "\x1b[91m";
+constexpr std::string_view kGrey = "\x1b[90m";
+constexpr std::string_view kPlain = "\x1b[0m";
+
+constexpr std::string_view kFilledDot = "\u25CF";
+constexpr std::string_view kEmptyDot = "\u25CB";
+
+struct Appearance
+{
+    std::string_view colour;
+    std::string_view mark;
+    std::string_view text;
+};
+
+std::string_view MovingMark(ControllerList::Clock::time_point now)
+{
+    static constexpr std::array<std::string_view, 4> kMarks{"|", "/", "-", "\\"};
+    constexpr std::chrono::milliseconds kStep{150};
+    return kMarks.at(static_cast<std::size_t>(now.time_since_epoch() / kStep) % kMarks.size());
+}
+
+Appearance Describe(const SessionView& session, ControllerList::Clock::time_point now)
+{
+    if (session.stopping)
+    {
+        return {.colour = kYellow, .mark = MovingMark(now), .text = "disconnecting"};
+    }
+    switch (session.state)
+    {
+    case SessionState::Connected:
+        return {.colour = kGreen,
+                .mark = kFilledDot,
+                .text = session.attached ? "CONNECTED" : "CONNECTED, but not in Steam yet"};
+    case SessionState::Connecting:
+        return {.colour = kYellow, .mark = MovingMark(now), .text = "connecting"};
+    case SessionState::Waiting:
+        break;
+    }
+    return {.colour = kYellow,
+            .mark = MovingMark(now),
+            .text = session.attached
+                        ? "CONNECTION LOST: hold its sync button until the lights sweep"
+                        : "WAITING: hold its sync button until the lights sweep"};
+}
+
 std::string_view DescribeSignal(int decibels)
 {
     constexpr int kStrong = -60;
     constexpr int kMedium = -75;
     if (decibels >= kStrong)
     {
-        return "strong";
+        return "strong signal";
     }
-    return decibels >= kMedium ? "medium" : "weak";
+    return decibels >= kMedium ? "medium signal" : "weak signal";
 }
 
 } // namespace
+
+ControllerList::ControllerList(std::span<const SavedController> saved)
+{
+    for (const auto& [number, address] : saved)
+    {
+        if (auto* const entry = Find(number); entry != nullptr)
+        {
+            *entry = Entry{.address = address, .saved = true};
+        }
+    }
+}
+
+std::optional<ControllerList::Entry>* ControllerList::Find(unsigned number)
+{
+    return number >= 1 && number <= entries_.size() ? &entries_.at(number - 1) : nullptr;
+}
 
 void ControllerList::Add(const DiscoveredController& controller, Clock::time_point now)
 {
@@ -39,74 +109,207 @@ void ControllerList::Add(const DiscoveredController& controller, Clock::time_poi
     {
         return;
     }
-    const Entry entry{.controller = controller, .lastSeen = now};
-    const auto same = std::ranges::find(
-        entries_, controller.address, [](const Entry& known) { return known.controller.address; });
-    if (same != entries_.end())
+    for (auto& entry : entries_)
     {
-        *same = entry;
-        return;
+        if (entry && entry->address == controller.address)
+        {
+            entry->seen = controller;
+            entry->lastSeen = now;
+            return;
+        }
     }
-    if (entries_.size() < kMaximumEntries)
+    const auto unused = std::ranges::find_if(entries_, [now](const auto& entry) {
+        return !entry || (!entry->saved && !entry->session && now - entry->lastSeen > kKeepTime);
+    });
+    if (unused != entries_.end())
     {
-        entries_.push_back(entry);
-        return;
-    }
-    const auto oldest = std::ranges::min_element(entries_, {}, &Entry::lastSeen);
-    if (now - oldest->lastSeen > kKeepTime)
-    {
-        *oldest = entry;
+        *unused = Entry{.address = controller.address, .seen = controller, .lastSeen = now};
     }
 }
 
-std::optional<std::uint64_t> ControllerList::Choose(char key) const
+std::optional<std::uint64_t> ControllerList::AddressOf(unsigned number) const
 {
-    if (key < '1' || key > '9')
+    if (number < 1 || number > entries_.size())
     {
         return std::nullopt;
     }
-    const auto index = static_cast<std::size_t>(key - '1');
-    if (index >= entries_.size())
-    {
-        return std::nullopt;
-    }
-    return entries_[index].controller.address;
+    return entries_.at(number - 1).transform([](const Entry& entry) { return entry.address; });
 }
 
-std::string ControllerList::Format(std::uint64_t ownAddress, std::string_view problem,
-                                   Clock::time_point now) const
+void ControllerList::SetSession(unsigned number, std::optional<SessionView> session)
 {
-    std::string text = "Switch2Windows: use a Switch 2 Pro Controller in Steam\n\n"
-                       "To make a controller appear or become ready:\n"
-                       "  - hold its sync button until the lights sweep, or\n"
-                       "  - press any button, if it is already paired with this PC.\n\n";
-    if (!problem.empty())
+    auto* const entry = Find(number);
+    if (entry == nullptr || !*entry)
     {
-        text += std::format("Problem: {}. Trying again.\n\n", problem);
+        return;
     }
-    if (entries_.empty())
+    (*entry)->session = std::move(session);
+    if ((*entry)->deleted && !(*entry)->session)
     {
-        text += "Looking for controllers...\n";
+        entry->reset();
     }
-    for (std::size_t i = 0; i < entries_.size(); ++i)
+}
+
+bool ControllerList::Save(unsigned number)
+{
+    auto* const entry = Find(number);
+    if (entry == nullptr || !*entry || (*entry)->deleted)
     {
-        const auto& [controller, lastSeen] = entries_[i];
-        std::string_view state = "ready";
-        if (now - lastSeen > kReadyTime)
+        return false;
+    }
+    return !std::exchange((*entry)->saved, true);
+}
+
+bool ControllerList::Delete(unsigned number)
+{
+    auto* const entry = Find(number);
+    if (entry == nullptr || !*entry)
+    {
+        return false;
+    }
+    const bool wasSaved = std::exchange((*entry)->saved, false);
+    (*entry)->deleted = true;
+    if (!(*entry)->session)
+    {
+        entry->reset();
+    }
+    return wasSaved;
+}
+
+std::vector<SavedController> ControllerList::Saved() const
+{
+    std::vector<SavedController> saved;
+    for (unsigned number = 1; number <= entries_.size(); ++number)
+    {
+        if (const auto& entry = entries_.at(number - 1); entry && entry->saved)
         {
-            state = "not ready";
+            saved.push_back({.number = number, .address = entry->address});
         }
-        else if (!tools::IsReadyToConnect(controller, std::nullopt, ownAddress))
-        {
-            state = "looking for another console or PC";
-        }
-        text += std::format(
-            "  {}  Pro Controller 2  {}  {:<6} signal  {}\n", i + 1,
-            bluetooth::FormatAddress(controller.address, bluetooth::AddressDisplay::Full),
-            DescribeSignal(controller.signalStrengthDbm), state);
     }
-    text += entries_.empty() ? "\nQ: quit\n" : "\nNumber: connect that controller   Q: quit\n";
+    return saved;
+}
+
+std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
+                                        std::uint64_t ownAddress, Clock::time_point now)
+{
+    const bool isNearby = entry.seen && now - entry.lastSeen <= kReadyTime;
+    Appearance look{.colour = kGrey, .mark = kEmptyDot, .text = "not nearby"};
+    if (entry.session)
+    {
+        look = Describe(*entry.session, now);
+    }
+    else if (isNearby && tools::IsReadyToConnect(*entry.seen, std::nullopt, ownAddress))
+    {
+        look = {.colour = kPlain, .mark = kEmptyDot, .text = "ready"};
+    }
+    else if (isNearby)
+    {
+        look.text = "looking for another console or PC";
+    }
+    auto text =
+        std::format("  {}  {}{} {}  {}{}", number, look.colour, look.mark,
+                    bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
+                    look.text, kPlain);
+    if (isNearby && !entry.session)
+    {
+        text += std::format(", {}", DescribeSignal(entry.seen->signalStrengthDbm));
+    }
+    text += entry.saved ? "  (saved)\n" : "\n";
+    if (entry.session && !entry.session->problem.empty())
+    {
+        text += std::format("       {}{}{}\n", kRed, entry.session->problem, kPlain);
+    }
     return text;
+}
+
+std::string ControllerList::Format(const Surroundings& surroundings, Clock::time_point now) const
+{
+    std::string text = "Switch2Windows: use Switch 2 Pro Controllers in Steam\n\n";
+    if (!surroundings.problem.empty())
+    {
+        text +=
+            std::format("{}Problem: {}. Trying again.{}\n\n", kRed, surroundings.problem, kPlain);
+    }
+    bool any = false;
+    bool full = true;
+    for (unsigned number = 1; number <= entries_.size(); ++number)
+    {
+        if (const auto& entry = entries_.at(number - 1); entry)
+        {
+            text += FormatEntry(*entry, number, surroundings.ownAddress, now);
+            any = true;
+        }
+        else
+        {
+            full = false;
+        }
+    }
+    if (!any)
+    {
+        text +=
+            std::format("  {}{} Looking for controllers...{}\n", kYellow, MovingMark(now), kPlain);
+    }
+    text += full ? "\nThe list is full. Delete a controller to make room for another.\n"
+                 : "\nTo add a controller, hold its sync button until the lights sweep.\n";
+    if (!surroundings.message.empty())
+    {
+        text += std::format("{}{}.{}\n", kYellow, surroundings.message, kPlain);
+    }
+    if (const auto number = surroundings.details; number >= 1 && number <= entries_.size())
+    {
+        if (const auto& entry = entries_.at(number - 1); entry)
+        {
+            text += FormatDetails(*entry, number, now);
+        }
+    }
+    return text + FormatKeys(surroundings.nextKey, any);
+}
+
+std::string ControllerList::FormatDetails(const Entry& entry, unsigned number,
+                                          Clock::time_point now)
+{
+    auto text = std::format(
+        "\nController {}\n"
+        "  Model       Switch 2 Pro Controller\n"
+        "  Address     {}\n"
+        "  Saved       {}\n",
+        number, bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
+        entry.saved ? "yes" : "no");
+    if (!entry.session || entry.session->state != SessionState::Connected)
+    {
+        if (entry.seen && now - entry.lastSeen <= kReadyTime)
+        {
+            text += std::format("  Signal      {} dBm\n", entry.seen->signalStrengthDbm);
+        }
+        return text + "  Connect it to see its battery and firmware.\n";
+    }
+    const auto& session = *entry.session;
+    text +=
+        std::format("  Firmware    {}\n", session.firmware.empty() ? "unknown" : session.firmware);
+    if (session.batteryMillivolts > 0)
+    {
+        text += std::format("  Battery     {:.2f} V\n", session.batteryMillivolts / 1000.0);
+    }
+    if (session.reportsPerSecond > 0)
+    {
+        text += std::format("  Input       {} reports per second\n", session.reportsPerSecond);
+    }
+    return text + std::format("  In Steam    {}\n", session.attached ? "yes" : "not yet");
+}
+
+std::string ControllerList::FormatKeys(NextKey nextKey, bool any)
+{
+    switch (nextKey)
+    {
+    case NextKey::Deletes:
+        return "\nDelete which number? Any other key cancels.\n";
+    case NextKey::ShowsInformation:
+        return "\nInformation about which number? Any other key closes it.\n";
+    case NextKey::Toggles:
+        break;
+    }
+    return any ? "\nNumber: connect or disconnect   I: information   D: delete   Q: quit\n"
+               : "\nQ: quit\n";
 }
 
 } // namespace switch2::emulation

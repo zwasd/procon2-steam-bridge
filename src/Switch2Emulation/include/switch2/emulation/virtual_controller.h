@@ -34,6 +34,9 @@ struct SetupPacket
 class VirtualController
 {
   public:
+    // `number` gives each controller on the same PC its own serial number. The first is 1.
+    explicit VirtualController(unsigned number = 1) : number_(number), responder_({}, number) {}
+
     // Returns the data for a request that reads, and nothing for one that writes.
     [[nodiscard]] std::optional<std::vector<std::byte>> HandleControl(
         const SetupPacket& setup, std::span<const std::byte> data);
@@ -72,14 +75,15 @@ class VirtualController
         .motion = {}};
 
     [[nodiscard]] std::optional<std::vector<std::byte>> HandleStandard(const SetupPacket& setup);
-    [[nodiscard]] static std::optional<std::vector<std::byte>> GetDescriptor(
-        const SetupPacket& setup);
+    [[nodiscard]] std::optional<std::vector<std::byte>> GetDescriptor(
+        const SetupPacket& setup) const;
     [[nodiscard]] std::vector<std::byte> NextMotionPacket();
     void HandleRumble(std::span<const std::byte> report);
     void HandleCommand(std::span<const std::byte> command);
     void Reset();
     void Report(std::string message);
 
+    unsigned number_;
     CommandResponder responder_;
     core::ControllerState state_{kResting};
     core::ControllerState resting_{kResting};

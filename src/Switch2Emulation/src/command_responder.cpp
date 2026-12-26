@@ -12,6 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <memory>
 #include <optional>
 #include <span>
@@ -51,14 +52,14 @@ Bytes StickCalibrationBlock()
     return block;
 }
 
-Bytes MadeUpBlock(std::uint32_t address)
+Bytes MadeUpBlock(std::uint32_t address, unsigned number)
 {
     Bytes block;
     switch (address)
     {
     case protocol::kIdentityAddress:
         AppendLittle16(block, 1);
-        AppendPadded(block, "S2WVIRTUAL0001", 16);
+        AppendPadded(block, std::format("S2WVIRTUAL{:04}", number), 16);
         AppendLittle16(block, kVendorId);
         AppendLittle16(block, kProductId);
         break;
@@ -86,7 +87,7 @@ Bytes MakeReply(std::span<const std::byte> command, std::span<const std::byte> d
     return reply;
 }
 
-Bytes MemoryAt(const protocol::ControllerData* data, std::uint32_t address)
+Bytes MemoryAt(const protocol::ControllerData* data, unsigned number, std::uint32_t address)
 {
     if (data != nullptr)
     {
@@ -95,7 +96,7 @@ Bytes MemoryAt(const protocol::ControllerData* data, std::uint32_t address)
             return ToByteVector(*found);
         }
     }
-    return MadeUpBlock(address);
+    return MadeUpBlock(address, number);
 }
 
 std::optional<InputReportKind> ToInputReportKind(std::byte id)
@@ -111,7 +112,7 @@ std::optional<InputReportKind> ToInputReportKind(std::byte id)
 }
 
 std::optional<Bytes> ReadMemory(std::span<const std::byte> command,
-                                const protocol::ControllerData* controllerData)
+                                const protocol::ControllerData* controllerData, unsigned number)
 {
     const auto data = command.subspan(protocol::kCommandHeaderSize);
     if (data.size() != 8)
@@ -123,7 +124,7 @@ std::optional<Bytes> ReadMemory(std::span<const std::byte> command,
     Bytes result;
     AppendLittle32(result, protocol::kMemoryBlockSize);
     AppendLittle32(result, address);
-    Append(result, MemoryAt(controllerData, address));
+    Append(result, MemoryAt(controllerData, number, address));
     return MakeReply(command, result);
 }
 
@@ -136,14 +137,15 @@ bool IsWellFormed(std::span<const std::byte> command)
 
 } // namespace
 
-CommandResponder::CommandResponder(std::shared_ptr<const protocol::ControllerData> data)
-    : data_(std::move(data))
+CommandResponder::CommandResponder(std::shared_ptr<const protocol::ControllerData> data,
+                                   unsigned number)
+    : data_(std::move(data)), number_(number)
 {
 }
 
 void CommandResponder::Reset()
 {
-    *this = CommandResponder(std::move(data_));
+    *this = CommandResponder(std::move(data_), number_);
 }
 
 std::optional<std::vector<std::byte>> CommandResponder::AcknowledgeUnknown(
@@ -182,7 +184,7 @@ std::optional<std::vector<std::byte>> CommandResponder::Handle(std::span<const s
     case Key(0x01, 0x0C):
         return reply(0x61, 0x12, 0x50, 0x0D);
     case Key(0x02, 0x01): // Read a block of flash memory.
-        return ReadMemory(command, data_.get());
+        return ReadMemory(command, data_.get(), number_);
     case Key(0x03, 0x0A): // Select the input report.
         return SelectReport(data) ? std::optional(reply()) : std::nullopt;
     case Key(0x03, 0x0D): // Start sending input.

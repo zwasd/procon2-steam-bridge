@@ -63,5 +63,11 @@ TEST(ControllerDataTest, LimitsTheFirmwareReply)
     EXPECT_FALSE(ParseFirmwareReply(reply).has_value());
 }
 
+TEST(ControllerDataTest, WritesTheFirmwareVersion)
+{
+    EXPECT_EQ(FormatFirmwareVersion(Bytes({2, 1, 4, 2, 12})), "2.1.4");
+    EXPECT_FALSE(FormatFirmwareVersion(Bytes({2, 1})).has_value());
+}
+
 } // namespace
 } // namespace switch2::protocol

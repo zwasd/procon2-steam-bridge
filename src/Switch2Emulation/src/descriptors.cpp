@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -235,7 +236,7 @@ std::vector<std::byte> HidReportDescriptor()
     return ToByteVector(kHidReport);
 }
 
-std::optional<std::vector<std::byte>> StringDescriptor(std::uint8_t index)
+std::optional<std::vector<std::byte>> StringDescriptor(std::uint8_t index, unsigned number)
 {
     switch (index)
     {
@@ -246,7 +247,8 @@ std::optional<std::vector<std::byte>> StringDescriptor(std::uint8_t index)
     case 0x02:
         return MakeString("Switch 2 Pro Controller");
     case 0x03:
-        return MakeString("00");
+        // Real ones all say 00. Windows and games could confuse two of them.
+        return MakeString(std::format("{:02}", number - 1));
     case 0xEE: // Tells Windows how to ask for the Microsoft descriptors.
     {
         Bytes bytes = MakeString("MSFT100");

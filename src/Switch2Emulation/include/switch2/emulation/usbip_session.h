@@ -20,6 +20,9 @@ inline constexpr std::string_view kBusId = "1-1";
 class UsbipSession
 {
   public:
+    // `number` gives each controller on the same PC its own serial number. The first is 1.
+    explicit UsbipSession(unsigned number = 1) : controller_(number) {}
+
     // Returns the bytes to send back. Input may arrive in pieces of any size.
     [[nodiscard]] std::vector<std::byte> Receive(std::span<const std::byte> data);
     // Sends at most one input report. Call this once per polling interval.

@@ -1,0 +1,96 @@
+#include "controller_session.h"
+
+#include "controller_input.h"
+#include "network.h"
+#include "selection.h"
+#include "server.h"
+#include "server_options.h"
+#include "session_status.h"
+
+#include <cstdint>
+#include <exception>
+#include <expected>
+#include <memory>
+#include <string>
+#include <thread>
+#include <utility>
+
+namespace switch2::emulation
+{
+
+std::expected<std::unique_ptr<ControllerSession>, std::string> ControllerSession::Start(
+    unsigned number, std::uint64_t address, ControllerSource source)
+{
+    const auto port = static_cast<std::uint16_t>(kDefaultPort + number - 1);
+    auto listener = Listen(port);
+    if (!listener)
+    {
+        return std::unexpected(listener.error());
+    }
+    const Options options{.port = port,
+                          .bluetooth = true,
+                          .attach = true,
+                          .device =
+                              tools::DeviceSelector{.address = address, .lastByteOnly = false},
+                          .inMenu = true,
+                          .number = number};
+    // The constructor is private, which std::make_unique cannot use.
+    return std::unique_ptr<ControllerSession>(
+        new ControllerSession(options, std::move(*listener), std::move(source)));
+}
+
+template <typename Work> std::jthread ControllerSession::Launch(Work work)
+{
+    return std::jthread([this, work = std::move(work)] {
+        // An exception must not leave the thread, because that would end the program.
+        try
+        {
+            if (const std::expected<void, std::string> result = work(); !result)
+            {
+                link_->status.Report(result.error());
+            }
+        }
+        catch (const std::exception& error)
+        {
+            link_->status.Report(error.what());
+        }
+        stop_.request_stop();
+        --running_;
+    });
+}
+
+ControllerSession::ControllerSession(const Options& options, Socket listener,
+                                     ControllerSource source)
+    : options_(options), listener_(std::move(listener)),
+      bluetooth_(Launch([this, source = std::move(source)] {
+          return RunControllerInput(stop_.get_token(), options_.device, options_.mode, link_,
+                                    source);
+      })),
+      server_(
+          Launch([this] { return ServeClients(listener_, options_, *link_, stop_.get_token()); }))
+{
+}
+
+ControllerSession::~ControllerSession()
+{
+    Stop();
+}
+
+void ControllerSession::Stop()
+{
+    stop_.request_stop();
+}
+
+bool ControllerSession::IsFinished() const
+{
+    return running_ == 0;
+}
+
+SessionView ControllerSession::View() const
+{
+    auto view = link_->status.View();
+    view.stopping = stop_.stop_requested();
+    return view;
+}
+
+} // namespace switch2::emulation
