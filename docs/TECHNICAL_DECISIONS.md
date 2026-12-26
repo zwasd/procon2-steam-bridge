@@ -115,7 +115,7 @@ Status: Requires confirmation against the final driver package and current Micro
   the user picks a controller by number. Only that full address is then accepted.
 - Reasoning: the user asked for a simpler milestone. It adds no new dependency.
 - Security impact: a full address prevents mix-ups, but addresses can be faked and the link is not encrypted.
-- Status: implemented; not yet tried with a real controller.
+- Status: works with a real controller in Steam, as the user confirmed on 2026-12-26.
 
 ## 4. Architecture alternatives
 
