@@ -92,7 +92,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Security impact: a third-party kernel driver, signed by Microsoft. Any program on the PC can use it, and
   it can crash Windows. Secure Boot and Memory Integrity stay on.
 - Evidence: the review in `STEAM_TEST_PLAN.md`.
-- Status: approved, not installed.
+- Status: installed on 2026-12-26; the Steam test passed the same day.
 
 ### Decision G: What the virtual controller sends
 

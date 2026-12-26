@@ -9,10 +9,10 @@ Not ready for use. What exists today are two command line programs:
 
 - `Switch2BluetoothDiagnostic` finds, inspects, records and pairs a controller.
 - `Switch2VirtualController` presents a wireless controller as a wired one through USB/IP. Buttons, sticks,
-  motion and rumble work between a real controller and our test client.
+  motion and rumble from a real controller work in Steam. This needs `usbip-win2`, a third-party driver.
 
-Not tried yet: Steam, pairing and reconnection. There is no GUI,
-installer or driver of our own. See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
+Not tried yet: pairing, automatic reconnection and long sessions. There is no GUI, installer or driver of our
+own. See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
 
 ## Goals
 

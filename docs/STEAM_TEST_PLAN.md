@@ -2,12 +2,14 @@
 
 Goal: find out whether Steam accepts a virtual USB Switch 2 Pro Controller, before we write a driver.
 
-Nothing here has been installed. Each step that installs something needs the user's approval first.
+**Passed on 2026-12-26** with `usbip-win2` 0.9.8.1; see step 3. Each step that installs something needs the
+user's approval first.
 
 ## Decision
 
 Changed on 2026-12-26. The user accepts installing `usbip-win2` 0.9.8.1 on the main PC, in the way that
-Pad2Link does. **It is not installed yet**, and the crash bug below is still there.
+Pad2Link does. It was installed that day and Windows restarted; both drivers load, and Secure Boot and Memory
+Integrity are still on. The crash bug below is still there.
 
 - Use only the official installer, unchanged, with the SHA-256 recorded below.
 - Install only the drivers and the command line program.
@@ -27,7 +29,8 @@ if ((Get-FileHash $file).Hash -ne '38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a
 & $file /SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS /COMPONENTS="main,client"
 ```
 
-Restart Windows afterwards. Then this waits for the controller and attaches it:
+Restart Windows afterwards. Then this attaches the virtual controller. By default it does so at once, before the
+real controller has connected; with `--native-input` it waits for it:
 
 ```powershell
 .\build\release\tools\Switch2VirtualController\Switch2VirtualController.exe --device 5A --attach
@@ -75,8 +78,8 @@ Unknown:
 1. **Baseline, no installation.** Done: Steam accepts the real controller over USB. Still to record: its
    full descriptors.
 2. **Virtual controller, no driver.** Built: `Switch2VirtualController` listens only on `127.0.0.1`, and
-   uses made-up calibration and serial values. Unit tests and a local test client pass. No USB/IP driver
-   or Steam has used it yet. Not included: audio.
+   uses made-up calibration and serial values. Unit tests and a local test client pass.
+   Not included: audio.
    With `--device 5A` it passes on a real controller's input over Bluetooth. Tested on 2026-12-26: all 21
    buttons and both sticks arrived. Stick positions are scaled with the controller's own calibration, and
    rest within about 2% of the virtual centre.
@@ -92,9 +95,17 @@ Unknown:
 3. **Steam test.** Install `usbip-win2` as described above, attach the virtual
    controller, and record what Steam shows. Use Steam's own controller test for the buttons, sticks, motion
    and rumble. Before calibrating anything in Steam, check whether it looks right without that.
+   Done on 2026-12-26 in the default mode, over Bluetooth, in one session of about five minutes:
+   - Windows loaded `usbccgp`, `HidUsb` and `WinUSB` without errors, and did not crash.
+   - Steam opened it with its HIDAPI driver and chose report `0x09`.
+   - The user confirmed all buttons, sticks, motion and rumble in Steam, without calibrating.
+   - Steam calls it "Nintendo Switch Pro Controller", without the "2". Its log has the same name for the real
+     controller over USB, so this is not a fault of ours.
+   - Stopping the program removed the device cleanly.
+   Not tested: long sessions, games, sleep, losing the connection, and pairing.
 4. **Decide.** Only then plan our own UDE driver, or stop.
 
-Pass: Steam names the controller as a Switch 2 Pro Controller and shows correct buttons, sticks and motion, and
+Pass: Steam names the controller as it names the real one over USB, and shows correct buttons, sticks and motion, and
 its rumble test works.
 
 ## Writing our own driver
