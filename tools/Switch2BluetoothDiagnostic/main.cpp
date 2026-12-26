@@ -3,6 +3,7 @@
 #include "options.h"
 #include "report_statistics.h"
 #include "selection.h"
+#include "sound_file.h"
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/gatt_info.h"
@@ -10,10 +11,13 @@
 #include "switch2/bluetooth/types.h"
 #include "switch2/core/latest_rumble.h"
 #include "switch2/protocol/advertisement.h"
+#include "switch2/protocol/headset_audio.h"
 #include "switch2/protocol/input_report.h"
 #include "switch2/protocol/rumble.h"
 
 #include <windows.h>
+
+#include <timeapi.h>
 
 #include <winrt/base.h>
 
@@ -29,6 +33,7 @@
 #include <ios>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <print>
 #include <ratio>
 #include <span>
@@ -54,6 +59,17 @@ using tools::StopRequested;
 using tools::StopSource;
 
 using Result = std::expected<void, std::string>;
+using Milliseconds = std::chrono::duration<double, std::milli>;
+
+std::string FormatBytes(std::span<const std::byte> bytes)
+{
+    std::string text;
+    for (const std::byte value : bytes)
+    {
+        text += std::format(" {:02x}", std::to_integer<unsigned>(value));
+    }
+    return text;
+}
 
 // Far more than a real controller sends in a day, but protects the disk from a fake one.
 constexpr std::size_t kMaximumCaptureBytes = std::size_t{1024} * 1024 * 1024;
@@ -339,7 +355,7 @@ std::expected<std::unique_ptr<CaptureFile>, std::string> CreateCaptureFile(const
 
 void PrintSummary(const ReportStatistics& statistics, std::size_t dropped)
 {
-    using Milliseconds = std::chrono::duration<double, std::milli>;
+
     std::println("{} reports, {:.1f} per second, {} dropped", statistics.Count(),
                  statistics.ReportsPerSecond(), dropped);
     std::println("First report after {:.1f} ms, longest interval {:.1f} ms, {} gap(s) of {} or "
@@ -584,6 +600,235 @@ Result Rumble(const Options& options)
     return {};
 }
 
+// Watches the input while something else uses the link.
+class InputWatch
+{
+  public:
+    void Restart()
+    {
+        const std::scoped_lock lock(mutex_);
+        statistics_ = ReportStatistics(std::chrono::steady_clock::now());
+    }
+
+    void Add(const InputReport& report)
+    {
+        const std::scoped_lock lock(mutex_);
+        statistics_.Add(report.receivedAt);
+        latest_ = protocol::ParseCommonInputReport(report.data).value_or(latest_);
+    }
+
+    void Print(std::string_view when)
+    {
+        const std::scoped_lock lock(mutex_);
+        statistics_.Finish(std::chrono::steady_clock::now());
+        std::println("Input {}: {:.0f} reports per second, longest gap {:.1f} ms, {} report(s)",
+                     when, statistics_.ReportsPerSecond(),
+                     Milliseconds(statistics_.LongestInterval()).count(), statistics_.Count());
+    }
+
+    [[nodiscard]] protocol::CommonInputReport Latest() const
+    {
+        const std::scoped_lock lock(mutex_);
+        return latest_;
+    }
+
+  private:
+    mutable std::mutex mutex_;
+    ReportStatistics statistics_{std::chrono::steady_clock::now()};
+    protocol::CommonInputReport latest_;
+};
+
+// The connection must outlive its use of the watch, which the callback shares.
+std::expected<std::shared_ptr<InputWatch>, std::string> WatchInput(ControllerConnection& connection)
+{
+    auto watch = std::make_shared<InputWatch>();
+    const auto started =
+        connection.StartInput(protocol::InputReportKind::Common,
+                              [watch](const InputReport& report) { watch->Add(report); });
+    if (!started)
+    {
+        return std::unexpected(Describe(started.error()));
+    }
+    std::this_thread::sleep_for(3s);
+    watch->Print("before");
+    watch->Restart();
+    return watch;
+}
+
+Result Battery(const Options& options)
+{
+    auto connection = ConnectToController(options);
+    if (!connection)
+    {
+        return std::unexpected(connection.error());
+    }
+    const auto watch = WatchInput(*connection);
+    if (!watch)
+    {
+        return std::unexpected(watch.error());
+    }
+    constexpr int kReads = 5;
+    for (int i = 0; i < kReads && !StopRequested(); ++i)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        const auto report = connection->ReadProReport();
+        const Milliseconds elapsed = std::chrono::steady_clock::now() - start;
+        if (!report)
+        {
+            return std::unexpected(Describe(report.error()));
+        }
+        const auto shown = std::span(*report).first(std::min<std::size_t>(report->size(), 12));
+        std::println("Read {} bytes in {:.0f} ms:{}", report->size(), elapsed.count(),
+                     FormatBytes(shown));
+        if (const auto power = protocol::ParsePowerState(*report); power)
+        {
+            std::println("  Level {} of {}, charging: {}, external power: {}, {} mV", power->level,
+                         protocol::PowerState::kFullLevel, power->charging, power->externalPower,
+                         (*watch)->Latest().batteryMillivolts);
+        }
+        else
+        {
+            std::println("  No usable battery level.");
+        }
+        std::this_thread::sleep_for(1s);
+    }
+    (*watch)->Print("while reading");
+    return {};
+}
+
+// Windows normally wakes a waiting program only about every 16 ms.
+class FineTimer
+{
+  public:
+    FineTimer() : active_(timeBeginPeriod(1) == TIMERR_NOERROR) {}
+    ~FineTimer()
+    {
+        if (active_)
+        {
+            timeEndPeriod(1);
+        }
+    }
+    FineTimer(const FineTimer&) = delete;
+    FineTimer& operator=(const FineTimer&) = delete;
+    FineTimer(FineTimer&&) = delete;
+    FineTimer& operator=(FineTimer&&) = delete;
+
+  private:
+    bool active_;
+};
+
+// Returns early if the link fails or a stop is requested.
+Result Play(ControllerConnection& connection, std::span<const protocol::HeadsetPacket> packets)
+{
+    const FineTimer fineTimer;
+    std::size_t mostWaiting = 0;
+    std::size_t late = 0;
+    Result result;
+    auto next = std::chrono::steady_clock::now();
+    const auto send = [&](const protocol::HeadsetWrite& half) {
+        std::this_thread::sleep_until(next);
+        late += std::chrono::steady_clock::now() - next > 5ms ? 1U : 0U;
+        if (const auto sent = connection.SendSound(half); !sent)
+        {
+            result = std::unexpected(Describe(sent.error()));
+        }
+        mostWaiting = std::max(mostWaiting, connection.WaitingSounds());
+        return result.has_value();
+    };
+    std::size_t sent = 0;
+    for (const auto& packet : packets)
+    {
+        const auto [first, second] = protocol::SplitHeadsetPacket(packet);
+        const auto start = next;
+        if (StopRequested() || !send(first))
+        {
+            break;
+        }
+        next = start + 5ms;
+        if (!send(second))
+        {
+            break;
+        }
+        next = start + 20ms;
+        ++sent;
+    }
+    std::println(
+        "Sent {} of {} packets. At most {} half packets waited, and {} were over 5 ms late.", sent,
+        packets.size(), mostWaiting, late);
+    return result;
+}
+
+void PrintSoundCommands()
+{
+    const auto print = [](std::string_view what, std::span<const std::byte> command) {
+        std::println("  {:<22}{}", what, FormatBytes(command));
+    };
+    std::println("Commands, in this order:");
+    print("headphone output on", protocol::MakeSetHeadsetOutput(true));
+    print("stable mode", protocol::MakeSetStableHeadsetMode());
+    print("48 kHz, 2, 240 bytes", protocol::MakeSetHeadsetFormat());
+    std::println("  then the sound, in two parts of {} bytes every 20 ms",
+                 protocol::kHeadsetWriteSize);
+    print("headphone output off", protocol::MakeSetHeadsetOutput(false));
+}
+
+Result PlaySound(const Options& options, std::span<const protocol::HeadsetPacket> packets)
+{
+    auto connection = ConnectToController(options);
+    if (!connection)
+    {
+        return std::unexpected(connection.error());
+    }
+    const auto watch = WatchInput(*connection);
+    if (!watch)
+    {
+        return std::unexpected(watch.error());
+    }
+    PrintLinkParameters(*connection);
+    std::println("Headphones reported: {}",
+                 (*watch)->Latest().IsPressed(protocol::Button::Headset) ? "yes" : "no");
+    if (const auto started = connection->Commands().StartSound(); !started)
+    {
+        return std::unexpected(Describe(started.error()));
+    }
+    std::println("Playing...");
+    (*watch)->Restart();
+    const auto played = Play(*connection, packets);
+    (*watch)->Print("while playing");
+    if (const auto stopped = connection->Commands().StopSound(); !stopped)
+    {
+        std::println("Warning: could not turn the headphone output off ({}).",
+                     Describe(stopped.error()));
+    }
+    std::println("Disconnected during the test: {}", connection->WasDisconnected());
+    return played;
+}
+
+Result Sound(const Options& options)
+{
+    std::ifstream file(options.sound);
+    const auto sound = ReadSoundFile(file);
+    if (!sound)
+    {
+        return std::unexpected(sound.error());
+    }
+    PrintSoundCommands();
+    // Published: the controller needs some silence first, and holds up to 155 ms of sound.
+    constexpr std::size_t kSilentPackets = 8;
+    constexpr std::size_t kLastPackets = 15;
+    std::vector packets(kSilentPackets, protocol::MakeSilentHeadsetPacket());
+    packets.insert(packets.end(), sound->begin(), sound->end());
+    packets.insert(packets.end(), kLastPackets, protocol::MakeSilentHeadsetPacket());
+    std::println("Sound: {} packets, {:.1f} s.", packets.size(),
+                 static_cast<double>(packets.size()) * 0.02);
+    if (!options.sendSound)
+    {
+        std::println("Nothing was sent. Add --send to connect and play it.");
+        return {};
+    }
+    return PlaySound(options, packets);
+}
+
 Result Pair(const Options& options)
 {
     auto connection = ConnectToController(options);
@@ -651,6 +896,10 @@ Result Execute(const Options& options)
             return Capture(options);
         case Command::Rumble:
             return Rumble(options);
+        case Command::Battery:
+            return Battery(options);
+        case Command::Sound:
+            return Sound(options);
         case Command::Pair:
             return Pair(options);
         case Command::Help:

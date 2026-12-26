@@ -62,6 +62,11 @@ class ControllerCommands
     // that the pairing may have been stored.
     [[nodiscard]] std::expected<void, BluetoothError> PairWith(std::uint64_t hostAddress) const;
 
+    // Prepares the headphone jack for ControllerConnection::SendSound. Pro Controller 2 only.
+    [[nodiscard]] std::expected<void, BluetoothError> StartSound() const;
+    // Mutes the headphone jack again.
+    [[nodiscard]] std::expected<void, BluetoothError> StopSound() const;
+
   private:
     CommandSender send_;
 };

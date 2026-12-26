@@ -1,5 +1,7 @@
 #include "session_status.h"
 
+#include "switch2/protocol/input_report.h"
+
 #include <algorithm>
 #include <chrono>
 #include <mutex>
@@ -23,6 +25,7 @@ void SessionStatus::SetState(SessionState state)
         view_.problem.clear();
         view_.firmware.clear();
         view_.batteryMillivolts = 0;
+        view_.power.reset();
         view_.reportsPerSecond = 0;
         view_.longestGap = {};
         view_.averageDelay = {};
@@ -40,6 +43,12 @@ void SessionStatus::SetFirmware(std::string_view version)
 {
     const std::scoped_lock lock(mutex_);
     view_.firmware = version;
+}
+
+void SessionStatus::SetPower(const protocol::PowerState& power)
+{
+    const std::scoped_lock lock(mutex_);
+    view_.power = power;
 }
 
 void SessionStatus::CountReport(unsigned batteryMillivolts, Clock::time_point now)

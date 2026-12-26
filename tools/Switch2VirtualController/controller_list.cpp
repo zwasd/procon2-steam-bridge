@@ -7,6 +7,7 @@
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
+#include "switch2/protocol/input_report.h"
 
 #include <algorithm>
 #include <array>
@@ -74,6 +75,16 @@ Appearance Describe(const SessionView& session, ControllerList::Clock::time_poin
             .text = session.attached
                         ? "CONNECTION LOST: hold its sync button until the lights sweep"
                         : "WAITING: hold its sync button until the lights sweep"};
+}
+
+constexpr unsigned kLowBattery = 1; // About a tenth.
+
+std::string DescribePower(const protocol::PowerState& power)
+{
+    // The controller only tells tenths apart.
+    const unsigned percent = ((power.level * 100) + (protocol::PowerState::kFullLevel / 2)) /
+                             protocol::PowerState::kFullLevel;
+    return std::format("about {}%{}", percent, power.charging ? ", charging" : "");
 }
 
 std::string_view DescribeSignal(int decibels)
@@ -220,6 +231,13 @@ std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
     {
         text += std::format(", {}", DescribeSignal(entry.seen->signalStrengthDbm));
     }
+    if (entry.session && entry.session->state == SessionState::Connected && entry.session->power)
+    {
+        const auto& power = *entry.session->power;
+        const bool isLow = power.level <= kLowBattery && !power.charging;
+        text +=
+            std::format("  {}battery {}{}", isLow ? kRed : kPlain, DescribePower(power), kPlain);
+    }
     text += entry.saved ? "  (saved)\n" : "\n";
     if (entry.session && !entry.session->problem.empty())
     {
@@ -307,9 +325,13 @@ std::string ControllerList::FormatDetails(const Entry& entry, unsigned number,
     const auto& session = *entry.session;
     text +=
         std::format("  Firmware    {}\n", session.firmware.empty() ? "unknown" : session.firmware);
+    if (session.power)
+    {
+        text += std::format("  Battery     {}\n", DescribePower(*session.power));
+    }
     if (session.batteryMillivolts > 0)
     {
-        text += std::format("  Battery     {:.2f} V\n", session.batteryMillivolts / 1000.0);
+        text += std::format("  Voltage     {:.2f} V\n", session.batteryMillivolts / 1000.0);
     }
     if (session.reportsPerSecond > 0)
     {

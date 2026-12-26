@@ -3,6 +3,7 @@ add_library(Switch2Protocol STATIC
     include/switch2/protocol/advertisement.h
     include/switch2/protocol/command.h
     include/switch2/protocol/controller_data.h
+    include/switch2/protocol/headset_audio.h
     include/switch2/protocol/input_report.h
     include/switch2/protocol/memory_map.h
     include/switch2/protocol/motion_calibration.h
@@ -13,6 +14,7 @@ add_library(Switch2Protocol STATIC
     src/byte_reader.h
     src/command.cpp
     src/controller_data.cpp
+    src/headset_audio.cpp
     src/input_report.cpp
     src/memory_read.cpp
     src/memory_read.h

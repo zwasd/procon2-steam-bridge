@@ -47,6 +47,10 @@ void BluetoothReports(std::span<const std::byte> data)
         Require(protocol::HostAddressOf(*found) >> 48U == 0, "host address is too long");
     }
     static_cast<void>(protocol::ProReportHasMotion(data));
+    if (const auto power = protocol::ParsePowerState(data); power)
+    {
+        Require(power->level <= protocol::PowerState::kFullLevel, "battery level out of range");
+    }
 
     // One report after another, because motion depends on the earlier ones.
     core::MotionTracker tracker;

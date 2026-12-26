@@ -3,6 +3,7 @@
 #include "switch2/bluetooth/controller_commands.h"
 #include "switch2/bluetooth/gatt_info.h"
 #include "switch2/bluetooth/types.h"
+#include "switch2/protocol/headset_audio.h"
 #include "switch2/protocol/input_report.h"
 #include "switch2/protocol/rumble.h"
 
@@ -73,6 +74,16 @@ class ControllerConnection
     // not confirm it. Works after a stop request too, so that a vibration can always be ended.
     [[nodiscard]] std::expected<void, BluetoothError> SendRumble(
         const protocol::RumbleReport& report);
+
+    // Pro Controller 2 only. Reads one report 0x09 for its battery state, which works while other
+    // input arrives. This changes nothing on the controller.
+    [[nodiscard]] std::expected<std::vector<std::byte>, BluetoothError> ReadProReport();
+
+    // Sends half a packet of sound to the headphone jack, after ControllerCommands::StartSound. It
+    // does not wait, because the next half may be due before this one has left. Fails if an earlier
+    // half failed or too many are still waiting.
+    [[nodiscard]] std::expected<void, BluetoothError> SendSound(const protocol::HeadsetWrite& half);
+    [[nodiscard]] std::size_t WaitingSounds() const;
 
   private:
     struct Impl;

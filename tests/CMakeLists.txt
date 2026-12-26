@@ -8,6 +8,7 @@ add_executable(Switch2Tests
     controller_data_test.cpp
     controller_list_test.cpp
     fuzz_corpus_test.cpp
+    headset_audio_test.cpp
     input_report_test.cpp
     latest_input_test.cpp
     link_monitor_test.cpp
@@ -24,6 +25,7 @@ add_executable(Switch2Tests
     server_options_test.cpp
     session_input_test.cpp
     session_status_test.cpp
+    sound_file_test.cpp
     stick_calibration_test.cpp
     usbip_client_test.cpp
     usbip_session_test.cpp

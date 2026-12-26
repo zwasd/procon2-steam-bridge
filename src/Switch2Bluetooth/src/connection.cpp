@@ -9,6 +9,7 @@
 #include "switch2/bluetooth/gatt_info.h"
 #include "switch2/bluetooth/link_monitor.h"
 #include "switch2/bluetooth/types.h"
+#include "switch2/protocol/headset_audio.h"
 #include "switch2/protocol/input_report.h"
 #include "switch2/protocol/rumble.h"
 
@@ -17,6 +18,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <deque>
 #include <expected>
 #include <memory>
 #include <mutex>
@@ -42,12 +44,18 @@ constexpr winrt::guid kCommandUuid{"649d4ac9-8eb7-4e6c-af44-1ea54fe5f005"};
 constexpr winrt::guid kCommandReplyUuid{"c765a961-d9d8-4d36-a20a-5315b111836a"};
 
 constexpr winrt::guid kProControllerRumbleUuid{"cc483f51-9258-427d-a939-630c31f72b05"};
+constexpr winrt::guid kHeadsetOutputUuid{"cc483f51-9258-427d-a939-630c31f72b06"};
 // Published by github.com/Akkeoss/Pad2Link, from a recording of what the console writes.
 constexpr winrt::guid kReportRateUuid{"679d5510-5a24-4dee-9557-95df80486ecb"};
 constexpr std::array kFullReportRate{std::byte{0x85}, std::byte{0x00}};
 
 constexpr auto kConnectTimeout = 20s;
 constexpr auto kRumbleTimeout = 500ms;
+constexpr auto kPowerTimeout = 1s;
+// 160 ms of sound. If more is waiting, the link is too slow.
+constexpr std::size_t kMaximumWaitingSounds = 16;
+// Every write also has three bytes of its own.
+constexpr std::size_t kSoundPduSize = protocol::kHeadsetWriteSize + 3;
 
 // Outlives the connection if a Windows callback is still running when it closes.
 struct SharedState
@@ -68,6 +76,9 @@ struct ControllerConnection::Impl
     std::vector<gatt::GattDeviceService> services;
     gatt::GattCharacteristic inputCharacteristic{nullptr};
     gatt::GattCharacteristic rumbleCharacteristic{nullptr};
+    gatt::GattCharacteristic powerCharacteristic{nullptr};
+    gatt::GattCharacteristic soundCharacteristic{nullptr};
+    std::deque<winrt::Windows::Foundation::IAsyncOperation<gatt::GattCommunicationStatus>> sounds;
     winrt::event_token inputToken{};
     winrt::event_token statusToken{};
     std::shared_ptr<SharedState> shared = std::make_shared<SharedState>();
@@ -85,6 +96,9 @@ struct ControllerConnection::Impl
         std::span<const std::byte> command);
     void RequestReportRate();
     std::expected<void, BluetoothError> SendRumble(const protocol::RumbleReport& report);
+    std::expected<std::vector<std::byte>, BluetoothError> ReadProReport();
+    std::expected<void, BluetoothError> CheckSentSounds();
+    std::expected<void, BluetoothError> SendSound(const protocol::HeadsetWrite& half);
     std::expected<void, BluetoothError> Subscribe(protocol::InputReportKind kind,
                                                   InputCallback callback);
     void StopInput() noexcept;
@@ -306,6 +320,76 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::SendRumble(
         .transform([](auto /*status*/) {});
 }
 
+std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::ReadProReport()
+{
+    if (!powerCharacteristic)
+    {
+        const auto found =
+            FindCharacteristic(kProControllerInputUuid, "finding the battery characteristic");
+        if (!found)
+        {
+            return std::unexpected(found.error());
+        }
+        powerCharacteristic = *found;
+    }
+    // Uncached, or Windows could answer with an old value.
+    return AwaitGatt(powerCharacteristic.ReadValueAsync(wdb::BluetoothCacheMode::Uncached),
+                     kPowerTimeout, "reading the battery", stopToken)
+        .transform([](const gatt::GattReadResult& result) {
+            const auto buffer = result.Value();
+            const auto bytes = ToBytes(buffer);
+            return std::vector(bytes.begin(), bytes.end());
+        });
+}
+
+// Forgets the writes that Windows has finished. The error is the first one that failed.
+std::expected<void, BluetoothError> ControllerConnection::Impl::CheckSentSounds()
+{
+    using winrt::Windows::Foundation::AsyncStatus;
+    while (!sounds.empty() && sounds.front().Status() != AsyncStatus::Started)
+    {
+        const auto finished = sounds.front();
+        sounds.pop_front();
+        if (const auto checked = CheckStatus(finished.GetResults(), "sending sound"); !checked)
+        {
+            return checked;
+        }
+    }
+    return {};
+}
+
+std::expected<void, BluetoothError> ControllerConnection::Impl::SendSound(
+    const protocol::HeadsetWrite& half)
+{
+    if (!soundCharacteristic)
+    {
+        if (session.MaxPduSize() < kSoundPduSize)
+        {
+            return std::unexpected(
+                BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                               .detail = "the link does not allow packets as long as sound needs"});
+        }
+        const auto found = FindCharacteristic(kHeadsetOutputUuid, "finding the headphone jack");
+        if (!found)
+        {
+            return std::unexpected(found.error());
+        }
+        soundCharacteristic = *found;
+    }
+    if (const auto checked = CheckSentSounds(); !checked)
+    {
+        return checked;
+    }
+    if (sounds.size() >= kMaximumWaitingSounds)
+    {
+        return std::unexpected(BluetoothError{.code = BluetoothErrorCode::Timeout,
+                                              .detail = "the link is too slow for sound"});
+    }
+    sounds.push_back(soundCharacteristic.WriteValueAsync(
+        ToBuffer(half), gatt::GattWriteOption::WriteWithoutResponse));
+    return {};
+}
+
 void ControllerConnection::Impl::StopInput() noexcept
 {
     if (!inputCharacteristic)
@@ -469,6 +553,22 @@ std::expected<void, BluetoothError> ControllerConnection::SendRumble(
     const protocol::RumbleReport& report)
 {
     return CatchErrors([&] { return impl_->SendRumble(report); });
+}
+
+std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::ReadProReport()
+{
+    return CatchErrors([&] { return impl_->ReadProReport(); });
+}
+
+std::expected<void, BluetoothError> ControllerConnection::SendSound(
+    const protocol::HeadsetWrite& half)
+{
+    return CatchErrors([&] { return impl_->SendSound(half); });
+}
+
+std::size_t ControllerConnection::WaitingSounds() const
+{
+    return impl_->sounds.size();
 }
 
 } // namespace switch2::bluetooth

@@ -1,8 +1,11 @@
 #pragma once
 
+#include "switch2/protocol/input_report.h"
+
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -26,6 +29,7 @@ struct SessionView
     // What the controller said since it connected.
     std::string firmware; // Empty if unknown.
     unsigned batteryMillivolts{};
+    std::optional<protocol::PowerState> power;
     unsigned reportsPerSecond{};
     // Measured over the last second. Zero if unknown.
     std::chrono::microseconds longestGap{};   // Between two reports from the controller.
@@ -46,6 +50,7 @@ class SessionStatus
     void SetState(SessionState state);
     void SetAttached(bool attached);
     void SetFirmware(std::string_view version);
+    void SetPower(const protocol::PowerState& power);
     // Call this for every input report.
     void CountReport(unsigned batteryMillivolts, Clock::time_point now);
 

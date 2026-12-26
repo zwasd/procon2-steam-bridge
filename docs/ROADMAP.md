@@ -10,6 +10,8 @@ it to Steam through `usbip-win2`.
   with a real controller.
 - Done, tried with one real controller: a list of saved controllers, battery and firmware information, and searching
   on request, all on one page. Written but not tried: several controllers at once.
+- Written, not tried with a controller: the battery level next to each controller, and a test that plays sound
+  through the headphone jack. Whether sound becomes a feature depends on that test.
 - Optional: reconnecting with any other button. It needs pairing, which is not tried yet and replaces the
   console's pairing. The risks are in [SECURITY.md](SECURITY.md).
 - Postponed: the WinUI app, the background service, our own driver and the installer. The phases below are the

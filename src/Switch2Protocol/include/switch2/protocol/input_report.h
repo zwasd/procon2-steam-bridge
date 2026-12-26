@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -91,6 +92,19 @@ enum class InputReportError : std::uint8_t
 // Whether report 0x09 of the Pro Controller 2 carries packed motion data. It is not in every
 // report.
 [[nodiscard]] bool ProReportHasMotion(std::span<const std::byte> data);
+
+struct PowerState
+{
+    static constexpr unsigned kFullLevel = 9;
+
+    unsigned level{}; // 0 to kFullLevel.
+    bool charging{};
+    bool externalPower{};
+};
+
+// Reads the battery's state from report 0x09. Nothing if the report is too short, empty or makes no
+// sense.
+[[nodiscard]] std::optional<PowerState> ParsePowerState(std::span<const std::byte> data);
 
 // "unknown" for a value that is not exactly one known button.
 [[nodiscard]] std::string_view ToString(Button button);

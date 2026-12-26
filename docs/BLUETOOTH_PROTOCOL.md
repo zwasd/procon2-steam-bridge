@@ -148,11 +148,42 @@ the player lights, it then sends the ones below. Observed (2026-12-26): the cont
   (2026-12-26): N = 1 lit only the first light
 - `85 00` to the report rate descriptor
 
+Every 30 s, while there is nothing more urgent to send, it also reads report 0x09 once for the battery level.
+See "Battery" below.
+
 The reads give the host the calibration that belongs to the forwarded reports. They include the serial
 number, which the program never prints.
 
 It never passes a host's command on to the controller. It answers them itself, and only the player lights
 have an effect. Commands that would change memory, firmware or pairing get no answer.
+
+## Battery
+
+- Published: byte 1 of report 0x09 holds external power (bit 0), charging (bit 1) and a level from 0 to 9
+  (bits 2 to 5). We use this level.
+- Observed (2026-12-26): in one session a real controller on battery reported level 8 in report 0x09, and 3560 mV in
+  report 0x05. A typical lithium battery curve would make that about 11%, so we do not turn the voltage into a
+  percentage. Unknown: what the voltage really measures.
+- Unknown until tested: whether report 0x09 can be read while report 0x05 arrives, and whether that is up to date.
+  `Switch2BluetoothDiagnostic battery` checks both.
+
+## Headphone sound
+
+**Not tried by us yet.** Only `Switch2BluetoothDiagnostic sound --send` does this. Published by
+[Pad2Link](https://github.com/Akkeoss/Pad2Link) and switch2-pico, for firmware 2.0.0 or later:
+
+- `18 91 01 04 00 01 00 00 01`: headphone output on
+- `18 91 01 03 00 01 00 00 07`: "stable" mode, about 155 ms of buffering
+- `17 91 01 02 00 07 00 00 80 bb 00 00 02 f0 00`: 48 kHz, two channels, 240 bytes
+- then a stereo Opus packet of 240 bytes every 20 ms, without response, to `cc483f51-9258-427d-a939-630c31f72b06`:
+  `00 04 78` and the first half, and 5 ms later `00 02 78` and the second half
+- `18 91 01 04 00 01 00 00 00`: headphone output off
+
+Published: other audio commands without the right data crash the controller, so never try others.
+Published: sound worked with a 7.5 ms connection interval and broke up at 15 ms. Windows gives us 15 ms without
+pairing. Unknown: whether that failed because of the interval itself, or because each write waited for the last.
+
+The controller has no speaker that we know of. Published: packets with an odd second byte make its body buzz.
 
 ## Pairing
 
