@@ -44,8 +44,8 @@ struct SessionView
     std::chrono::microseconds averageDelay{}; // From the controller's report to ours.
 };
 
-// What one controller is doing. The threads that serve it write this, and the menu shows it.
-// Without the menu, the messages are printed instead.
+// What one controller is doing. The threads that serve it write this, and the tray shows it.
+// The command line program prints the messages instead.
 class SessionStatus
 {
   public:
@@ -53,6 +53,7 @@ class SessionStatus
     void PrintMessages();
 
     using Clock = std::chrono::steady_clock;
+    static constexpr std::chrono::seconds kInputInterval{10};
 
     // A new attempt to connect forgets the last problem and what the controller said.
     void SetState(SessionState state);
@@ -65,8 +66,10 @@ class SessionStatus
     // Call this whenever new input was passed on, with how long it had waited.
     void CountDelay(Clock::duration delay);
 
-    // The menu leaves this out.
+    // The tray leaves this out.
     void Inform(std::string_view message) const;
+    // Prints the latest measurements, at most once every kInputInterval.
+    void InformAboutInput(Clock::time_point now);
     void Warn(std::string_view problem);
     // Why the connection ended or could not be made.
     void Report(std::string_view problem);
@@ -87,6 +90,7 @@ class SessionStatus
     Clock::duration longestGap_{};
     Clock::duration totalDelay_{};
     unsigned delays_{};
+    Clock::time_point nextInput_;
 };
 
 } // namespace switch2::emulation

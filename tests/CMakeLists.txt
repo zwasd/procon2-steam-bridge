@@ -39,7 +39,7 @@ add_executable(Switch2Tests
     wanted_controllers_test.cpp)
 target_link_libraries(Switch2Tests PRIVATE
     Opus::opus Switch2Audio Switch2Protocol Switch2Bluetooth Switch2ControllerCore Switch2DiagnosticSupport
-    Switch2Emulation Switch2FuzzTargets Switch2ToolSupport Switch2VirtualControllerSupport GTest::gmock_main)
+    Switch2Emulation Switch2FuzzTargets Switch2Common Switch2SessionSupport Switch2TraySupport GTest::gmock_main)
 switch2_configure_target(Switch2Tests)
 target_compile_definitions(Switch2Tests PRIVATE
     SWITCH2_FUZZ_CORPUS="${PROJECT_SOURCE_DIR}/fuzz/corpus")

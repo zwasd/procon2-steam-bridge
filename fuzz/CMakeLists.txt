@@ -7,7 +7,7 @@ add_library(Switch2FuzzTargets STATIC
     targets.h
     usbip_client.cpp)
 target_include_directories(Switch2FuzzTargets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(Switch2FuzzTargets PRIVATE Switch2Emulation Switch2VirtualControllerSupport)
+target_link_libraries(Switch2FuzzTargets PRIVATE Switch2Emulation Switch2SessionSupport)
 switch2_configure_target(Switch2FuzzTargets)
 
 if(SWITCH2_BUILD_FUZZERS)

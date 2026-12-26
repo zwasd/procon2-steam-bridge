@@ -3,17 +3,18 @@
 
 ## Current milestone: a simple program for Steam
 
-Chosen on 2026-12-26. One text program finds controllers, lets the user pick one by its full address, and shows
+Chosen on 2026-12-26. An icon next to the clock finds controllers, lets the user pick them, and shows
 it to Steam through `usbip-win2`.
 
-- Done: Steam support for buttons, sticks, motion and rumble; reconnection with the sync button; the menu, tried
-  with a real controller.
+- Done: Steam support for buttons, sticks, motion and rumble; reconnection with the sync button; picking a
+  controller, tried with a real one.
 - Done, tried with one real controller: a list of saved controllers, battery and firmware information, and searching
   on request, all on one page. Written but not tried: several controllers at once.
 - Done, tried with one real controller: the battery level next to each controller, and the PC's sound through the
-  headphone jack as an option in the menu, without pairing. Long sessions with sound are not tried.
+  headphone jack as an option, without pairing. Long sessions with sound are not tried.
 - Written but not tried with a real low battery: a warning on the page and a Windows notification at about 11%.
-- Done, tried with one real controller: `Switch2Tray`, an icon next to the clock instead of the text menu.
+- Done, tried with one real controller: `Switch2Tray`, an icon next to the clock. It replaced the text menu, which
+  is removed.
 - Done, tried with one real controller: headphone sound comes back on for a controller that had it on.
 - Done, tried with one real controller: a live panel for the tray icon, and an option to start with Windows.
 - Done, tried with one real controller: a panel like the Bluetooth one of Windows, with your controllers and

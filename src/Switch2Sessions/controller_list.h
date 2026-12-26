@@ -2,7 +2,6 @@
 
 #include "saved_controllers.h"
 #include "session_status.h"
-#include "wanted_controllers.h"
 
 #include "switch2/bluetooth/types.h"
 
@@ -48,16 +47,8 @@ enum class RenameResult : std::uint8_t
 // What to call it: its name, or "Controller" and its number.
 [[nodiscard]] std::string DisplayName(const ControllerView& controller);
 
-// For choosing with the arrow keys. `view` is in the order of the page, and `selected` is a number.
-// Keeps the selection, or takes the nearest one if that controller is gone. Zero if the list is
-// empty.
-[[nodiscard]] unsigned KeepSelection(std::span<const ControllerView> view, unsigned selected);
-// The next one up or down. After the last comes the first.
-[[nodiscard]] unsigned MoveSelection(std::span<const ControllerView> view, unsigned selected,
-                                     bool down);
-
-// Saved controllers and those seen by a scan, as a numbered menu. A controller keeps its number
-// while it is listed, so that a key press cannot choose another one by accident.
+// Saved controllers and those seen by a scan, each with a number. A controller keeps its number
+// while it is listed, so that a click cannot choose another one by accident.
 class ControllerList
 {
   public:
@@ -99,19 +90,6 @@ class ControllerList
     [[nodiscard]] std::vector<ControllerView> View(std::uint64_t ownAddress,
                                                    Clock::time_point now) const;
 
-    struct Surroundings
-    {
-        std::uint64_t ownAddress{}; // This PC's Bluetooth address, or zero if it is unknown.
-        std::string problem;        // With Bluetooth. Empty if there is none.
-        std::string message;        // The result of the last key press, or empty.
-        unsigned selected{};        // The controller that the keys use, or zero.
-        bool asksToDelete{};        // Whether the user must confirm that.
-        SearchState search{SearchState::Automatic};
-        unsigned maximumVolume{};
-    };
-    // With colours, and a mark that moves with `now` for each controller that must be waited for.
-    [[nodiscard]] std::string Format(const Surroundings& surroundings, Clock::time_point now) const;
-
   private:
     struct Entry
     {
@@ -127,12 +105,6 @@ class ControllerList
     };
     [[nodiscard]] static Presence PresenceOf(const Entry& entry, std::uint64_t ownAddress,
                                              Clock::time_point now);
-    [[nodiscard]] static std::string FormatEntry(const Entry& entry, unsigned number,
-                                                 const Surroundings& surroundings,
-                                                 Clock::time_point now);
-    [[nodiscard]] std::string FormatDetails(unsigned number, const Surroundings& surroundings,
-                                            Clock::time_point now) const;
-    [[nodiscard]] static std::string FormatKeys(const Surroundings& surroundings);
     [[nodiscard]] std::optional<Entry>* Find(unsigned number);
 
     unsigned firstVolume_{};

@@ -161,7 +161,7 @@ std::expected<void, std::string> ServeClients(const Socket& listener, const Opti
         }
         if (options.attach && schedule.TakeAttach())
         {
-            auto started = AttachProcess::Start(options.port, kBusId, !options.inMenu);
+            auto started = AttachProcess::Start(options.port, kBusId, !options.quiet);
             if (!started)
             {
                 return std::unexpected(started.error());

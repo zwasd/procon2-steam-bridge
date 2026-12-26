@@ -1,7 +1,6 @@
 #include "console.h"
 #include "controller_input.h"
 #include "controller_link.h"
-#include "menu.h"
 #include "network.h"
 #include "saved_controllers.h"
 #include "saved_volume.h"
@@ -118,13 +117,13 @@ int RunFromArguments(std::span<const std::string_view> arguments)
         std::println(stderr, "Error: {}\n\n{}", options.error(), kUsage);
         return 2;
     }
-    if (options->help)
+    if (options->help || arguments.empty())
     {
         std::print("{}", kUsage);
         return 0;
     }
     HandleCtrlC();
-    if (const auto result = arguments.empty() ? RunMenu() : Run(*options); !result)
+    if (const auto result = Run(*options); !result)
     {
         std::println(stderr, "Error: {}", result.error());
         return 1;

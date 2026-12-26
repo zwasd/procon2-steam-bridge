@@ -7,10 +7,9 @@ namespace switch2::emulation
 {
 
 inline constexpr std::string_view kAlreadyRunning =
-    "Switch2Windows is already running; look for another window, or its icon next to the clock";
+    "Switch2Windows is already running; look for its icon next to the clock";
 
-// Held by the text menu or the tray icon, because two would compete for the same controllers, ports
-// and files.
+// Held by the tray icon, because two would compete for the same controllers, ports and files.
 class SingleInstance
 {
   public:

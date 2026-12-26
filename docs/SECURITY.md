@@ -98,7 +98,7 @@ Rules:
 
 `%LOCALAPPDATA%\Switch2Windows\controllers.txt` lists the controllers used before: a number and the full Bluetooth
 address of each, its headphone sound and volume, and its name if the user chose one. Control characters are removed from
-names, because the text menu prints them to the console. It holds no keys. Being on the list gives a controller no
+names, because Windows shows them in menus and notifications. It holds no keys. Being on the list gives a controller no
 extra access, because the user still picks it each time. `volume.txt` next to it holds the volume that earlier versions
 used for all controllers. If it is damaged, the quiet default is used. An uninstaller must remove this folder, and the value `Switch2Windows` in
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, which exists while Start with Windows is on.

@@ -82,7 +82,8 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             const auto device = tools::ParseDeviceSelector(arguments[++i]);
             if (!device || device->lastByteOnly)
             {
-                return std::unexpected("--device needs the full address, which the menu shows");
+                return std::unexpected(
+                    "--device needs the full address, which Switch2Tray shows under Settings");
             }
             options.device = *device;
             options.bluetooth = true;

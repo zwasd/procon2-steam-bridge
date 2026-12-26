@@ -4,12 +4,27 @@
 
 #include <algorithm>
 #include <chrono>
+#include <format>
 #include <mutex>
 #include <print>
+#include <ratio>
+#include <string>
 #include <string_view>
 
 namespace switch2::emulation
 {
+namespace
+{
+
+std::string DescribeInput(const SessionView& view)
+{
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    return std::format("{} reports per second, longest gap {:.1f} ms, app delay {:.2f} ms",
+                       view.reportsPerSecond, Milliseconds(view.longestGap).count(),
+                       Milliseconds(view.averageDelay).count());
+}
+
+} // namespace
 
 void SessionStatus::PrintMessages()
 {
@@ -96,6 +111,16 @@ void SessionStatus::Inform(std::string_view message) const
     if (print_)
     {
         std::println("{}", message);
+    }
+}
+
+void SessionStatus::InformAboutInput(Clock::time_point now)
+{
+    const auto view = View();
+    if (view.reportsPerSecond > 0 && now >= nextInput_)
+    {
+        Inform(std::format("Input: {}.", DescribeInput(view)));
+        nextInput_ = now + kInputInterval;
     }
 }
 

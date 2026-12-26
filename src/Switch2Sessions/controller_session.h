@@ -17,12 +17,12 @@
 namespace switch2::emulation
 {
 
-// One controller that the user picked in the menu, from its Bluetooth connection to Steam. Several
+// One controller that the user picked, from its Bluetooth connection to Steam. Several
 // can run at once, because each has its own threads, its own port and its own virtual controller.
 class ControllerSession
 {
   public:
-    // `number` is the controller's place in the menu, which also chooses its port.
+    // `number` is the controller's place in the list, which also chooses its port.
     [[nodiscard]] static std::expected<std::unique_ptr<ControllerSession>, std::string> Start(
         unsigned number, std::uint64_t address, ControllerSource source);
     // Stops, and waits until that is done.

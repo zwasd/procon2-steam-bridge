@@ -18,8 +18,7 @@ namespace switch2::emulation
 // Tells the user something outside this program's window, if it has one.
 using Notify = std::function<void(const std::string& title, const std::string& text)>;
 
-// Finds, connects and remembers controllers. The text menu and the tray icon are two ways to use
-// it. Call everything from one thread.
+// Finds, connects and remembers controllers, for the tray icon. Call everything from one thread.
 class ControllerManager
 {
   public:
@@ -60,15 +59,6 @@ class ControllerManager
         unsigned maximumVolume{};
     };
     [[nodiscard]] Overview View() const;
-
-    // The page of the text menu.
-    struct PageState
-    {
-        std::string message;
-        unsigned selected{}; // The controller that the keys use, or zero.
-        bool asksToDelete{}; // Whether the user must confirm that.
-    };
-    [[nodiscard]] std::string FormatPage(const PageState& page) const;
 
   private:
     struct Impl;

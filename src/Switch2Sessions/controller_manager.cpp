@@ -420,19 +420,4 @@ ControllerManager::Overview ControllerManager::View() const
             .maximumVolume = audio::kMaximumVolume};
 }
 
-std::string ControllerManager::FormatPage(const PageState& page) const
-{
-    const auto now = Clock::now();
-    const auto search = impl_->shared->wanted.Search(now);
-    const std::scoped_lock lock(impl_->shared->mutex);
-    return impl_->shared->list.Format({.ownAddress = impl_->shared->ownAddress,
-                                       .problem = impl_->shared->problem,
-                                       .message = page.message,
-                                       .selected = page.selected,
-                                       .asksToDelete = page.asksToDelete,
-                                       .search = search,
-                                       .maximumVolume = audio::kMaximumVolume},
-                                      now);
-}
-
 } // namespace switch2::emulation
