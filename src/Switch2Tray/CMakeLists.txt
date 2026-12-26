@@ -16,13 +16,18 @@ switch2_configure_target(Switch2TraySupport)
 add_executable(Switch2Tray WIN32
     notification.cpp
     notification.h
+    panel_theme.cpp
+    panel_theme.h
     single_instance.cpp
     single_instance.h
     tray.cpp
     tray.h
     tray_main.cpp
     tray_panel.cpp
-    tray_panel.h)
+    tray_panel.h
+    tray_panel_drawing.cpp
+    tray_panel_impl.h
+    tray_panel_input.cpp)
 target_link_libraries(Switch2Tray PRIVATE
     Switch2Sessions Switch2TraySupport comctl32 d2d1 dwmapi dwrite gdi32 shell32 user32)
 switch2_configure_target(Switch2Tray)
