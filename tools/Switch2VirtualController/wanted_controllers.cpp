@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <utility>
 
 namespace switch2::emulation
 {
@@ -21,7 +22,10 @@ void WantedControllers::SetOwnAddress(std::uint64_t address)
 void WantedControllers::SetWatched(bool watched)
 {
     const std::scoped_lock lock(mutex_);
-    watched_ = watched;
+    if (std::exchange(watched_, watched) != watched)
+    {
+        stopped_ = false;
+    }
     if (!watched)
     {
         searchEnd_.reset();
@@ -52,16 +56,14 @@ bool WantedControllers::NeedsScan(Clock::time_point now) const
 void WantedControllers::ToggleSearch(Clock::time_point now)
 {
     const std::scoped_lock lock(mutex_);
-    switch (SearchLocked(now))
+    stopped_ = SearchLocked(now) != SearchState::Off;
+    if (stopped_)
     {
-    case SearchState::Off:
-        searchEnd_ = now + kSearchTime;
-        break;
-    case SearchState::Requested:
         searchEnd_.reset();
-        break;
-    case SearchState::Automatic:
-        break;
+    }
+    else
+    {
+        searchEnd_ = now + kSearchTime;
     }
 }
 
@@ -73,7 +75,9 @@ SearchState WantedControllers::Search(Clock::time_point now) const
 
 SearchState WantedControllers::SearchLocked(Clock::time_point now) const
 {
-    if (!wanted_.empty() || (connected_.empty() && watched_))
+    const bool isAwaited =
+        std::ranges::any_of(wanted_, [](const auto& entry) { return !entry.second; });
+    if (isAwaited || (connected_.empty() && watched_ && !stopped_))
     {
         return SearchState::Automatic;
     }
@@ -91,6 +95,7 @@ void WantedControllers::SetConnected(std::uint64_t address)
     const std::scoped_lock lock(mutex_);
     wanted_.erase(address);
     connected_.insert(address);
+    stopped_ = false;
     searchEnd_.reset();
 }
 

@@ -86,7 +86,6 @@ TEST(WantedControllersTest, StopsSearchingOnceAControllerIsConnected)
 {
     WantedControllers wanted;
     EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
-    wanted.ToggleSearch(kStart); // It already searches.
     wanted.SetConnected(0x10);
     EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
     EXPECT_FALSE(wanted.NeedsScan(kStart));
@@ -98,6 +97,29 @@ TEST(WantedControllersTest, StopsSearchingOnceAControllerIsConnected)
     EXPECT_FALSE(wanted.NeedsScan(kStart));
 
     wanted.Release(0x10);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
+}
+
+TEST(WantedControllersTest, StopsTheAutomaticSearch)
+{
+    WantedControllers wanted;
+    wanted.ToggleSearch(kStart);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+    wanted.ToggleSearch(kStart);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
+
+    // A session that waits still needs the scan, but not once it connects or ends.
+    wanted.ToggleSearch(kStart);
+    EXPECT_FALSE(wanted.Find(0x10).has_value());
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
+    EXPECT_TRUE(wanted.Report(MakeController(0x10)));
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
+    wanted.Release(0x10);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+
+    wanted.SetWatched(false); // Only until the list is closed.
+    wanted.SetWatched(true);
     EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
 }
 

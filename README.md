@@ -39,11 +39,15 @@ and quiet: press + for louder and - for quieter. The program remembers both for 
 
 ### From an icon next to the clock
 
-Start `Switch2Tray.exe` instead. A small panel opens next to the clock with your controllers. Click one to connect
-or disconnect it, and the gear next to it for its sound, volume and information, or to delete it. Start with Windows is
-under Settings. It searches for a minute each time it opens, and
-the button at the top right searches again. The panel closes when you click somewhere else, and opens again when you click the icon. Right-click
-the icon for the same as a menu. The panel also works with the arrow keys, Enter and Esc. New icons may be
+Start `Switch2Tray.exe` instead. A small panel opens next to the clock with your controllers, and below them new ones
+that it finds. One without a name shows its Bluetooth address. Click one to connect it. Click a connected one, which
+also shows its battery, for its information, sound and volume, or to disconnect it. To name or delete your controllers,
+use the buttons next to them under Settings, which also shows every address and has Start with Windows. No two controllers
+can have the same name.
+
+The panel searches when it opens, and a line moves at the top while it does. The button at the top right stops the
+search, which also stops waiting for a controller, or starts it again. The panel closes when you click somewhere else,
+and opens again when you click the icon. Right-click the icon for the same as a menu, except for names. The panel also works with the arrow keys, Enter and Esc. New icons may be
 behind the small arrow next to the clock; drag it out to keep it in view. The icon is grey when nothing is
 connected, amber while waiting, green when connected, and red for a low battery or a problem. Point at it for details.
 

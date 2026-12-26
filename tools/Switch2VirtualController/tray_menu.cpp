@@ -75,7 +75,7 @@ TrayItem MakeControllerItem(const ControllerView& controller, unsigned maximumVo
             .action = action, .number = controller.number, .address = controller.address};
     };
     TrayItem item{.text = std::format(
-                      "{}   {}   {}", controller.number,
+                      "{}   {}   {}", DisplayName(controller),
                       bluetooth::FormatAddress(controller.address, bluetooth::AddressDisplay::Full),
                       DescribeController(controller)),
                   .checked = IsConnected(controller)};
@@ -190,11 +190,11 @@ std::vector<TrayItem> MakeTrayMenu(const Overview& overview, bool startsWithWind
         items.push_back({.text = "Hold a controller's sync button, then open this again"});
     }
     items.push_back({});
-    if (overview.search != SearchState::Automatic && !overview.bluetoothOff)
+    if (!overview.bluetoothOff)
     {
-        items.push_back({.text = "Search for more controllers",
+        items.push_back({.text = "Search for controllers",
                          .command = TrayCommand{.action = TrayAction::ToggleSearch},
-                         .checked = overview.search == SearchState::Requested});
+                         .checked = overview.search != SearchState::Off});
     }
     items.push_back({.text = "Start with Windows",
                      .command = TrayCommand{.action = TrayAction::ToggleStartup},
@@ -235,7 +235,8 @@ std::string MakeTooltip(const Overview& overview)
     {
         if (controller.session)
         {
-            text += std::format("\n{}: {}", controller.number, DescribeController(controller));
+            text +=
+                std::format("\n{}: {}", DisplayName(controller), DescribeController(controller));
             any = true;
         }
     }

@@ -31,6 +31,7 @@
 #include <span>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -251,9 +252,35 @@ void ControllerManager::SetVolume(unsigned number, unsigned volume)
     }
 }
 
+bool ControllerManager::Rename(unsigned number, std::string_view name)
+{
+    const auto result = [&] {
+        const std::scoped_lock lock(impl_->shared->mutex);
+        return impl_->shared->list.SetName(number, name);
+    }();
+    if (result == RenameResult::Changed)
+    {
+        impl_->Store();
+    }
+    return result != RenameResult::Taken;
+}
+
 void ControllerManager::ToggleSearch()
 {
-    impl_->shared->wanted.ToggleSearch(Clock::now());
+    const auto now = Clock::now();
+    const bool stops = impl_->shared->wanted.Search(now) != SearchState::Off;
+    impl_->shared->wanted.ToggleSearch(now);
+    if (!stops)
+    {
+        return;
+    }
+    for (const auto& session : impl_->sessions)
+    {
+        if (session && session->View().state == SessionState::Waiting)
+        {
+            session->Stop(); // It would keep the search going.
+        }
+    }
 }
 
 void ControllerManager::SetWatched(bool watched)
@@ -279,7 +306,7 @@ void ControllerManager::Toggle(unsigned number)
     auto started = ControllerSession::Start(number, *address, SharedScan(shared, *address));
     if (!started)
     {
-        impl_->message = std::format("Controller {}: {}", number, started.error());
+        impl_->message = std::format("{}: {}", shared->list.NameOf(number), started.error());
         return;
     }
     session = std::move(*started);
@@ -296,13 +323,15 @@ void ControllerManager::Delete(unsigned number)
         session->Stop();
     }
     bool changed = false;
+    std::string name;
     {
         const std::scoped_lock lock(impl_->shared->mutex);
+        name = impl_->shared->list.NameOf(number);
         changed = impl_->shared->list.Delete(number);
     }
     if (changed)
     {
-        impl_->message = std::format("Controller {} deleted", number);
+        impl_->message = name + " deleted";
         impl_->Store();
     }
 }
@@ -324,7 +353,11 @@ void ControllerManager::Impl::WarnAboutBattery(unsigned number, const SessionVie
     if (view.state == SessionState::Connected && view.power &&
         batteryWarnings.at(number - 1).Update(view.power))
     {
-        notify(std::format("Controller {} battery: {}%", number, BatteryPercent(*view.power)),
+        const auto name = [&] {
+            const std::scoped_lock lock(shared->mutex);
+            return shared->list.NameOf(number);
+        }();
+        notify(std::format("{} battery: {}%", name, BatteryPercent(*view.power)),
                "Charge it soon.");
     }
 }
@@ -351,7 +384,7 @@ void ControllerManager::Update()
         {
             if (!view.problem.empty())
             {
-                impl_->message = std::format("Controller {}: {}", number, view.problem);
+                impl_->message = std::format("{}: {}", list.NameOf(number), view.problem);
             }
             list.SetSession(number, std::nullopt);
             session.reset();

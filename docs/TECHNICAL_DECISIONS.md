@@ -190,6 +190,10 @@ Status: Requires confirmation against the final driver package and current Micro
 - Start with Windows is off at first. It uses the `Run` key of the current user, with the full path in quotes.
 - In the background there is no automatic Bluetooth search. It runs while a chosen controller is awaited,
   and when the panel opens: for a minute if a controller is connected, and never after the panel closes.
+- The user can stop any search. This also ends the wait for chosen controllers, because each needs the search. So
+  when nothing says that it searches, it does not. The next automatic search is after the panel closes or a
+  controller connects.
+- The text box for names is an ordinary Windows one inside our panel, so that the clipboard and other keyboards work.
 - Security impact: no administrator rights and no new dependency. With Start with Windows on, any program that can
   replace ours is started at each sign-in, so a future installer should use Program Files. It is easier to forget
   that it runs, so the icon and its tooltip show when a controller is connected and when sound is on.

@@ -66,6 +66,40 @@ TEST(ControllerListTest, FindsAddressesByNumber)
     }
 }
 
+TEST(ControllerListTest, NamesControllers)
+{
+    ControllerList list(std::array{SavedController{.number = 1, .address = 0x10}});
+    list.Add(MakeController(0x20), kStart);
+    EXPECT_EQ(list.NameOf(1), "Controller 1");
+    EXPECT_EQ(list.SetName(1, " Controller 1 "), RenameResult::Unchanged); // As without a name.
+    EXPECT_EQ(list.SetName(1, " Blue pad\n"), RenameResult::Changed);
+    EXPECT_EQ(list.SetName(1, "Blue pad"), RenameResult::Unchanged);
+    EXPECT_EQ(list.NameOf(1), "Blue pad");
+    EXPECT_EQ(list.Saved().front().name, "Blue pad");
+    EXPECT_THAT(list.Format({.selected = 1}, kStart), HasSubstr("\nBlue pad\n"));
+    const auto view = list.View(0, kStart);
+    EXPECT_EQ(DisplayName(view.front()), "Blue pad");
+    EXPECT_TRUE(view.front().saved);
+    EXPECT_FALSE(view.back().saved);
+    EXPECT_EQ(list.SetName(1, ""), RenameResult::Changed);
+    EXPECT_EQ(list.NameOf(1), "Controller 1");
+    EXPECT_EQ(list.SetName(3, "Nobody"), RenameResult::Unchanged);
+}
+
+TEST(ControllerListTest, RefusesNamesThatAreTaken)
+{
+    ControllerList list(std::array{SavedController{.number = 1, .address = 0x10, .name = "Pad"},
+                                   SavedController{.number = 2, .address = 0x20}});
+    EXPECT_EQ(list.SetName(2, " pad"), RenameResult::Taken);
+    EXPECT_EQ(list.SetName(2, "controller 1"), RenameResult::Taken);
+    EXPECT_EQ(list.SetName(2, "Controller 9"), RenameResult::Taken); // It may come later.
+    EXPECT_EQ(list.NameOf(2), "Controller 2");
+    EXPECT_EQ(list.SetName(1, "PAD"), RenameResult::Changed); // Its own.
+    EXPECT_FALSE(list.Delete(3));
+    EXPECT_TRUE(list.Delete(1));
+    EXPECT_EQ(list.SetName(2, "Pad"), RenameResult::Changed);
+}
+
 TEST(ControllerListTest, IgnoresOtherModels)
 {
     ControllerList list;
@@ -312,7 +346,7 @@ TEST(ControllerListTest, MarksOnlyTheSelectedController)
 TEST(ControllerListTest, SaysWhetherItSearches)
 {
     const ControllerList list(Saved{{.number = 1, .address = 0x10}});
-    EXPECT_THAT(list.Format({}, kStart), Not(HasSubstr("S: ")));
+    EXPECT_THAT(list.Format({}, kStart), HasSubstr("S: stop searching"));
 
     const auto off = list.Format({.selected = 1, .search = SearchState::Off}, kStart);
     EXPECT_THAT(off, HasSubstr("press S"));

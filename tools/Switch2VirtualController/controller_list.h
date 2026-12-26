@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace switch2::emulation
@@ -29,11 +30,23 @@ struct ControllerView
 {
     unsigned number{};
     std::uint64_t address{};
+    bool saved{};     // It was connected before.
+    std::string name; // Chosen by the user, or empty.
     Presence presence{Presence::Away};
     bool sound{}; // Whether the user wants it, also while it is not connected.
     unsigned volume{};
     std::optional<SessionView> session; // Nothing if it is not in use.
 };
+
+enum class RenameResult : std::uint8_t
+{
+    Unchanged, // Also if the controller is not saved.
+    Changed,   // So save the list.
+    Taken,     // Another controller is called that, so nothing changed.
+};
+
+// What to call it: its name, or "Controller" and its number.
+[[nodiscard]] std::string DisplayName(const ControllerView& controller);
 
 // For choosing with the arrow keys. `view` is in the order of the page, and `selected` is a number.
 // Keeps the selection, or takes the nearest one if that controller is gone. Zero if the list is
@@ -74,6 +87,9 @@ class ControllerList
     [[nodiscard]] bool WantsSound(unsigned number) const;
     bool SetVolume(unsigned number, unsigned volume); // The same for its volume.
     [[nodiscard]] unsigned VolumeOf(unsigned number) const;
+    // An empty name, or the one it has without, removes it.
+    [[nodiscard]] RenameResult SetName(unsigned number, std::string_view name);
+    [[nodiscard]] std::string NameOf(unsigned number) const; // The same as DisplayName.
     // For controllers without their own.
     void SetFirstVolume(unsigned volume);
     // Takes it off the list too, once it is not in use. If it is still nearby, it appears again.
@@ -103,6 +119,7 @@ class ControllerList
         bool saved{};
         bool sound{};
         std::optional<unsigned> volume;
+        std::string name;
         bool deleted{};
         std::optional<bluetooth::DiscoveredController> seen;
         Clock::time_point lastSeen;

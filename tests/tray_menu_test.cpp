@@ -141,10 +141,11 @@ TEST(TrayMenuTest, OffersOnlySettingsWhileBluetoothIsOff)
                 AllOf(HasSubstr("Bluetooth is turned off"), Not(HasSubstr("Problem"))));
 }
 
-TEST(TrayMenuTest, OffersASearchOnlyWhenItIsNotAutomatic)
+TEST(TrayMenuTest, StartsAndStopsTheSearch)
 {
     Overview overview;
-    EXPECT_EQ(Find(MakeTrayMenu(overview, false), "Search"), nullptr);
+    ASSERT_NE(Find(MakeTrayMenu(overview, false), "Search"), nullptr);
+    EXPECT_TRUE(Find(MakeTrayMenu(overview, false), "Search")->checked);
     overview.search = SearchState::Off;
     auto items = MakeTrayMenu(overview, false);
     ASSERT_NE(Find(items, "Search"), nullptr);

@@ -83,5 +83,5 @@ add_executable(Switch2Tray WIN32
     tray_main.cpp
     tray_panel.cpp
     tray_panel.h)
-target_link_libraries(Switch2Tray PRIVATE Switch2ControllerSessions advapi32 d2d1 dwmapi dwrite gdi32)
+target_link_libraries(Switch2Tray PRIVATE Switch2ControllerSessions advapi32 comctl32 d2d1 dwmapi dwrite gdi32)
 switch2_configure_target(Switch2Tray)

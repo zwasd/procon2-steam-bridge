@@ -12,14 +12,23 @@
 #include <unknwn.h>
 #include <windowsx.h>
 
+#include <commctrl.h>
+
 #include <winrt/base.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
+#include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <format>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <type_traits>
 #include <utility>
 
 namespace switch2::emulation
@@ -30,7 +39,13 @@ namespace
 constexpr const wchar_t* kPanelClass = L"Switch2WindowsPanel";
 constexpr const wchar_t* kPanelProperty = L"Switch2WindowsPanel"; // The window's Impl object.
 constexpr float kUnitsPerInch = 96.0F;
+constexpr UINT_PTR kMoveTimerId = 1;
+constexpr UINT kMoveMilliseconds = 15;
+constexpr UINT_PTR kTextBoxId = 1;
+constexpr float kTextSize = 14.0F;
+constexpr WPARAM kMaximumCharacters = 30; // Always fits in kMaximumNameLength.
 constexpr ULONGLONG kReopenMilliseconds = 300;
+constexpr float kBatteryWidth = 68.0F; // With its percentage.
 
 struct Theme
 {
@@ -130,6 +145,62 @@ Theme CurrentTheme()
             .onAccent = onAccent};
 }
 
+COLORREF ToColorRef(const D2D1_COLOR_F& colour)
+{
+    const auto part = [](float value) { return static_cast<BYTE>(std::lround(value * 255.0F)); };
+    return RGB(part(colour.r), part(colour.g), part(colour.b));
+}
+
+const char* BatterySymbol(const PanelBattery& battery)
+{
+    static constexpr std::array<const char*, 11> kLevels{"\uE850", "\uE851", "\uE852", "\uE853",
+                                                         "\uE854", "\uE855", "\uE856", "\uE857",
+                                                         "\uE858", "\uE859", "\uE83F"};
+    static constexpr std::array<const char*, 11> kCharging{"\uE85A", "\uE85B", "\uE85C", "\uE85D",
+                                                           "\uE85E", "\uE85F", "\uE860", "\uE861",
+                                                           "\uE862", "\uE83E", "\uEA93"};
+    const std::size_t level = std::min((battery.percent + 5U) / 10U, 10U);
+    return battery.charging ? kCharging.at(level) : kLevels.at(level);
+}
+
+const char* ButtonSymbol(PanelPart part)
+{
+    switch (part)
+    {
+    case PanelPart::BackButton:
+        return "\uE72B";
+    case PanelPart::RefreshButton:
+        return "\uE72C";
+    case PanelPart::StopButton:
+        return "\uE71A";
+    case PanelPart::EditButton:
+        return "\uE70F";
+    case PanelPart::DeleteButton:
+        return "\uE74D";
+    default:
+        return "";
+    }
+}
+
+// The text box is a window of its own, so that the clipboard and other keyboards work as usual. The
+// panel gets the keys that a text box with one line has no use for.
+// Windows chooses the parameters. NOLINTNEXTLINE(readability-function-size)
+LRESULT CALLBACK HandleTextBox(HWND box, UINT message, WPARAM first, LPARAM second, UINT_PTR /*id*/,
+                               DWORD_PTR /*data*/) noexcept
+{
+    const bool isForPanel = first == VK_RETURN || first == VK_ESCAPE || first == VK_TAB;
+    if (message == WM_KEYDOWN && isForPanel)
+    {
+        PostMessageW(GetParent(box), WM_KEYDOWN, first, second);
+        return 0;
+    }
+    if (message == WM_CHAR && isForPanel)
+    {
+        return 0; // The same key again. It would only beep.
+    }
+    return DefSubclassProc(box, message, first, second);
+}
+
 D2D1_RECT_F ToRect(const PanelRect& place)
 {
     return D2D1::RectF(place.left, place.top, place.right, place.bottom);
@@ -144,10 +215,21 @@ HWND CreatePanelWindow(HINSTANCE program, WNDPROC procedure)
     information.lpszClassName = kPanelClass;
     RegisterClassW(&information);
     return CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kPanelClass, L"Switch2Windows",
-                           WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, program, nullptr);
+                           WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1, 1, nullptr, nullptr, program,
+                           nullptr);
 }
 
 } // namespace
+
+struct GdiDeleter
+{
+    void operator()(HGDIOBJ object) const
+    {
+        DeleteObject(object);
+    }
+};
+using Font = std::unique_ptr<std::remove_pointer_t<HFONT>, GdiDeleter>;
+using SolidBrush = std::unique_ptr<std::remove_pointer_t<HBRUSH>, GdiDeleter>;
 
 struct TrayPanel::Impl
 {
@@ -164,9 +246,13 @@ struct TrayPanel::Impl
         winrt::check_hresult(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,
                                                  __uuidof(IDWriteFactory), unknown.put()));
         writer = unknown.as<IDWriteFactory>();
-        titleFont = MakeFont(16.0F, DWRITE_FONT_WEIGHT_SEMI_BOLD);
-        textFont = MakeFont(14.0F, DWRITE_FONT_WEIGHT_NORMAL);
+        titleFont = MakeFont(kTextSize, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+        CutOff(titleFont.get());
+        textFont = MakeFont(kTextSize, DWRITE_FONT_WEIGHT_NORMAL);
+        nameFont = MakeFont(kTextSize, DWRITE_FONT_WEIGHT_NORMAL);
+        CutOff(nameFont.get());
         smallFont = MakeFont(12.0F, DWRITE_FONT_WEIGHT_NORMAL);
+        headingFont = MakeFont(12.0F, DWRITE_FONT_WEIGHT_BOLD);
         iconFont = MakeFont(14.0F, DWRITE_FONT_WEIGHT_NORMAL, L"Segoe Fluent Icons");
     }
     ~Impl()
@@ -181,6 +267,8 @@ struct TrayPanel::Impl
 
     [[nodiscard]] winrt::com_ptr<IDWriteTextFormat> MakeFont(
         float size, DWRITE_FONT_WEIGHT weight, const wchar_t* family = L"Segoe UI") const;
+    // Shows ... at the end of a text that is too long, instead of a second line.
+    void CutOff(IDWriteTextFormat* font) const;
     [[nodiscard]] float Scale() const
     {
         return static_cast<float>(GetDpiForWindow(window)) / kUnitsPerInch;
@@ -188,6 +276,12 @@ struct TrayPanel::Impl
 
     void Place() const;
     void Close();
+    // Call these whenever the content has changed.
+    void UpdateTextBox();
+    void UpdateMovement();
+    void RemoveTextBox();
+    [[nodiscard]] LRESULT ColourTextBox(HDC context);
+    [[nodiscard]] const PanelItem* FindPart(PanelPart part) const;
     void Redraw() const
     {
         InvalidateRect(window, nullptr, FALSE);
@@ -199,16 +293,25 @@ struct TrayPanel::Impl
     [[nodiscard]] std::optional<LRESULT> Handle(UINT message, WPARAM first, LPARAM second);
     void HandleMouse(UINT message, float x, float y);
     void HandleKey(WPARAM key);
+    void PickFocused();
+    void Leave();
     void Slide(const PanelItem& slider, unsigned value) const;
 
     void Paint();
     void Draw(const PanelItem& item) const;
     void DrawLabel(const PanelItem& item, IDWriteTextFormat* font, const D2D1_COLOR_F& colour,
                    bool centred = false) const;
+    [[nodiscard]] float WidthOf(const std::string& text, IDWriteTextFormat* font) const;
     void DrawRow(const PanelItem& item) const;
+    void DrawBattery(const PanelBattery& battery, const PanelRect& row) const;
+    void DrawProgress(const PanelItem& item) const;
+    void DrawFrame(const PanelItem& item, const D2D1_COLOR_F& inside,
+                   const D2D1_COLOR_F& edge) const;
     // For controls without a frame of their own.
     void DrawHover(const PanelItem& item) const;
-    void DrawIcon(const PanelItem& item, const char* symbol) const;
+    void DrawIcon(const PanelItem& item) const;
+    void DrawFocus(const PanelItem& item) const;
+    void DrawPlainText(const PanelItem& item) const;
     void DrawSwitch(const PanelItem& item) const;
     void DrawSlider(const PanelItem& item) const;
     [[nodiscard]] ID2D1Brush* Brush(const D2D1_COLOR_F& colour) const;
@@ -223,12 +326,20 @@ struct TrayPanel::Impl
     float mouseY{-1.0F};
     std::optional<TrayCommand> pressed; // By the mouse button.
     std::optional<TrayCommand> focus;   // Chosen with the keyboard.
+    bool moves{};                       // Whether the timer runs.
+
+    HWND textBox{};                          // Null if the content has none.
+    std::optional<TrayCommand> textBoxOwner; // The command of its item.
+    Font textBoxFont;
+    SolidBrush textBoxBrush;
 
     winrt::com_ptr<ID2D1Factory> factory;
     winrt::com_ptr<IDWriteFactory> writer;
     winrt::com_ptr<IDWriteTextFormat> titleFont;
     winrt::com_ptr<IDWriteTextFormat> textFont;
+    winrt::com_ptr<IDWriteTextFormat> nameFont;
     winrt::com_ptr<IDWriteTextFormat> smallFont;
+    winrt::com_ptr<IDWriteTextFormat> headingFont;
     winrt::com_ptr<IDWriteTextFormat> iconFont;
     // These belong to the graphics card, and are made again if it is reset.
     winrt::com_ptr<ID2D1HwndRenderTarget> target;
@@ -269,6 +380,105 @@ winrt::com_ptr<IDWriteTextFormat> TrayPanel::Impl::MakeFont(float size, DWRITE_F
     return font;
 }
 
+void TrayPanel::Impl::CutOff(IDWriteTextFormat* font) const
+{
+    winrt::com_ptr<IDWriteInlineObject> dots;
+    winrt::check_hresult(writer->CreateEllipsisTrimmingSign(font, dots.put()));
+    const DWRITE_TRIMMING trimming{.granularity = DWRITE_TRIMMING_GRANULARITY_CHARACTER};
+    winrt::check_hresult(font->SetTrimming(&trimming, dots.get()));
+    winrt::check_hresult(font->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
+}
+
+const PanelItem* TrayPanel::Impl::FindPart(PanelPart part) const
+{
+    const auto found = std::ranges::find(content.items, part, &PanelItem::part);
+    return found == content.items.end() ? nullptr : &*found;
+}
+
+void TrayPanel::Impl::RemoveTextBox()
+{
+    if (textBox == nullptr)
+    {
+        return;
+    }
+    if (GetFocus() == textBox)
+    {
+        SetFocus(window);
+    }
+    if (focus == textBoxOwner)
+    {
+        focus.reset();
+    }
+    textBoxOwner.reset();
+    DestroyWindow(std::exchange(textBox, nullptr));
+}
+
+void TrayPanel::Impl::UpdateTextBox()
+{
+    const auto* const item = FindPart(PanelPart::TextBox);
+    if (item == nullptr || item->command != textBoxOwner)
+    {
+        RemoveTextBox();
+    }
+    if (item == nullptr)
+    {
+        return;
+    }
+    const float scale = Scale();
+    const auto pixels = [scale](float units) {
+        return static_cast<int>(std::lround(units * scale));
+    };
+    const bool isNew = textBox == nullptr;
+    if (isNew)
+    {
+        textBox = CreateWindowExW(0, L"EDIT", winrt::to_hstring(item->text).c_str(),
+                                  WS_CHILD | ES_AUTOHSCROLL, 0, 0, 0, 0, window, nullptr,
+                                  GetModuleHandleW(nullptr), nullptr);
+        winrt::check_pointer(textBox);
+        winrt::check_bool(SetWindowSubclass(textBox, HandleTextBox, kTextBoxId, 0));
+        textBoxOwner = item->command;
+        textBoxFont.reset(CreateFontW(-pixels(kTextSize), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                      CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI"));
+        SendMessageW(textBox, WM_SETFONT, std::bit_cast<WPARAM>(textBoxFont.get()), FALSE);
+        SendMessageW(textBox, EM_SETLIMITTEXT, kMaximumCharacters, 0);
+    }
+    // Inside the frame that Draw makes.
+    const auto& place = item->place;
+    SetWindowPos(textBox, nullptr, pixels(place.left + 8.0F), pixels(place.top + 3.0F),
+                 pixels(place.right - place.left - 16.0F), pixels(place.bottom - place.top - 6.0F),
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    if (isNew)
+    {
+        SetFocus(textBox);
+        SendMessageW(textBox, EM_SETSEL, 0, -1);
+        focus = textBoxOwner;
+    }
+}
+
+LRESULT TrayPanel::Impl::ColourTextBox(HDC context)
+{
+    SetTextColor(context, ToColorRef(theme.text));
+    SetBkColor(context, ToColorRef(theme.control));
+    textBoxBrush.reset(CreateSolidBrush(ToColorRef(theme.control)));
+    return std::bit_cast<LRESULT>(textBoxBrush.get());
+}
+
+void TrayPanel::Impl::UpdateMovement()
+{
+    const bool wanted =
+        IsWindowVisible(window) != FALSE && FindPart(PanelPart::Progress) != nullptr;
+    if (wanted && !moves)
+    {
+        moves = SetTimer(window, kMoveTimerId, kMoveMilliseconds, nullptr) != 0;
+    }
+    else if (!wanted && moves)
+    {
+        KillTimer(window, kMoveTimerId);
+        moves = false;
+    }
+}
+
 // Next to the taskbar, as close to the icon as the screen allows.
 void TrayPanel::Impl::Place() const
 {
@@ -299,7 +509,9 @@ void TrayPanel::Impl::Close()
         ShowWindow(window, SW_HIDE);
     }
     pressed.reset();
+    RemoveTextBox(); // Without saving it.
     focus.reset();
+    UpdateMovement();
     mouseX = -1.0F;
     mouseY = -1.0F;
 }
@@ -331,6 +543,15 @@ std::optional<LRESULT> TrayPanel::Impl::Handle(UINT message, WPARAM first, LPARA
     case WM_KEYDOWN:
         HandleKey(first);
         return 0;
+    case WM_TIMER:
+        if (first == kMoveTimerId)
+        {
+            Redraw();
+            return 0;
+        }
+        return std::nullopt;
+    case WM_CTLCOLOREDIT:
+        return ColourTextBox(std::bit_cast<HDC>(first));
     case WM_MOUSEMOVE:
     case WM_LBUTTONDOWN:
     case WM_LBUTTONUP:
@@ -396,14 +617,48 @@ void TrayPanel::Impl::HandleMouse(UINT message, float x, float y)
     Redraw();
 }
 
+// Answers no to a question, or closes the panel.
+void TrayPanel::Impl::Leave()
+{
+    const auto cancel = std::ranges::find_if(content.items, [](const PanelItem& item) {
+        return item.command && item.command->action == TrayAction::Cancel;
+    });
+    if (cancel == content.items.end() || !cancel->command)
+    {
+        Close();
+        return;
+    }
+    const auto command = *cancel->command; // Running it replaces the content.
+    run(command);
+}
+
+void TrayPanel::Impl::PickFocused()
+{
+    const auto* const item = focus ? FindControl(content, *focus) : nullptr;
+    if (item == nullptr || !item->command || item->part == PanelPart::Slider)
+    {
+        return;
+    }
+    auto command = *item->command;
+    if (item->part == PanelPart::TextBox)
+    {
+        command.action = TrayAction::Rename;
+    }
+    run(command);
+}
+
 void TrayPanel::Impl::HandleKey(WPARAM key)
 {
+    if (textBox != nullptr && GetFocus() == textBox)
+    {
+        focus = textBoxOwner; // A click may have chosen it.
+    }
     const auto* const item = focus ? FindControl(content, *focus) : nullptr;
     const bool isSlider = item != nullptr && item->part == PanelPart::Slider;
     switch (key)
     {
     case VK_ESCAPE:
-        Close();
+        Leave();
         return;
     case VK_TAB:
         focus = NextControl(content, focus, GetKeyState(VK_SHIFT) >= 0);
@@ -423,14 +678,14 @@ void TrayPanel::Impl::HandleKey(WPARAM key)
         break;
     case VK_RETURN:
     case VK_SPACE:
-        if (item != nullptr && item->command && !isSlider)
-        {
-            const auto command = *item->command;
-            run(command);
-        }
+        PickFocused();
         break;
     default:
         return;
+    }
+    if (textBox != nullptr)
+    {
+        SetFocus(focus == textBoxOwner ? textBox : window);
     }
     Redraw();
 }
@@ -460,34 +715,107 @@ void TrayPanel::Impl::DrawHover(const PanelItem& item) const
     }
 }
 
-void TrayPanel::Impl::DrawIcon(const PanelItem& item, const char* symbol) const
+void TrayPanel::Impl::DrawIcon(const PanelItem& item) const
 {
     if (item.command)
     {
         DrawHover(item);
     }
     auto picture = item;
-    picture.text = symbol;
+    picture.text = ButtonSymbol(item.part);
     DrawLabel(picture, iconFont.get(), item.command ? theme.text : theme.faint, true);
+}
+
+void TrayPanel::Impl::DrawFrame(const PanelItem& item, const D2D1_COLOR_F& inside,
+                                const D2D1_COLOR_F& edge) const
+{
+    const auto frame = D2D1::RoundedRect(ToRect(item.place), 4.0F, 4.0F);
+    target->FillRoundedRectangle(frame, Brush(inside));
+    target->DrawRoundedRectangle(frame, Brush(edge));
+}
+
+void TrayPanel::Impl::DrawProgress(const PanelItem& item) const
+{
+    auto part = item.place;
+    // Also with animations turned off in Windows, because it shows that the search still runs.
+    if (moves)
+    {
+        const auto [left, right] = MovingPartOf(item, std::chrono::milliseconds(GetTickCount64()));
+        part.left = left;
+        part.right = right;
+    }
+    target->FillRectangle(ToRect(part), Brush(theme.accent));
+}
+
+void TrayPanel::Impl::DrawBattery(const PanelBattery& battery, const PanelRect& row) const
+{
+    const auto& colour = battery.low ? theme.warning : theme.text;
+    PanelItem label{.place = {.left = row.right - kBatteryWidth,
+                              .top = row.top,
+                              .right = row.right - 40.0F,
+                              .bottom = row.bottom},
+                    .text = BatterySymbol(battery)};
+    DrawLabel(label, iconFont.get(), colour, true);
+    label.place.left = label.place.right;
+    label.place.right = row.right - 4.0F;
+    label.text = std::format("{}%", battery.percent);
+    DrawLabel(label, smallFont.get(), colour, true);
+}
+
+float TrayPanel::Impl::WidthOf(const std::string& text, IDWriteTextFormat* font) const
+{
+    const auto wide = winrt::to_hstring(text);
+    winrt::com_ptr<IDWriteTextLayout> layout;
+    winrt::check_hresult(
+        writer->CreateTextLayout(wide.c_str(), wide.size(), font, kPanelWidth, 0.0F, layout.put()));
+    DWRITE_TEXT_METRICS metrics{};
+    winrt::check_hresult(layout->GetMetrics(&metrics));
+    return metrics.width;
 }
 
 void TrayPanel::Impl::DrawRow(const PanelItem& item) const
 {
-    DrawHover(item);
+    if (item.command)
+    {
+        DrawHover(item);
+    }
     const auto& place = item.place;
     const float middle = (place.top + place.bottom) / 2.0F;
     target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(place.left + 14.0F, middle), 5.0F, 5.0F),
                         Brush(FromRgb(ToRgb(item.colour))));
+    if (item.battery)
+    {
+        DrawBattery(*item.battery, place);
+    }
+    constexpr float kNameHeight = 19.0F;
+    constexpr float kLineHeight = 15.0F;
+    const float height = kNameHeight + (item.addressLine.empty() ? 0.0F : kLineHeight) +
+                         (item.detail.empty() ? 0.0F : kLineHeight);
+    const float top = middle - (height / 2.0F);
     PanelItem line{.place = {.left = place.left + 30.0F,
-                             .top = place.top + 4.0F,
-                             .right = place.right,
-                             .bottom = middle + 2.0F},
+                             .top = top,
+                             .right = place.right - (item.battery ? kBatteryWidth : 4.0F),
+                             .bottom = top + kNameHeight},
                    .text = item.text};
-    DrawLabel(line, textFont.get(), theme.text);
-    line.place.top = middle + 2.0F;
-    line.place.bottom = place.bottom - 4.0F;
-    line.text = item.detail;
-    DrawLabel(line, smallFont.get(), item.on ? theme.warning : theme.faint);
+    DrawLabel(line, nameFont.get(), theme.text);
+    if (!item.note.empty())
+    {
+        auto note = line;
+        note.text = item.note;
+        note.place.left += WidthOf(item.text, nameFont.get()) + 6.0F;
+        DrawLabel(note, smallFont.get(), theme.faint);
+    }
+    const auto drawNext = [&](const std::string& text, const D2D1_COLOR_F& colour) {
+        if (!text.empty())
+        {
+            line.place.top = line.place.bottom;
+            line.place.bottom += kLineHeight;
+            line.text = text;
+            DrawLabel(line, smallFont.get(), colour);
+        }
+    };
+    drawNext(item.addressLine, theme.faint);
+    drawNext(item.detail, item.on ? theme.warning : theme.faint);
 }
 
 void TrayPanel::Impl::DrawSwitch(const PanelItem& item) const
@@ -526,16 +854,31 @@ void TrayPanel::Impl::DrawSlider(const PanelItem& item) const
                         Brush(theme.accent));
 }
 
-void TrayPanel::Impl::Draw(const PanelItem& item) const
+void TrayPanel::Impl::DrawFocus(const PanelItem& item) const
 {
-    const auto place = ToRect(item.place);
+    const auto& place = item.place;
+    target->DrawRoundedRectangle(
+        D2D1::RoundedRect(D2D1::RectF(place.left - 3.0F, place.top - 1.0F, place.right + 3.0F,
+                                      place.bottom + 1.0F),
+                          5.0F, 5.0F),
+        Brush(theme.text), 2.0F);
+}
+
+void TrayPanel::Impl::DrawPlainText(const PanelItem& item) const
+{
     switch (item.part)
     {
     case PanelPart::Title:
         DrawLabel(item, titleFont.get(), theme.text);
         break;
-    case PanelPart::Text:
-        DrawLabel(item, textFont.get(), theme.text);
+    case PanelPart::Name:
+        DrawLabel(item, nameFont.get(), theme.text);
+        break;
+    case PanelPart::CentredText:
+        DrawLabel(item, textFont.get(), theme.faint, true);
+        break;
+    case PanelPart::Heading:
+        DrawLabel(item, headingFont.get(), theme.text);
         break;
     case PanelPart::FaintText:
         DrawLabel(item, smallFont.get(), theme.faint);
@@ -543,30 +886,51 @@ void TrayPanel::Impl::Draw(const PanelItem& item) const
     case PanelPart::Warning:
         DrawLabel(item, smallFont.get(), theme.warning);
         break;
+    default:
+        DrawLabel(item, textFont.get(), theme.text);
+        break;
+    }
+}
+
+void TrayPanel::Impl::Draw(const PanelItem& item) const
+{
+    switch (item.part)
+    {
+    case PanelPart::Title:
+    case PanelPart::Text:
+    case PanelPart::CentredText:
+    case PanelPart::FaintText:
+    case PanelPart::Heading:
+    case PanelPart::Warning:
+    case PanelPart::Name:
+        DrawPlainText(item);
+        break;
     case PanelPart::Row:
         DrawRow(item);
         break;
-    case PanelPart::SettingsButton:
-        DrawIcon(item, "\uE713");
+    case PanelPart::Progress:
+        DrawProgress(item);
+        break;
+    case PanelPart::TextBox:
+        DrawFrame(item, theme.control, theme.accent);
         break;
     case PanelPart::BackButton:
-        DrawIcon(item, "\uE72B");
-        break;
     case PanelPart::RefreshButton:
-        DrawIcon(item, "\uE72C");
+    case PanelPart::StopButton:
+    case PanelPart::EditButton:
+    case PanelPart::DeleteButton:
+        DrawIcon(item);
         break;
     case PanelPart::SmallButton:
         DrawHover(item);
         DrawLabel(item, smallFont.get(), theme.text, true);
         break;
     case PanelPart::Line:
-        target->FillRectangle(place, Brush(theme.control));
+        target->FillRectangle(ToRect(item.place), Brush(theme.control));
         break;
     case PanelPart::Button: {
-        const auto frame = D2D1::RoundedRect(place, 4.0F, 4.0F);
         const bool isUnder = item.place.Contains(mouseX, mouseY);
-        target->FillRoundedRectangle(frame, Brush(isUnder ? theme.hover : theme.control));
-        target->DrawRoundedRectangle(frame, Brush(isUnder ? theme.faint : theme.hover));
+        DrawFrame(item, isUnder ? theme.hover : theme.control, isUnder ? theme.faint : theme.hover);
         DrawLabel(item, textFont.get(), theme.text, true);
         break;
     }
@@ -577,13 +941,10 @@ void TrayPanel::Impl::Draw(const PanelItem& item) const
         DrawSlider(item);
         break;
     }
-    if (focus && &item == FindControl(content, *focus))
+    // The text box has a cursor instead.
+    if (focus && item.part != PanelPart::TextBox && &item == FindControl(content, *focus))
     {
-        target->DrawRoundedRectangle(
-            D2D1::RoundedRect(D2D1::RectF(place.left - 3.0F, place.top - 1.0F, place.right + 3.0F,
-                                          place.bottom + 1.0F),
-                              5.0F, 5.0F),
-            Brush(theme.text), 2.0F);
+        DrawFocus(item);
     }
 }
 
@@ -643,6 +1004,8 @@ void TrayPanel::Open(POINT icon, PanelContent content)
     impl_->Redraw();
     ShowWindow(impl_->window, SW_SHOW);
     SetForegroundWindow(impl_->window);
+    impl_->UpdateTextBox();
+    impl_->UpdateMovement();
 }
 
 void TrayPanel::Close()
@@ -672,7 +1035,21 @@ void TrayPanel::Update(PanelContent content)
     {
         impl_->Place();
     }
+    impl_->UpdateTextBox();
+    impl_->UpdateMovement();
     impl_->Redraw();
+}
+
+std::string TrayPanel::EnteredText() const
+{
+    if (impl_->textBox == nullptr)
+    {
+        return {};
+    }
+    std::wstring text(kMaximumCharacters + 1, L'\0'); // With room for the end mark.
+    const int length = GetWindowTextW(impl_->textBox, text.data(), static_cast<int>(text.size()));
+    text.resize(static_cast<std::size_t>(length));
+    return winrt::to_string(text);
 }
 
 } // namespace switch2::emulation

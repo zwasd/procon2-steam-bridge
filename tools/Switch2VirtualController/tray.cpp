@@ -147,6 +147,8 @@ class Tray
     [[nodiscard]] PanelContent MakePanel() const;
     void OpenMenu(POINT place);
     void Run(const TrayCommand& command);
+    // For the commands that are about a controller in the list.
+    void RunForController(const TrayCommand& command);
     void Quit();
 
     HWND window_;
@@ -291,7 +293,8 @@ void Tray::OpenMenu(POINT place)
         return; // Windows still handles messages while the menu is open.
     }
     std::vector<TrayCommand> commands;
-    const auto menu = MakeMenu(MakeTrayMenu(manager_->View(), startsWithWindows_), commands);
+    const auto overview = manager_->View();
+    const auto menu = MakeMenu(MakeTrayMenu(overview, startsWithWindows_), commands);
     // Without these two, the menu stays open after a click somewhere else.
     SetForegroundWindow(window_);
     const int picked = TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
@@ -302,11 +305,51 @@ void Tray::OpenMenu(POINT place)
     {
         const auto command = commands.at(static_cast<std::size_t>(picked) - 1);
         Run(command);
-        if ((command.action == TrayAction::Toggle || command.action == TrayAction::ToggleSearch) &&
-            manager_)
+        const bool starts =
+            command.action == TrayAction::Toggle ||
+            (command.action == TrayAction::ToggleSearch && overview.search == SearchState::Off);
+        if (starts && manager_)
         {
             OpenPanel(); // It says what to do next, and searches.
         }
+    }
+}
+
+void Tray::RunForController(const TrayCommand& command)
+{
+    const auto isSame = [&command](const ControllerView& controller) {
+        return controller.number == command.number && controller.address == command.address;
+    };
+    if (!std::ranges::any_of(manager_->View().controllers, isSame))
+    {
+        return;
+    }
+    switch (command.action)
+    {
+    case TrayAction::Toggle:
+        manager_->Toggle(command.number);
+        break;
+    case TrayAction::ToggleSound:
+        manager_->ToggleSound(command.number);
+        break;
+    case TrayAction::Delete:
+        manager_->Delete(command.number);
+        break;
+    case TrayAction::SetVolume:
+        manager_->SetVolume(command.number, command.volume);
+        break;
+    case TrayAction::Rename:
+        if (!manager_->Rename(command.number, panel_.EnteredText()))
+        {
+            message_ = "Another controller has that name. Choose a different one.";
+            // Asks again. The text box keeps what the user typed.
+            page_ = NextPage(page_, {.action = TrayAction::AskToRename,
+                                     .number = command.number,
+                                     .address = command.address});
+        }
+        break;
+    default:
+        break;
     }
 }
 
@@ -316,37 +359,16 @@ void Tray::Run(const TrayCommand& command)
     {
         return; // Windows is shutting down.
     }
-    const auto isSame = [&command](const ControllerView& controller) {
-        return controller.number == command.number && controller.address == command.address;
-    };
     message_.clear();
     page_ = NextPage(page_, command);
-    const bool isListed = std::ranges::any_of(manager_->View().controllers, isSame);
     switch (command.action)
     {
     case TrayAction::Toggle:
-        if (isListed)
-        {
-            manager_->Toggle(command.number);
-        }
-        break;
     case TrayAction::ToggleSound:
-        if (isListed)
-        {
-            manager_->ToggleSound(command.number);
-        }
-        break;
     case TrayAction::Delete:
-        if (isListed)
-        {
-            manager_->Delete(command.number);
-        }
-        break;
     case TrayAction::SetVolume:
-        if (isListed)
-        {
-            manager_->SetVolume(command.number, command.volume);
-        }
+    case TrayAction::Rename:
+        RunForController(command);
         break;
     case TrayAction::ToggleSearch:
         manager_->ToggleSearch();
@@ -360,8 +382,9 @@ void Tray::Run(const TrayCommand& command)
         break;
     case TrayAction::OpenSettings:
     case TrayAction::OpenController:
+    case TrayAction::AskToRename:
     case TrayAction::AskToDelete:
-    case TrayAction::CancelDelete:
+    case TrayAction::Cancel:
     case TrayAction::GoBack:
         break;
     case TrayAction::Quit:
