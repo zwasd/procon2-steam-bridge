@@ -97,9 +97,14 @@ SessionView ControllerSession::View() const
     return view;
 }
 
-void ControllerSession::ToggleSound()
+void ControllerSession::SetSound(bool sound)
 {
-    link_->wantsSound = !link_->wantsSound;
+    link_->wantsSound = sound;
+}
+
+bool ControllerSession::WantsSound() const
+{
+    return link_->wantsSound;
 }
 
 void ControllerSession::SetVolume(unsigned volume)

@@ -34,8 +34,8 @@ The battery level is next to each connected controller, in steps of about 11%. A
 shows a notification. Windows may hide notifications during full-screen games.
 
 To hear this PC's sound through wired headphones in the controller, press H and then its number. This is off at first,
-and quiet: press + for louder and - for quieter. The program remembers the volume. The sound arrives about 0.2 s late.
-The PC keeps playing it too, but you can mute the PC.
+and quiet: press + for louder and - for quieter. The program remembers the volume, and which controllers
+had sound on. The sound arrives about 0.2 s late. The PC keeps playing it too, but you can mute the PC.
 
 ### From an icon next to the clock
 

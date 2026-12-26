@@ -146,11 +146,11 @@ unsigned MoveSelection(std::span<const ControllerView> view, unsigned selected, 
 
 ControllerList::ControllerList(std::span<const SavedController> saved)
 {
-    for (const auto& [number, address] : saved)
+    for (const auto& [number, address, sound] : saved)
     {
         if (auto* const entry = Find(number); entry != nullptr)
         {
-            *entry = Entry{.address = address, .saved = true};
+            *entry = Entry{.address = address, .saved = true, .sound = sound};
         }
     }
 }
@@ -217,6 +217,26 @@ bool ControllerList::Save(unsigned number)
     return !std::exchange((*entry)->saved, true);
 }
 
+bool ControllerList::SetSound(unsigned number, bool sound)
+{
+    auto* const entry = Find(number);
+    if (entry == nullptr || !*entry)
+    {
+        return false;
+    }
+    return std::exchange((*entry)->sound, sound) != sound && (*entry)->saved;
+}
+
+bool ControllerList::WantsSound(unsigned number) const
+{
+    if (number < 1 || number > entries_.size())
+    {
+        return false;
+    }
+    const auto& entry = entries_.at(number - 1);
+    return entry && entry->sound;
+}
+
 bool ControllerList::Delete(unsigned number)
 {
     auto* const entry = Find(number);
@@ -240,7 +260,7 @@ std::vector<SavedController> ControllerList::Saved() const
     {
         if (const auto& entry = entries_.at(number - 1); entry && entry->saved)
         {
-            saved.push_back({.number = number, .address = entry->address});
+            saved.push_back({.number = number, .address = entry->address, .sound = entry->sound});
         }
     }
     return saved;

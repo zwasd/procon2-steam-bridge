@@ -66,6 +66,10 @@ class ControllerList
 
     // True if this changed what is saved.
     bool Save(unsigned number);
+    // The PC's sound through its headphones. Forgotten once it is deleted. True if this changed
+    // what is saved.
+    bool SetSound(unsigned number, bool sound);
+    [[nodiscard]] bool WantsSound(unsigned number) const;
     // Takes it off the list too, once it is not in use. If it is still nearby, it appears again.
     bool Delete(unsigned number);
     [[nodiscard]] std::vector<SavedController> Saved() const;
@@ -101,6 +105,7 @@ class ControllerList
     {
         std::uint64_t address{};
         bool saved{};
+        bool sound{};
         bool deleted{};
         std::optional<bluetooth::DiscoveredController> seen;
         Clock::time_point lastSeen;

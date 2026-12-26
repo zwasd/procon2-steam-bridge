@@ -38,8 +38,8 @@ class ControllerManager
     // `number` is a controller's place in the list, from 1 to kMaximumControllers.
     void Toggle(unsigned number); // Connects or disconnects.
     void Delete(unsigned number);
-    void ToggleSound(unsigned number);
-    void SetVolume(unsigned volume); // Of the headphones. Remembers it.
+    void ToggleSound(unsigned number); // Remembers it for this controller.
+    void SetVolume(unsigned volume);   // Of the headphones. Remembers it.
     void ToggleSearch();
 
     // Something new to tell the user, or empty. Each message is returned once.

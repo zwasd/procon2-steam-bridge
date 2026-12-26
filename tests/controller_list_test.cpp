@@ -131,6 +131,30 @@ TEST(ControllerListTest, KeepsSavedControllersAndTheirNumbers)
               (Saved{{.number = 1, .address = 0x30}, {.number = 2, .address = 0x20}}));
 }
 
+TEST(ControllerListTest, RemembersSoundForEachController)
+{
+    const Saved saved{{.number = 1, .address = 0x10},
+                      {.number = 2, .address = 0x20, .sound = true}};
+    ControllerList list(saved);
+    EXPECT_FALSE(list.WantsSound(1));
+    EXPECT_TRUE(list.WantsSound(2));
+    EXPECT_FALSE(list.WantsSound(0));
+    EXPECT_FALSE(list.WantsSound(3));
+    EXPECT_EQ(list.Saved(), saved);
+
+    EXPECT_TRUE(list.SetSound(1, true));
+    EXPECT_FALSE(list.SetSound(1, true)); // Nothing new to save.
+    EXPECT_FALSE(list.SetSound(3, true)); // Nothing there.
+    EXPECT_TRUE(list.WantsSound(1));
+
+    list.Delete(2);
+    list.Add(MakeController(0x20), kStart);
+    EXPECT_FALSE(list.WantsSound(2));
+    EXPECT_FALSE(list.SetSound(2, true)); // Not saved yet, so there is nothing to store.
+    EXPECT_TRUE(list.Save(2));
+    EXPECT_TRUE(list.Saved().at(1).sound);
+}
+
 TEST(ControllerListTest, DeletesAControllerOnceItIsNotInUse)
 {
     ControllerList list(Saved{{.number = 1, .address = 0x10}, {.number = 2, .address = 0x20}});

@@ -19,7 +19,7 @@ void SavedControllers(std::span<const std::byte> data)
                            [](std::byte value) { return static_cast<char>(value); });
     const auto controllers = emulation::ParseSavedControllers(text);
     Require(controllers.size() <= emulation::kMaximumControllers, "too many controllers");
-    for (const auto& [number, address] : controllers)
+    for (const auto& [number, address, sound] : controllers)
     {
         Require(number >= 1 && number <= emulation::kMaximumControllers, "impossible number");
         Require(address != 0 && address >> 48U == 0, "impossible address");
