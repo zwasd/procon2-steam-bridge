@@ -9,7 +9,7 @@
 #include <memory>
 #include <string>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 
 // A small window next to the taskbar. It closes when the user clicks somewhere else. It cannot be
@@ -41,4 +41,4 @@ class TrayPanel
     std::unique_ptr<Impl> impl_;
 };
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

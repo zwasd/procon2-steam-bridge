@@ -19,7 +19,7 @@ namespace
 // Starting the program again shows the copy that runs. False if that one has no window yet.
 bool OpenOtherPanel()
 {
-    const HWND other = FindWindowW(switch2::emulation::kTrayWindowClass, nullptr);
+    const HWND other = FindWindowW(switch2::tray::kTrayWindowClass, nullptr);
     if (other == nullptr)
     {
         return false;
@@ -27,12 +27,12 @@ bool OpenOtherPanel()
     DWORD process = 0;
     GetWindowThreadProcessId(other, &process);
     AllowSetForegroundWindow(process); // Otherwise the panel could open behind other windows.
-    return PostMessageW(other, switch2::emulation::kOpenPanelMessage, 0, 0) != FALSE;
+    return PostMessageW(other, switch2::tray::kOpenPanelMessage, 0, 0) != FALSE;
 }
 
 std::expected<void, std::string> Run(HINSTANCE program, bool atSignIn)
 {
-    using switch2::emulation::SingleInstance;
+    using switch2::tray::SingleInstance;
     const auto instance = SingleInstance::Acquire();
     if (!instance)
     {
@@ -40,9 +40,9 @@ std::expected<void, std::string> Run(HINSTANCE program, bool atSignIn)
         {
             return {};
         }
-        return std::unexpected(std::string(switch2::emulation::kAlreadyRunning));
+        return std::unexpected(std::string(switch2::tray::kAlreadyRunning));
     }
-    return switch2::emulation::RunTray(program, !atSignIn);
+    return switch2::tray::RunTray(program, !atSignIn);
 }
 
 } // namespace
@@ -55,8 +55,7 @@ int WINAPI wWinMain(_In_ HINSTANCE program, _In_opt_ HINSTANCE /*unused*/, _In_ 
     std::expected<void, std::string> result;
     try
     {
-        result =
-            Run(program, std::wstring_view(arguments).contains(switch2::emulation::kSignInOption));
+        result = Run(program, std::wstring_view(arguments).contains(switch2::tray::kSignInOption));
     }
     catch (const std::exception& error)
     {

@@ -31,7 +31,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
@@ -1052,4 +1052,4 @@ std::string TrayPanel::EnteredText() const
     return winrt::to_string(text);
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

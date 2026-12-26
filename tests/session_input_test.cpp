@@ -1,14 +1,13 @@
-#include "controller_link.h"
-#include "host_requests.h"
-#include "server_options.h"
-#include "session_input.h"
-
 #include "switch2/core/controller_state.h"
 #include "switch2/core/latest_rumble.h"
 #include "switch2/emulation/descriptors.h"
 #include "switch2/protocol/controller_data.h"
 #include "switch2/protocol/input_report.h"
 #include "switch2/protocol/rumble.h"
+#include "switch2/sessions/controller_link.h"
+#include "switch2/sessions/host_requests.h"
+#include "switch2/sessions/server_options.h"
+#include "switch2/sessions/session_input.h"
 
 #include <chrono>
 #include <cstddef>
@@ -19,7 +18,7 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -40,7 +39,7 @@ struct Session
         command[1] = std::byte{0x91};
         command[3] = std::byte{0x0D};
         command[5] = std::byte{8};
-        started = controller.HandleOut(kCommandEndpoint, command);
+        started = controller.HandleOut(emulation::kCommandEndpoint, command);
     }
 
     // The next report, or an empty one if the host should wait.
@@ -53,7 +52,7 @@ struct Session
                    : std::vector<std::byte>{};
     }
 
-    VirtualController controller;
+    emulation::VirtualController controller;
     ControllerLink link;
     bool started{};
 };
@@ -217,4 +216,4 @@ TEST(HostRequestsTest, SwitchesReportOnceInNativeMode)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

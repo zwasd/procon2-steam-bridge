@@ -1,10 +1,10 @@
-#include "battery_warning.h"
+#include "switch2/sessions/battery_warning.h"
 
 #include <optional>
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -58,4 +58,4 @@ TEST(BatteryWarningTest, WarnsAgainAfterCharging)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

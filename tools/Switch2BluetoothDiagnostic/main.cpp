@@ -1,15 +1,15 @@
 #include "capture.h"
-#include "console.h"
-#include "fine_timer.h"
 #include "options.h"
 #include "report_statistics.h"
-#include "selection.h"
 #include "sound_file.h"
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/gatt_info.h"
 #include "switch2/bluetooth/scanner.h"
 #include "switch2/bluetooth/types.h"
+#include "switch2/common/console.h"
+#include "switch2/common/fine_timer.h"
+#include "switch2/common/selection.h"
 #include "switch2/core/latest_rumble.h"
 #include "switch2/protocol/advertisement.h"
 #include "switch2/protocol/headset_audio.h"
@@ -52,10 +52,10 @@ using namespace std::chrono_literals;
 using bluetooth::ControllerConnection;
 using bluetooth::DiscoveredController;
 using bluetooth::InputReport;
-using tools::Describe;
-using tools::HandleCtrlC;
-using tools::StopRequested;
-using tools::StopSource;
+using common::Describe;
+using common::HandleCtrlC;
+using common::StopRequested;
+using common::StopSource;
 
 using Result = std::expected<void, std::string>;
 using Milliseconds = std::chrono::duration<double, std::milli>;
@@ -174,7 +174,7 @@ std::expected<ControllerConnection, std::string> ConnectToController(const Optio
 {
     // Only a paired controller looks for this address, so without it pairing mode still works.
     const std::uint64_t ownAddress = bluetooth::AdapterAddress().value_or(0);
-    auto scan = tools::ScanUntilReady(tools::IsReadyToConnect, options.device, ownAddress);
+    auto scan = common::ScanUntilReady(common::IsReadyToConnect, options.device, ownAddress);
     std::println("Hold the controller's sync button until the lights sweep. If it is paired with "
                  "this PC, press any button instead. Waiting up to {}...",
                  std::chrono::duration_cast<std::chrono::seconds>(scan.duration));
@@ -187,13 +187,13 @@ std::expected<ControllerConnection, std::string> ConnectToController(const Optio
     {
         return std::unexpected("stopped");
     }
-    const auto chosen = tools::ChooseController(*found, options.device, ownAddress);
+    const auto chosen = common::ChooseController(*found, options.device, ownAddress);
     if (!chosen)
     {
         return std::unexpected(chosen.error());
     }
 
-    if (!tools::IsReadyToConnect(*chosen, options.device, ownAddress))
+    if (!common::IsReadyToConnect(*chosen, options.device, ownAddress))
     {
         std::println("Warning: this controller is not in pairing mode, so it may not answer.");
     }
@@ -701,7 +701,7 @@ Result Battery(const Options& options)
 // Returns early if the link fails or a stop is requested.
 Result Play(ControllerConnection& connection, std::span<const protocol::HeadsetPacket> packets)
 {
-    const tools::FineTimer fineTimer;
+    const common::FineTimer fineTimer;
     std::size_t mostWaiting = 0;
     std::size_t late = 0;
     std::size_t restarts = 0;
@@ -935,6 +935,6 @@ int RunFromArguments(std::span<const std::string_view> arguments)
 
 int main(int argc, char* argv[])
 {
-    return switch2::tools::RunMain(std::span(argv, static_cast<std::size_t>(argc)),
-                                   switch2::diagnostic::RunFromArguments);
+    return switch2::common::RunMain(std::span(argv, static_cast<std::size_t>(argc)),
+                                    switch2::diagnostic::RunFromArguments);
 }

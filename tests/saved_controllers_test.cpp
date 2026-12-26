@@ -1,11 +1,11 @@
-#include "saved_controllers.h"
+#include "switch2/sessions/saved_controllers.h"
 
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -92,4 +92,4 @@ TEST(SavedControllersTest, KeepsTheFirstOfRepeatedNumbersAndAddresses)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

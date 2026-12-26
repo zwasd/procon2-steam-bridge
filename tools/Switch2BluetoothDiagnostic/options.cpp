@@ -1,7 +1,6 @@
 #include "options.h"
 
-#include "selection.h"
-
+#include "switch2/common/selection.h"
 #include "switch2/protocol/input_report.h"
 
 #include <charconv>
@@ -109,8 +108,8 @@ std::expected<void, std::string> ApplyOption(Options& options, std::string_view 
     }
     if (name == "--device")
     {
-        return tools::ParseDeviceSelector(value).transform(
-            [&options](const tools::DeviceSelector& device) { options.device = device; });
+        return common::ParseDeviceSelector(value).transform(
+            [&options](const common::DeviceSelector& device) { options.device = device; });
     }
     if (name == "--output")
     {

@@ -1,10 +1,10 @@
-#include "saved_volume.h"
+#include "switch2/sessions/saved_volume.h"
 
 #include <optional>
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -22,4 +22,4 @@ TEST(SavedVolumeTest, AcceptsOnlyAWholeNumberInRange)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

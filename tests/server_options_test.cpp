@@ -1,12 +1,12 @@
-#include "controller_link.h"
-#include "server_options.h"
+#include "switch2/sessions/controller_link.h"
+#include "switch2/sessions/server_options.h"
 
 #include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -69,4 +69,4 @@ INSTANTIATE_TEST_SUITE_P(BadInput, InvalidServerOptionsTest,
                                          Arguments{"--demo", "--device", "01:02:03:04:05:5A"}));
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

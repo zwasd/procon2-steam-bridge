@@ -1,10 +1,10 @@
-#include "attach_schedule.h"
+#include "switch2/sessions/attach_schedule.h"
 
 #include <chrono>
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -75,4 +75,4 @@ TEST(AttachScheduleTest, ForgetsAnAttachThatIsTooLate)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

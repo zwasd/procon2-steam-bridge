@@ -6,7 +6,7 @@
 #include <span>
 #include <string_view>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 void CopyText(std::string_view text, std::span<wchar_t> target)
 {
@@ -15,4 +15,4 @@ void CopyText(std::string_view text, std::span<wchar_t> target)
     *std::ranges::copy(shortened, target.begin()).out = L'\0';
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

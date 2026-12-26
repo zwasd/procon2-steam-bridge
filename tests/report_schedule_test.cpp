@@ -1,11 +1,11 @@
-#include "report_schedule.h"
+#include "switch2/sessions/report_schedule.h"
 
 #include <chrono>
 #include <optional>
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -51,4 +51,4 @@ TEST(ReportScheduleTest, KeepsNewInputDueUntilTheHostIsReady)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

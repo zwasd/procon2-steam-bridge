@@ -1,7 +1,7 @@
 #pragma once
 
-#include "controller_list.h"
-#include "controller_manager.h"
+#include "switch2/sessions/controller_list.h"
+#include "switch2/sessions/controller_manager.h"
 
 #include <cstdint>
 #include <optional>
@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 
 // What the tray icon shows. Nothing here uses Windows, so that it can be tested.
@@ -52,14 +52,14 @@ struct TrayItem
 };
 
 // In use, and not about to be disconnected.
-[[nodiscard]] bool IsConnected(const ControllerView& controller);
+[[nodiscard]] bool IsConnected(const sessions::ControllerView& controller);
 // Whether to play sound in its headphones, now or once it connects.
-[[nodiscard]] bool WantsSound(const ControllerView& controller);
-[[nodiscard]] bool HasLowBattery(const ControllerView& controller);
-[[nodiscard]] std::string_view DescribeState(const ControllerView& controller);
+[[nodiscard]] bool WantsSound(const sessions::ControllerView& controller);
+[[nodiscard]] bool HasLowBattery(const sessions::ControllerView& controller);
+[[nodiscard]] std::string_view DescribeState(const sessions::ControllerView& controller);
 
-[[nodiscard]] std::vector<TrayItem> MakeTrayMenu(const ControllerManager::Overview& overview,
-                                                 bool startsWithWindows);
+[[nodiscard]] std::vector<TrayItem> MakeTrayMenu(
+    const sessions::ControllerManager::Overview& overview, bool startsWithWindows);
 
 enum class TrayColour : std::uint8_t
 {
@@ -69,8 +69,8 @@ enum class TrayColour : std::uint8_t
     Red,   // A low battery or a problem.
 };
 
-[[nodiscard]] TrayColour ChooseTrayColour(const ControllerManager::Overview& overview);
+[[nodiscard]] TrayColour ChooseTrayColour(const sessions::ControllerManager::Overview& overview);
 // Shown while the mouse is over the icon. Windows cuts it off after 127 characters.
-[[nodiscard]] std::string MakeTooltip(const ControllerManager::Overview& overview);
+[[nodiscard]] std::string MakeTooltip(const sessions::ControllerManager::Overview& overview);
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

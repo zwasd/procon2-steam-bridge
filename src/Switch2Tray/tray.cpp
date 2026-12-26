@@ -1,14 +1,15 @@
 #include "tray.h"
 
-#include "controller_list.h"
-#include "controller_manager.h"
 #include "notification.h"
 #include "panel_layout.h"
 #include "startup.h"
 #include "tray_menu.h"
 #include "tray_panel.h"
 #include "tray_picture.h"
-#include "wanted_controllers.h"
+
+#include "switch2/sessions/controller_list.h"
+#include "switch2/sessions/controller_manager.h"
+#include "switch2/sessions/wanted_controllers.h"
 
 #include <windows.h>
 
@@ -28,7 +29,7 @@
 #include <utility>
 #include <vector>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
@@ -162,7 +163,7 @@ class Tray
     PanelPage page_;
     std::string message_; // The result of what the user did last, or empty.
     TrayPanel panel_;
-    std::unique_ptr<ControllerManager> manager_;
+    std::unique_ptr<sessions::ControllerManager> manager_;
 };
 
 NOTIFYICONDATAW Tray::IconData() const
@@ -190,7 +191,7 @@ bool Tray::AddIcon()
 
 std::expected<void, std::string> Tray::Start(bool openPanel)
 {
-    auto manager = ControllerManager::Start(
+    auto manager = sessions::ControllerManager::Start(
         [this](const std::string& title, const std::string& text) { Notify(title, text); });
     if (!manager)
     {
@@ -256,7 +257,7 @@ void Tray::OpenPanel()
     startsWithWindows_ = StartsWithWindows(); // Another program may have changed it.
     page_ = {};
     manager_->SetWatched(true);
-    if (manager_->View().search == SearchState::Off)
+    if (manager_->View().search == sessions::SearchState::Off)
     {
         manager_->ToggleSearch(); // A controller is connected, but there may be more.
     }
@@ -306,8 +307,8 @@ void Tray::OpenMenu(POINT place)
         const auto command = commands.at(static_cast<std::size_t>(picked) - 1);
         Run(command);
         const bool starts =
-            command.action == TrayAction::Toggle ||
-            (command.action == TrayAction::ToggleSearch && overview.search == SearchState::Off);
+            command.action == TrayAction::Toggle || (command.action == TrayAction::ToggleSearch &&
+                                                     overview.search == sessions::SearchState::Off);
         if (starts && manager_)
         {
             OpenPanel(); // It says what to do next, and searches.
@@ -317,7 +318,7 @@ void Tray::OpenMenu(POINT place)
 
 void Tray::RunForController(const TrayCommand& command)
 {
-    const auto isSame = [&command](const ControllerView& controller) {
+    const auto isSame = [&command](const sessions::ControllerView& controller) {
         return controller.number == command.number && controller.address == command.address;
     };
     if (!std::ranges::any_of(manager_->View().controllers, isSame))
@@ -568,4 +569,4 @@ std::expected<void, std::string> RunTray(HINSTANCE program, bool openPanel)
     return {};
 }
 
-} // namespace switch2::emulation
+} // namespace switch2::tray

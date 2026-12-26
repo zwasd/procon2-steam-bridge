@@ -1,4 +1,4 @@
-#include "selection.h"
+#include "switch2/common/selection.h"
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
@@ -11,7 +11,7 @@
 
 #include <gtest/gtest.h>
 
-namespace switch2::tools
+namespace switch2::common
 {
 namespace
 {
@@ -171,4 +171,4 @@ TEST(SelectionTest, WaitsForOtherControllersWhenNoneIsChosen)
 }
 
 } // namespace
-} // namespace switch2::tools
+} // namespace switch2::common

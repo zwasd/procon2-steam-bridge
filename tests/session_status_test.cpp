@@ -1,11 +1,11 @@
-#include "session_status.h"
+#include "switch2/sessions/session_status.h"
 
 #include <chrono>
 #include <string>
 
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::sessions
 {
 namespace
 {
@@ -87,4 +87,4 @@ TEST(SessionStatusTest, RemembersWhetherWindowsHasTheController)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::sessions

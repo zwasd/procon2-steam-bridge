@@ -1,11 +1,11 @@
 #include "tray_menu.h"
 
-#include "controller_manager.h"
-#include "session_status.h"
 #include "tray_picture.h"
-#include "wanted_controllers.h"
 
 #include "switch2/protocol/input_report.h"
+#include "switch2/sessions/controller_manager.h"
+#include "switch2/sessions/session_status.h"
+#include "switch2/sessions/wanted_controllers.h"
 
 #include <cstdint>
 #include <optional>
@@ -17,7 +17,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-namespace switch2::emulation
+namespace switch2::tray
 {
 namespace
 {
@@ -25,20 +25,20 @@ namespace
 using testing::AllOf;
 using testing::HasSubstr;
 using testing::Not;
-using Overview = ControllerManager::Overview;
+using Overview = sessions::ControllerManager::Overview;
 
 constexpr std::uint64_t kAddress = 0x010203040A0B;
 
-Overview WithSession(std::optional<SessionView> session)
+Overview WithSession(std::optional<sessions::SessionView> session)
 {
     return {.controllers =
                 {{.number = 2, .address = kAddress, .volume = 3, .session = std::move(session)}},
             .maximumVolume = 10};
 }
 
-SessionView Connected(unsigned level = 8)
+sessions::SessionView Connected(unsigned level = 8)
 {
-    return {.state = SessionState::Connected,
+    return {.state = sessions::SessionState::Connected,
             .attached = true,
             .power = protocol::PowerState{.level = level}};
 }
@@ -79,7 +79,7 @@ TEST(TrayMenuTest, ConnectsAControllerThatIsNotInUse)
 TEST(TrayMenuTest, OffersSoundAndVolume)
 {
     auto session = Connected();
-    session.sound = SoundState::On;
+    session.sound = sessions::SoundState::On;
     const auto items = MakeTrayMenu(WithSession(session), false);
     const auto* const controller = Find(items, "connected, Battery: 89%, sound on");
     ASSERT_NE(controller, nullptr);
@@ -112,7 +112,7 @@ TEST(TrayMenuTest, OffersNothingTwiceWhileDisconnecting)
 
 TEST(TrayMenuTest, ShowsProblemsWithoutACommand)
 {
-    auto overview = WithSession(SessionView{.problem = "it broke"});
+    auto overview = WithSession(sessions::SessionView{.problem = "it broke"});
     overview.problem = "no adapter";
     const auto items = MakeTrayMenu(overview, false);
     const auto* const problem = Find(items, "Problem: no adapter");
@@ -146,11 +146,11 @@ TEST(TrayMenuTest, StartsAndStopsTheSearch)
     Overview overview;
     ASSERT_NE(Find(MakeTrayMenu(overview, false), "Search"), nullptr);
     EXPECT_TRUE(Find(MakeTrayMenu(overview, false), "Search")->checked);
-    overview.search = SearchState::Off;
+    overview.search = sessions::SearchState::Off;
     auto items = MakeTrayMenu(overview, false);
     ASSERT_NE(Find(items, "Search"), nullptr);
     EXPECT_FALSE(Find(items, "Search")->checked);
-    overview.search = SearchState::Requested;
+    overview.search = sessions::SearchState::Requested;
     items = MakeTrayMenu(overview, true);
     EXPECT_TRUE(Find(items, "Search")->checked);
     EXPECT_TRUE(Find(items, "Start with Windows")->checked);
@@ -160,7 +160,7 @@ TEST(TrayMenuTest, ChoosesTheColour)
 {
     EXPECT_EQ(ChooseTrayColour({}), TrayColour::Grey);
     EXPECT_EQ(ChooseTrayColour(WithSession(std::nullopt)), TrayColour::Grey);
-    EXPECT_EQ(ChooseTrayColour(WithSession(SessionView{})), TrayColour::Amber);
+    EXPECT_EQ(ChooseTrayColour(WithSession(sessions::SessionView{})), TrayColour::Amber);
     EXPECT_EQ(ChooseTrayColour(WithSession(Connected())), TrayColour::Green);
     EXPECT_EQ(ChooseTrayColour(WithSession(Connected(1))), TrayColour::Red);
     EXPECT_EQ(ChooseTrayColour({.problem = "no adapter"}), TrayColour::Red);
@@ -187,4 +187,4 @@ TEST(TrayPictureTest, DrawsAColouredShapeOnATransparentBackground)
 }
 
 } // namespace
-} // namespace switch2::emulation
+} // namespace switch2::tray
