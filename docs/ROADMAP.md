@@ -14,6 +14,7 @@ it to Steam through `usbip-win2`.
   headphone jack as an option in the menu, without pairing. Long sessions with sound are not tried.
 - Written but not tried with a real low battery: a warning on the page and a Windows notification at about 11%.
 - Done, tried with one real controller: `Switch2Tray`, an icon next to the clock instead of the text menu.
+- Done, tried with one real controller: headphone sound comes back on for a controller that had it on.
 - Optional: reconnecting with any other button. It needs pairing, which is not tried yet and replaces the
   console's pairing. The risks are in [SECURITY.md](SECURITY.md).
 - Postponed: the WinUI app, the background service, our own driver and the installer. The phases below are the

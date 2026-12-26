@@ -207,7 +207,17 @@ void ControllerManager::ToggleSound(unsigned number)
     if (const auto& session = impl_->SessionOf(number);
         session && session->View().state == SessionState::Connected)
     {
-        session->ToggleSound();
+        const bool sound = !session->WantsSound();
+        session->SetSound(sound);
+        bool changed = false;
+        {
+            const std::scoped_lock lock(impl_->shared->mutex);
+            changed = impl_->shared->list.SetSound(number, sound);
+        }
+        if (changed)
+        {
+            impl_->Store();
+        }
         return;
     }
     impl_->message = std::format("Controller {} is not connected", number);
@@ -262,6 +272,7 @@ void ControllerManager::Toggle(unsigned number)
     }
     session = std::move(*started);
     session->SetVolume(impl_->volume);
+    session->SetSound(shared->list.WantsSound(number));
     // At once, so that the list cannot give its number to another controller.
     shared->list.SetSession(number, session->View());
 }

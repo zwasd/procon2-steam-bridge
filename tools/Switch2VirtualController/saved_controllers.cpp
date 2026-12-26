@@ -21,6 +21,7 @@ namespace
 {
 
 constexpr std::wstring_view kFileName = L"controllers.txt";
+constexpr std::string_view kSoundSuffix = " sound";
 
 std::optional<SavedController> ParseLine(std::string_view line)
 {
@@ -32,13 +33,22 @@ std::optional<SavedController> ParseLine(std::string_view line)
     {
         return std::nullopt;
     }
+    const bool sound = line.ends_with(kSoundSuffix);
+    if (sound)
+    {
+        line.remove_suffix(kSoundSuffix.size());
+    }
+    if (line.size() < 3)
+    {
+        return std::nullopt; // Nothing but the suffix followed the number.
+    }
     const auto device = tools::ParseDeviceSelector(line.substr(2));
     if (!device || device->lastByteOnly || device->address == 0)
     {
         return std::nullopt;
     }
-    return SavedController{.number = static_cast<unsigned>(line[0] - '0'),
-                           .address = device->address};
+    return SavedController{
+        .number = static_cast<unsigned>(line[0] - '0'), .address = device->address, .sound = sound};
 }
 
 } // namespace
@@ -62,10 +72,11 @@ std::vector<SavedController> ParseSavedControllers(std::string_view text)
 std::string FormatSavedControllers(std::span<const SavedController> controllers)
 {
     std::string text;
-    for (const auto& [number, address] : controllers)
+    for (const auto& [number, address, sound] : controllers)
     {
-        text += std::format("{} {}\n", number,
-                            bluetooth::FormatAddress(address, bluetooth::AddressDisplay::Full));
+        text += std::format("{} {}{}\n", number,
+                            bluetooth::FormatAddress(address, bluetooth::AddressDisplay::Full),
+                            sound ? kSoundSuffix : "");
     }
     return text;
 }

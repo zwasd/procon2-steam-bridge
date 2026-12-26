@@ -38,7 +38,9 @@ class ControllerSession
     [[nodiscard]] SessionView View() const;
 
     // The PC's sound through the controller's headphone jack. Off at first.
-    void ToggleSound();
+    void SetSound(bool sound);
+    // Whether it is on now. It also goes off by itself if it fails.
+    [[nodiscard]] bool WantsSound() const;
     void SetVolume(unsigned volume);
 
   private:
