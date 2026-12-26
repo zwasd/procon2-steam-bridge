@@ -9,7 +9,7 @@ it to Steam through `usbip-win2`.
 - Done: Steam support for buttons, sticks, motion and rumble; reconnection with the sync button; the menu, tried
   with a real controller.
 - Optional: reconnecting with any other button. It needs pairing, which is not tried yet and replaces the
-  console's pairing.
+  console's pairing. The risks are in [SECURITY.md](SECURITY.md).
 - Postponed: the WinUI app, the background service, our own driver and the installer. The phases below are the
   long-term plan.
 

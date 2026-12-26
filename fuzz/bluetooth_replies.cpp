@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <span>
 
 namespace switch2::fuzz
@@ -63,13 +62,16 @@ void CheckControllerData(std::span<const std::byte> reply)
 
 void CheckPairing(std::span<const std::byte> reply)
 {
-    if (const auto hosts = protocol::ParsePairedHostsReply(reply); hosts)
+    if (const auto first = protocol::ParseFirstHostReply(reply); first)
     {
-        Require(hosts->size() <= 2, "too many hosts");
-        Require(
-            std::ranges::all_of(*hosts, [](std::uint64_t address) { return address >> 48U == 0; }),
-            "host address is too long");
+        Require(first->count <= 2, "too many hosts");
+        Require(first->address >> 48U == 0, "host address is too long");
     }
+    if (const auto second = protocol::ParseSecondHostReply(reply); second)
+    {
+        Require(*second >> 48U == 0, "host address is too long");
+    }
+    CheckAnswer(protocol::MakeReadFirstHost(), reply);
     static_cast<void>(protocol::HasControllerKey(reply));
     CheckAnswer(protocol::MakeFinishPairing(), reply);
 }

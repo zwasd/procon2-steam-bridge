@@ -10,7 +10,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace switch2::protocol
 {
@@ -26,10 +25,23 @@ constexpr PairingKey kControllerKey{
     std::byte{0xC4}, std::byte{0x1A}, std::byte{0x5F}, std::byte{0x10},
 };
 
+// The count, then the first host at 0x08 and the second at 0x30. A secret key follows each host, at
+// 0x1A and 0x42, so these reads stop before it.
 constexpr std::uint32_t kPairedHostsAddress = 0x1FA000;
 constexpr std::size_t kFirstHostOffset = 0x08;
-constexpr std::size_t kHostSize = 0x28;
+constexpr std::uint8_t kFirstReadSize = kFirstHostOffset + kAddressSize;
+constexpr std::uint32_t kSecondHostAddress = kPairedHostsAddress + 0x30;
 constexpr std::size_t kMaximumHosts = 2; // The controller never stores more.
+
+std::uint64_t ReadAddress(std::span<const std::byte> bytes)
+{
+    std::uint64_t address = 0;
+    for (const std::byte value : bytes)
+    {
+        address = (address << 8U) | std::to_integer<std::uint64_t>(value);
+    }
+    return address;
+}
 
 template <std::size_t Size> std::array<std::byte, Size> MakePairingCommand(std::uint8_t subcommand)
 {
@@ -102,39 +114,38 @@ ChallengeInput MakeChallengeInput(const PairingKey& hostKey, const PairingKey& c
     return {.key = Reversed(key), .data = Reversed(challenge)};
 }
 
-ReadCommand MakeReadPairedHosts()
+ReadCommand MakeReadFirstHost()
 {
-    return MakeMemoryRead(kPairedHostsAddress);
+    return MakeShortMemoryRead(kPairedHostsAddress, kFirstReadSize);
 }
 
-std::optional<std::vector<std::uint64_t>> ParsePairedHostsReply(std::span<const std::byte> reply)
+ReadCommand MakeReadSecondHost()
 {
-    const auto block = FindMemoryBlock(kPairedHostsAddress, reply);
-    if (!block)
+    return MakeShortMemoryRead(kSecondHostAddress, kAddressSize);
+}
+
+std::optional<FirstHost> ParseFirstHostReply(std::span<const std::byte> reply)
+{
+    const auto data = FindMemory(kPairedHostsAddress, kFirstReadSize, reply);
+    if (!data)
     {
         return std::nullopt;
     }
-    const auto count = std::to_integer<std::size_t>(block->front());
-    if (count == 0xFF) // Never written.
+    const auto count = std::to_integer<std::size_t>(data->front());
+    if (count == 0 || count == 0xFF) // 0xFF: never written.
     {
-        return std::vector<std::uint64_t>{};
+        return FirstHost{};
     }
     if (count > kMaximumHosts)
     {
         return std::nullopt;
     }
-    std::vector<std::uint64_t> hosts;
-    for (std::size_t i = 0; i < count; ++i)
-    {
-        std::uint64_t address = 0;
-        for (const std::byte value :
-             block->subspan(kFirstHostOffset + (i * kHostSize), kAddressSize))
-        {
-            address = (address << 8U) | std::to_integer<std::uint64_t>(value);
-        }
-        hosts.push_back(address);
-    }
-    return hosts;
+    return FirstHost{.count = count, .address = ReadAddress(data->subspan(kFirstHostOffset))};
+}
+
+std::optional<std::uint64_t> ParseSecondHostReply(std::span<const std::byte> reply)
+{
+    return FindMemory(kSecondHostAddress, kAddressSize, reply).transform(ReadAddress);
 }
 
 } // namespace switch2::protocol

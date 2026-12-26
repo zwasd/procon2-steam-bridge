@@ -157,7 +157,14 @@ have an effect. Commands that would change memory, firmware or pairing get no an
 **Not tried by us yet.** Only `Switch2BluetoothDiagnostic pair` does this. Without `--replace-console` it
 only reads which hosts the controller knows:
 
-- `02 91 01 01 00 08 00 00 00 00 00 00 00 a0 1f 00`: read `0x1FA000`
+- `02 91 01 04 00 08 00 00 0e 7e 00 00 00 a0 1f 00`: read 14 bytes at `0x1FA000`, the number of hosts and the
+  first address
+- `02 91 01 04 00 08 00 00 06 7e 00 00 30 a0 1f 00`: read 6 bytes at `0x1FA030`, the second address, if there
+  is one
+
+Published: the secret keys are at `0x1FA01A` and `0x1FA042`, 16 bytes each. The link is not encrypted, so these
+reads leave them out. Do not read this area in 64-byte blocks, because the first block holds a key. We have not
+tried this shorter read on a controller.
 
 With `--replace-console` it then sends these four, and reads the hosts again:
 
@@ -167,11 +174,14 @@ With `--replace-console` it then sends these four, and reads the hosts again:
 - `15 91 01 03 00 01 00 00 00`: store the pairing
 
 The last one is sent only if the controller gave its published key and then encrypted the second random
-number correctly. Published: nothing is stored before it.
+number correctly. Published: nothing is stored before it. If its reply is lost, the tool says that the pairing
+may or may not have been stored; run `pair` again to check.
 
 The controller then belongs to this PC. To use it with a console again, pair it there again. We do not
 keep the key, because our connection does not use it. So the link stays unencrypted, and anyone nearby
-could fake the controller's address.
+could fake the controller's address. See "Bluetooth pairing risks" in [SECURITY.md](SECURITY.md).
+
+Unknown: whether a paired controller accepts our unencrypted connection when it reconnects.
 
 Sources: ndeadly's research for the commands, and [Pad2Link](https://github.com/Akkeoss/Pad2Link) (MIT licence)
 for their exact framing and for how a console's pairing is replaced.
