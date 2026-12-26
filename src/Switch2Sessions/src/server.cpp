@@ -147,6 +147,8 @@ std::expected<void, std::string> ServeClients(const Socket& listener,
                                               const SessionSettings& settings, ControllerLink& link,
                                               const std::stop_token& stopToken)
 {
+    // Otherwise input is late when other programs keep every core busy. It works without this too.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     std::optional<AttachProcess> attaching;
     AttachSchedule schedule;
     while (!stopToken.stop_requested())

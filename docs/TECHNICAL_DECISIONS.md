@@ -161,6 +161,9 @@ Status: Requires confirmation against the final driver package and current Micro
 - Confirmed in the game the same day by one user: better, though quick presses in a row still feel slightly late.
 - Replaying a recording with 322 button presses passed on all of them. The 4 ms limit adds about 1 ms on average, so
   the rest is most likely the Bluetooth interval and its gaps.
+- The thread that sends input has a priority above normal. In a test program on 2026-12-27, with other threads keeping
+  its only core busy, up to 37 of 280 wakes were over 4 ms late at normal priority (204 ms at most), and none above
+  normal. With a free core it made no difference, so it only helps when the whole PC is busy. Not measured in a game.
 - Status: passes the automated checks. The user confirmed buttons, sticks and rumble in Steam before the change of
   2026-12-27. Motion and rumble were not reported on since.
 
