@@ -1,16 +1,21 @@
 #pragma once
 
-#include "attach_schedule.h"
 #include "controller_link.h"
 #include "network.h"
 #include "server_options.h"
 
+#include <expected>
+#include <stop_token>
+#include <string>
+
 namespace switch2::emulation
 {
 
-// Shows the virtual controller to one client, until it leaves or a stop is requested. If this
-// program attached it, also ends once `schedule` says that the real controller is gone.
-void Serve(const Socket& client, const Options& options, ControllerLink& link,
-           AttachSchedule& schedule);
+// Shows the virtual controller to one client after another, until a stop is requested. If the
+// options say so, attaches it to Windows while the real controller is connected.
+[[nodiscard]] std::expected<void, std::string> ServeClients(const Socket& listener,
+                                                            const Options& options,
+                                                            ControllerLink& link,
+                                                            const std::stop_token& stopToken);
 
 } // namespace switch2::emulation

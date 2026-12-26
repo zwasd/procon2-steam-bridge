@@ -1,5 +1,7 @@
 #pragma once
 
+#include "session_status.h"
+
 #include "switch2/core/latest_input.h"
 #include "switch2/core/latest_rumble.h"
 #include "switch2/core/raw_input_queue.h"
@@ -35,6 +37,9 @@ struct ControllerLink
     core::LatestRumble rumble;
     std::atomic<protocol::InputReportKind> selectedReport{protocol::InputReportKind::ProController};
     std::atomic<std::uint8_t> playerLights{0x01};
+
+    // From both threads to the user.
+    SessionStatus status;
 };
 
 } // namespace switch2::emulation

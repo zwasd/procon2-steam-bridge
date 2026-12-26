@@ -21,8 +21,10 @@ namespace switch2::emulation
 class AttachProcess
 {
   public:
+    // The client writes to this program's window only if `showOutput` is set.
     [[nodiscard]] static std::expected<AttachProcess, std::string> Start(std::uint16_t port,
-                                                                         std::string_view busId);
+                                                                         std::string_view busId,
+                                                                         bool showOutput);
     ~AttachProcess();
     AttachProcess(AttachProcess&& other) noexcept;
     AttachProcess(const AttachProcess&) = delete;

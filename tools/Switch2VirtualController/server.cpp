@@ -1,11 +1,11 @@
 #include "server.h"
 
 #include "attach_schedule.h"
-#include "console.h"
 #include "controller_link.h"
 #include "network.h"
 #include "server_options.h"
 #include "session_input.h"
+#include "usbip_client.h"
 
 #include "switch2/emulation/usbip_session.h"
 
@@ -16,8 +16,13 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <print>
+#include <expected>
+#include <optional>
 #include <span>
+#include <stop_token>
+#include <string>
+#include <thread>
+#include <utility>
 
 namespace switch2::emulation
 {
@@ -61,17 +66,17 @@ bool AnswerClient(const Socket& client, UsbipSession& session)
     return !received.empty() && client.SendAll(session.Receive(received));
 }
 
-} // namespace
-
+// Shows the virtual controller to one client, until it leaves or a stop is requested. If this
+// program attached it, also ends once `schedule` says that the real controller is gone.
 void Serve(const Socket& client, const Options& options, ControllerLink& link,
-           AttachSchedule& schedule)
+           AttachSchedule& schedule, const std::stop_token& stopToken)
 {
     if (!client.PrepareForSession())
     {
-        std::println("Warning: the connection may be slow or hang.");
+        link.status.Warn("the connection to usbip-win2 may be slow or hang");
     }
     const FineTimer fineTimer;
-    UsbipSession session;
+    UsbipSession session(options.number);
     if (const auto data = link.data.load(); data)
     {
         session.Controller().UseControllerData(data);
@@ -79,7 +84,7 @@ void Serve(const Socket& client, const Options& options, ControllerLink& link,
     bool announced = false;
     const auto start = Clock::now();
     auto nextReport = start;
-    while (!tools::StopRequested() && !session.IsFinished())
+    while (!stopToken.stop_requested() && !session.IsFinished())
     {
         const auto wait = std::chrono::ceil<std::chrono::milliseconds>(nextReport - Clock::now());
         if (client.WaitForInput(std::clamp<std::chrono::milliseconds>(wait, 0ms, kReportInterval)))
@@ -110,19 +115,70 @@ void Serve(const Socket& client, const Options& options, ControllerLink& link,
         if (!announced && session.IsAttached())
         {
             announced = true;
-            std::println("Attached.");
+            link.status.SetAttached(true);
+            link.status.Inform("Attached.");
         }
-        const auto messages = session.Controller().TakeMessages();
-        for (const auto& message : options.showCommands ? messages : decltype(messages){})
+        for (const auto& message : session.Controller().TakeMessages())
         {
-            std::println("  {}", message);
+            link.status.Inform("  " + message);
         }
     }
     link.rumble.Clear();
     if (announced)
     {
-        std::println("Detached.");
+        link.status.SetAttached(false);
+        link.status.Inform("Detached.");
     }
+}
+
+} // namespace
+
+std::expected<void, std::string> ServeClients(const Socket& listener, const Options& options,
+                                              ControllerLink& link,
+                                              const std::stop_token& stopToken)
+{
+    std::optional<AttachProcess> attaching;
+    AttachSchedule schedule;
+    while (!stopToken.stop_requested())
+    {
+        const auto now = Clock::now();
+        schedule.Update(IsControllerConnected(options, link, now), now);
+        // The host reads the controller's data as soon as it attaches, so have it ready.
+        const bool lacksData =
+            options.bluetooth && options.mode == InputMode::Native && !link.data.load();
+        if (lacksData || (options.attach && schedule.IsGone()))
+        {
+            std::this_thread::sleep_for(100ms);
+            continue;
+        }
+        if (options.attach && schedule.TakeAttach())
+        {
+            auto started = AttachProcess::Start(options.port, kBusId, !options.inMenu);
+            if (!started)
+            {
+                return std::unexpected(started.error());
+            }
+            attaching.emplace(std::move(*started));
+        }
+        if (attaching && attaching->HasFailed())
+        {
+            link.status.Warn("usbip-win2 could not attach the controller");
+        }
+        if (!listener.WaitForInput(200ms))
+        {
+            continue;
+        }
+        const Socket client(accept(listener.Get(), nullptr, nullptr));
+        if (client.IsValid())
+        {
+            Serve(client, options, link, schedule, stopToken);
+            if (options.attach && schedule.IsGone())
+            {
+                link.status.Inform("Removed from Windows until the controller is back.");
+            }
+        }
+    }
+    return {};
 }
 
 } // namespace switch2::emulation

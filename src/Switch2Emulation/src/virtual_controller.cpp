@@ -54,7 +54,8 @@ std::string FormatBytes(std::span<const std::byte> bytes)
 
 } // namespace
 
-std::optional<std::vector<std::byte>> VirtualController::GetDescriptor(const SetupPacket& setup)
+std::optional<std::vector<std::byte>> VirtualController::GetDescriptor(
+    const SetupPacket& setup) const
 {
     const auto index = static_cast<std::uint8_t>(setup.value & 0xFFU);
     switch (setup.value >> 8U)
@@ -64,7 +65,7 @@ std::optional<std::vector<std::byte>> VirtualController::GetDescriptor(const Set
     case 0x02:
         return index == 0 ? std::optional(ConfigurationDescriptor()) : std::nullopt;
     case 0x03:
-        return StringDescriptor(index);
+        return StringDescriptor(index, number_);
     default: // Includes the descriptors that only faster devices have.
         return std::nullopt;
     }
@@ -325,7 +326,7 @@ void VirtualController::UseControllerData(std::shared_ptr<const protocol::Contro
         centre(protocol::kLeftStickCalibrationAddress, resting_.input.leftStick);
         centre(protocol::kRightStickCalibrationAddress, resting_.input.rightStick);
     }
-    responder_ = CommandResponder(std::move(data));
+    responder_ = CommandResponder(std::move(data), number_);
     SetResting();
 }
 

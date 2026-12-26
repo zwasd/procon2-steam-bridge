@@ -18,13 +18,16 @@ add_executable(Switch2Tests
     raw_input_queue_test.cpp
     report_statistics_test.cpp
     rumble_test.cpp
+    saved_controllers_test.cpp
     selection_test.cpp
     server_options_test.cpp
     session_input_test.cpp
+    session_status_test.cpp
     stick_calibration_test.cpp
     usbip_client_test.cpp
     usbip_session_test.cpp
-    virtual_controller_test.cpp)
+    virtual_controller_test.cpp
+    wanted_controllers_test.cpp)
 target_link_libraries(Switch2Tests PRIVATE
     Switch2Protocol Switch2Bluetooth Switch2ControllerCore Switch2DiagnosticSupport
     Switch2Emulation Switch2FuzzTargets Switch2ToolSupport Switch2VirtualControllerSupport GTest::gmock_main)

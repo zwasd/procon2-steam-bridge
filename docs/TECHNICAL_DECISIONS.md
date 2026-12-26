@@ -117,6 +117,23 @@ Status: Requires confirmation against the final driver package and current Micro
 - Security impact: a full address prevents mix-ups, but addresses can be faked and the link is not encrypted.
 - Status: works with a real controller in Steam, as the user confirmed on 2026-12-26.
 
+### Decision I: Several controllers from one page
+
+- Date: 2026-12-26
+- Problem: the menu disappeared after a choice, forgot controllers, and allowed only one.
+- Selected: each controller gets its own Bluetooth connection, USB/IP server and virtual controller. Number N in the
+  menu uses port 3240 + N and made-up serial numbers that end in N or N - 1. The number is saved, so Steam sees
+  the same controller again.
+- Reasoning: `usbip-win2` tells devices apart by address, port and bus ID (read in its source). SDL takes the serial
+  number from the controller's memory, so two equal ones could be confused.
+- One scan serves all. It pauses while a controller connects, because we have only tried connecting without a scan.
+  It keeps running while others are in use, so that more can be added.
+- Security impact: every port accepts connections from this PC only. See "Saved controllers" in
+  [SECURITY.md](SECURITY.md).
+- Unknown: how many controllers a Bluetooth adapter can handle, and whether scanning or a second controller slows
+  input. The information page shows the report rate, so that this can be measured.
+- Status: passes the automated checks. Not tried with real controllers.
+
 ## 4. Architecture alternatives
 
 If UDE cannot satisfy compatibility requirements, investigate:

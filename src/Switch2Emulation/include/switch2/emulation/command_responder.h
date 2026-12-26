@@ -18,8 +18,10 @@ namespace switch2::emulation
 class CommandResponder
 {
   public:
-    // Without data from a real controller, it uses a made-up serial number and calibration.
-    explicit CommandResponder(std::shared_ptr<const protocol::ControllerData> data = {});
+    // Without data from a real controller, it uses a made-up calibration, and a made-up serial
+    // number that ends in `number`.
+    explicit CommandResponder(std::shared_ptr<const protocol::ControllerData> data = {},
+                              unsigned number = 1);
 
     // Empty if the command is malformed or not recognised. A real controller's behaviour in that
     // case is unknown, so callers should report it.
@@ -46,6 +48,7 @@ class CommandResponder
     [[nodiscard]] bool ChangeFeatures(std::uint8_t subcommand, std::span<const std::byte> data);
 
     std::shared_ptr<const protocol::ControllerData> data_;
+    unsigned number_;
     bool inputStarted_{};
     protocol::InputReportKind selectedReport_{protocol::InputReportKind::ProController};
     std::uint8_t featureMask_{};

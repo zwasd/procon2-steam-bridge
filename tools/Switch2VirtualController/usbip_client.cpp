@@ -46,7 +46,8 @@ std::wstring MakeAttachCommand(const std::filesystem::path& client, std::uint16_
 }
 
 std::expected<AttachProcess, std::string> AttachProcess::Start(std::uint16_t port,
-                                                               std::string_view busId)
+                                                               std::string_view busId,
+                                                               bool showOutput)
 {
     const auto client = FindUsbipClient();
     if (!client)
@@ -57,8 +58,9 @@ std::expected<AttachProcess, std::string> AttachProcess::Start(std::uint16_t por
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
-    if (CreateProcessW(client->c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                       nullptr, &startup, &process) == FALSE)
+    if (CreateProcessW(client->c_str(), command.data(), nullptr, nullptr, FALSE,
+                       showOutput ? 0 : CREATE_NO_WINDOW, nullptr, nullptr, &startup,
+                       &process) == FALSE)
     {
         return std::unexpected("starting usbip.exe: " +
                                std::system_category().message(static_cast<int>(GetLastError())));

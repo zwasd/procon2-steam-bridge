@@ -94,6 +94,12 @@ Rules:
 - Do not write keys to the Windows Bluetooth registry to encrypt the link. That needs administrator rights and
   undocumented settings, and the key could still have been recorded during pairing.
 
+### Saved controllers
+
+`%LOCALAPPDATA%\Switch2Windows\controllers.txt` lists the controllers used before: a number and the full Bluetooth
+address of each. It holds no keys. Being on the list gives a controller no extra access, because the user still picks
+it each time. An uninstaller must remove this folder.
+
 ## 5. IPC and IOCTL security
 
 - Restrict device access.

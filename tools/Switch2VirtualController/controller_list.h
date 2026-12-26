@@ -1,49 +1,86 @@
 #pragma once
 
+#include "saved_controllers.h"
+#include "session_status.h"
+
 #include "switch2/bluetooth/types.h"
 
+#include <array>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace switch2::emulation
 {
 
-// The Pro Controllers seen by a scan, as a numbered menu. A controller keeps its number while it is
-// listed, so that a key press cannot choose another one by accident.
+// Saved controllers and those seen by a scan, as a numbered menu. A controller keeps its number
+// while it is listed, so that a key press cannot choose another one by accident.
 class ControllerList
 {
   public:
     using Clock = std::chrono::steady_clock;
 
-    static constexpr std::size_t kMaximumEntries = 9; // One key for each.
     // A controller that was not seen for this long has stopped asking for a connection.
     static constexpr std::chrono::seconds kReadyTime{5};
-    // After this long its number may go to another controller.
+    // After this long, the number of a controller that is neither saved nor in use becomes free.
     static constexpr std::chrono::seconds kKeepTime{60};
+
+    explicit ControllerList(std::span<const SavedController> saved = {});
 
     // Ignores other models, which the virtual controller cannot imitate.
     void Add(const bluetooth::DiscoveredController& controller, Clock::time_point now);
 
-    // The address of the controller with this number, ready or not. Nothing for any other key.
-    [[nodiscard]] std::optional<std::uint64_t> Choose(char key) const;
+    // The address of the controller with this number, ready or not.
+    [[nodiscard]] std::optional<std::uint64_t> AddressOf(unsigned number) const;
 
-    // `ownAddress` is this PC's Bluetooth address, or zero if it is unknown. `problem` is shown if
-    // it is not empty.
-    [[nodiscard]] std::string Format(std::uint64_t ownAddress, std::string_view problem,
-                                     Clock::time_point now) const;
+    // What a controller in use is doing, or nothing once it is not in use.
+    void SetSession(unsigned number, std::optional<SessionView> session);
+
+    // True if this changed what is saved.
+    bool Save(unsigned number);
+    // Takes it off the list too, once it is not in use. If it is still nearby, it appears again.
+    bool Delete(unsigned number);
+    [[nodiscard]] std::vector<SavedController> Saved() const;
+
+    // What the next number key does.
+    enum class NextKey : std::uint8_t
+    {
+        Toggles, // Connects or disconnects.
+        Deletes,
+        ShowsInformation,
+    };
+    struct Surroundings
+    {
+        std::uint64_t ownAddress{}; // This PC's Bluetooth address, or zero if it is unknown.
+        std::string problem;        // With Bluetooth. Empty if there is none.
+        std::string message;        // The result of the last key press, or empty.
+        NextKey nextKey{NextKey::Toggles};
+        unsigned details{}; // The controller to show information about, or zero.
+    };
+    // With colours, and a mark that moves with `now` for each controller that must be waited for.
+    [[nodiscard]] std::string Format(const Surroundings& surroundings, Clock::time_point now) const;
 
   private:
     struct Entry
     {
-        bluetooth::DiscoveredController controller;
+        std::uint64_t address{};
+        bool saved{};
+        bool deleted{};
+        std::optional<bluetooth::DiscoveredController> seen;
         Clock::time_point lastSeen;
+        std::optional<SessionView> session;
     };
-    std::vector<Entry> entries_;
+    [[nodiscard]] static std::string FormatEntry(const Entry& entry, unsigned number,
+                                                 std::uint64_t ownAddress, Clock::time_point now);
+    [[nodiscard]] static std::string FormatDetails(const Entry& entry, unsigned number,
+                                                   Clock::time_point now);
+    [[nodiscard]] static std::string FormatKeys(NextKey nextKey, bool any);
+    [[nodiscard]] std::optional<Entry>* Find(unsigned number);
+
+    std::array<std::optional<Entry>, kMaximumControllers> entries_;
 };
 
 } // namespace switch2::emulation

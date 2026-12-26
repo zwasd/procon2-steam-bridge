@@ -57,6 +57,7 @@ void CheckControllerData(std::span<const std::byte> reply)
     if (const auto firmware = protocol::ParseFirmwareReply(reply); firmware)
     {
         Require(!firmware->empty() && firmware->size() < reply.size(), "firmware is too long");
+        static_cast<void>(protocol::FormatFirmwareVersion(*firmware));
     }
 }
 

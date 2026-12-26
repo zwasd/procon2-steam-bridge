@@ -19,8 +19,9 @@ inline constexpr std::uint16_t kDefaultPort = 3241;
 inline constexpr std::string_view kUsage =
     R"(Switch2VirtualController: a virtual Switch 2 Pro Controller for USB/IP clients
 
-Without options, shows a menu of the controllers nearby. The one you pick is
-connected and shown to Steam. This needs usbip-win2.
+Without options, shows a menu of the controllers nearby and those used before.
+The ones you pick are connected and shown to Steam. This needs usbip-win2. It
+uses a port for each controller, 3241 to 3249.
 
 Accepts connections from this PC only. It installs nothing. A separate USB/IP
 client, such as usbip-win2, must attach the controller to Windows.
@@ -57,7 +58,8 @@ struct Options
     InputMode mode{InputMode::Rebuilt};
     std::optional<tools::DeviceSelector> device;
     bool help{};
-    bool showCommands{true}; // Print what the host asks the controller to do.
+    bool inMenu{};      // The menu shows what happens, so print nothing.
+    unsigned number{1}; // Gives each controller its own serial number.
 };
 
 // `arguments` excludes the program name. The error is a message for the user.

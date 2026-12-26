@@ -45,6 +45,11 @@ TEST(FuzzCorpusTest, BluetoothReplies)
     Replay("BluetoothReplies", BluetoothReplies);
 }
 
+TEST(FuzzCorpusTest, SavedControllers)
+{
+    Replay("SavedControllers", SavedControllers);
+}
+
 TEST(FuzzCorpusTest, UsbipClient)
 {
     Replay("UsbipClient", UsbipClient);

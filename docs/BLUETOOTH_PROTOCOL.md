@@ -129,8 +129,8 @@ rumble unless `rumble` is used. `capture --motion` turns on the reply channel (`
 
 The format is published. Unknown: whether the setting outlasts the connection.
 
-`Switch2VirtualController` sends six commands: the two above, the player lights below, and three that only
-read the controller's memory:
+`Switch2VirtualController` sends seven commands: the two above, the player lights and firmware version below,
+and three that only read the controller's memory:
 
 - `02 91 01 01 00 08 00 00 00 00 00 00 80 30 01 00`: left stick calibration
 - `02 91 01 01 00 08 00 00 00 00 00 00 c0 30 01 00`: right stick calibration
@@ -141,7 +141,8 @@ the player lights, it then sends the ones below. Observed (2026-12-26): the cont
 
 - the read command above for `0x13000`, `0x13040`, `0x13080`, `0x130C0`, `0x13100`, `0x13140`, `0x1FC040` and
   `0x1FC080`. For example, `02 91 01 01 00 08 00 00 00 00 00 00 40 c0 1f 00` reads `0x1FC040`
-- `10 91 01 01 00 00 00 00`: read the firmware version. Ours replied `02 01 04 02 0c 00 00 00 00 02 03 00`
+- `10 91 01 01 00 00 00 00`: read the firmware version. Ours replied `02 01 04 02 0c 00 00 00 00 02 03 00`.
+  Published: the first three bytes are the version, here 2.1.4
 - `09 91 01 07 00 08 00 00 0N 00 00 00 00 00 00 00`: player lights, where N is a bit for each light. Observed
   (2026-12-26): N = 1 lit only the first light
 - `85 00` to the report rate descriptor

@@ -10,6 +10,7 @@
 #include <expected>
 #include <functional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -49,6 +50,9 @@ class ControllerCommands
     // other parts are left out if the controller does not give them.
     [[nodiscard]] std::expected<protocol::ControllerData, BluetoothError> ReadControllerData()
         const;
+
+    // Reads the version of the controller's firmware, such as 2.1.4.
+    [[nodiscard]] std::expected<std::string, BluetoothError> ReadFirmwareVersion() const;
 
     // The addresses of the hosts that the controller knows. This only reads.
     [[nodiscard]] std::expected<std::vector<std::uint64_t>, BluetoothError> ReadPairedHosts() const;
