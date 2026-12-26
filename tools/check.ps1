@@ -74,7 +74,9 @@ if ($Step -eq 'format' -or $Fix) {
 
 if ($Step -ne 'all') {
     # Several builds run at once, so each gets a share of the processors.
-    $jobs = [Math]::Max(1, [Math]::Floor([Environment]::ProcessorCount / 6))
+    # clang-tidy is much slower than the rest, so it gets a double share.
+    $share = if ($Step -eq 'tidy') { 3 } else { 6 }
+    $jobs = [Math]::Max(1, [Math]::Floor([Environment]::ProcessorCount / $share))
     Invoke-Tool cmake @('--preset', $Step)
     Invoke-Tool cmake @('--build', '--preset', $Step, '--parallel', "$jobs", '--', '-k', '0')
     if ($Step -in 'debug', 'release', 'asan') {

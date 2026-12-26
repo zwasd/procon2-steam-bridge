@@ -29,8 +29,8 @@ if ((Get-FileHash $file).Hash -ne '38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a
 & $file /SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS /COMPONENTS="main,client"
 ```
 
-Restart Windows afterwards. Then this attaches the virtual controller. By default it does so at once, before the
-real controller has connected; with `--native-input` it waits for it:
+Restart Windows afterwards. Then this attaches the virtual controller once the real one has connected. If the
+real one is away for 30 seconds, it removes the virtual one until the real one is back:
 
 ```powershell
 .\build\release\tools\Switch2VirtualController\Switch2VirtualController.exe --device 5A --attach
@@ -102,7 +102,9 @@ Unknown:
    - Steam calls it "Nintendo Switch Pro Controller", without the "2". Its log has the same name for the real
      controller over USB, so this is not a fault of ours.
    - Stopping the program removed the device cleanly.
-   Not tested: long sessions, games, sleep, losing the connection, and pairing.
+   Later that day, with the real controller: the virtual one appeared only after the real one connected, stayed
+   through a short loss, was removed after 30 seconds away and came back afterwards. Steam followed each time.
+   Not tested: long sessions, games, sleep and pairing.
 4. **Decide.** Only then plan our own UDE driver, or stop.
 
 Pass: Steam names the controller as it names the real one over USB, and shows correct buttons, sticks and motion, and

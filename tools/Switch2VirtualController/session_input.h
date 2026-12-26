@@ -14,6 +14,10 @@ namespace switch2::emulation
 // Presses each button in turn and moves the sticks.
 [[nodiscard]] core::ControllerState DemoState(std::chrono::steady_clock::duration elapsed);
 
+// Whether the real controller is sending input. Always true if none is used.
+[[nodiscard]] bool IsControllerConnected(const Options& options, const ControllerLink& link,
+                                         std::chrono::steady_clock::time_point now);
+
 // Chooses the next input report. False if the host should wait, because there is nothing new.
 // `start` is when the host connected.
 [[nodiscard]] bool PrepareReport(VirtualController& controller, const Options& options,
