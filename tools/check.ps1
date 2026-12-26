@@ -66,7 +66,7 @@ function Invoke-Fuzzers {
 Import-BuildEnvironment
 
 if ($Step -eq 'format' -or $Fix) {
-    $files = @(Get-ChildItem src, tools, tests, fuzz -Recurse -Include *.cpp, *.h | ForEach-Object FullName)
+    $files = @(Get-ChildItem src, ui, tools, tests, fuzz -Recurse -Include *.cpp, *.h | ForEach-Object FullName)
     [string[]]$mode = if ($Fix) { '-i' } else { '--dry-run', '--Werror' }
     Invoke-Tool "${env:VCINSTALLDIR}Tools\Llvm\x64\bin\clang-format.exe" ($mode + $files)
     exit 0

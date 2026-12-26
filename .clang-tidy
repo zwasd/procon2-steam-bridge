@@ -29,7 +29,7 @@ Checks:
   # Style preference: the project uses conventional return types.
   - '-modernize-use-trailing-return-type'
 WarningsAsErrors: '*'
-HeaderFilterRegex: '[/\\](src|tools|tests|fuzz)[/\\]'
+HeaderFilterRegex: '[/\\](src|ui|tools|tests|fuzz)[/\\]'
 CheckOptions:
   # Windows headers are split into internal parts that must not be included directly.
   misc-include-cleaner.IgnoreHeaders: 'Windows Kits[/\\].*'

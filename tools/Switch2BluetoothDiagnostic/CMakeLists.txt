@@ -9,7 +9,7 @@ add_library(Switch2DiagnosticSupport STATIC
     sound_file.cpp
     sound_file.h)
 target_include_directories(Switch2DiagnosticSupport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(Switch2DiagnosticSupport PUBLIC Switch2ToolSupport)
+target_link_libraries(Switch2DiagnosticSupport PUBLIC Switch2Common)
 switch2_configure_target(Switch2DiagnosticSupport)
 
 add_executable(Switch2BluetoothDiagnostic main.cpp)

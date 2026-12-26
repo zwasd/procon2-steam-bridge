@@ -167,7 +167,20 @@ Responsibilities:
 - Diagnostics
 - Driver installation status
 
+### What exists today
+
+The service, our own driver and the WinUI application are postponed. Until then:
+
+- `ui`: `Switch2Tray`, the icon next to the clock and its panel. Only what the user sees and clicks.
+- `src/Switch2Sessions`: finds, connects and remembers controllers, and serves each one through USB/IP. It knows nothing
+  about the user interface.
+- `src/Switch2Emulation`: the virtual controller as a USB host sees it.
+- `src/Switch2Audio`: the PC's sound for the headphone jack.
+- `src/Common`: what the programs and `Switch2Sessions` share.
+- `tools`: command line programs for testing, and `check.ps1`.
+
 ## 4. Threading
+
 
 Separate:
 - Bluetooth event handling

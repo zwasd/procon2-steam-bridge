@@ -1,0 +1,28 @@
+# Everything that can be tested without a window.
+add_library(Switch2TraySupport STATIC
+    panel_layout.cpp
+    panel_layout.h
+    startup.cpp
+    startup.h
+    tray_menu.cpp
+    tray_menu.h
+    tray_picture.cpp
+    tray_picture.h)
+target_include_directories(Switch2TraySupport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(Switch2TraySupport PUBLIC Switch2SessionSupport PRIVATE advapi32)
+switch2_configure_target(Switch2TraySupport)
+
+# Without a console window.
+add_executable(Switch2Tray WIN32
+    notification.cpp
+    notification.h
+    single_instance.cpp
+    single_instance.h
+    tray.cpp
+    tray.h
+    tray_main.cpp
+    tray_panel.cpp
+    tray_panel.h)
+target_link_libraries(Switch2Tray PRIVATE
+    Switch2Sessions Switch2TraySupport comctl32 d2d1 dwmapi dwrite gdi32 shell32 user32)
+switch2_configure_target(Switch2Tray)

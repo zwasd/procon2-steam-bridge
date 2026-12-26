@@ -18,8 +18,8 @@ Not tried yet: pairing, automatic reconnection and long sessions. There is no in
 
 Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md). Then:
 
-1. Build the project and start `Switch2Tray.exe`. A small panel opens next to the clock, with your controllers and
-   below them new ones that it finds.
+1. Build the project and start `build\release\ui\Switch2Tray.exe`. A small panel opens next to
+   the clock, with your controllers and below them new ones that it finds.
 2. Hold the controller's sync button until the lights sweep.
 3. Click your controller. A new one shows its Bluetooth address. Once it is connected, it appears in Steam.
 4. To add another controller, repeat steps 2 and 3. Several at once are not tested yet.
