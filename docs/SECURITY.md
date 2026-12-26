@@ -98,7 +98,8 @@ Rules:
 
 `%LOCALAPPDATA%\Switch2Windows\controllers.txt` lists the controllers used before: a number and the full Bluetooth
 address of each. It holds no keys. Being on the list gives a controller no extra access, because the user still picks
-it each time. An uninstaller must remove this folder.
+it each time. `volume.txt` next to it holds the last headphone volume. If it is damaged, the quiet default is used. An
+uninstaller must remove this folder.
 
 ## 5. IPC and IOCTL security
 

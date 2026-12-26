@@ -21,6 +21,7 @@ add_executable(Switch2Tests
     report_statistics_test.cpp
     rumble_test.cpp
     saved_controllers_test.cpp
+    saved_volume_test.cpp
     selection_test.cpp
     server_options_test.cpp
     session_input_test.cpp
