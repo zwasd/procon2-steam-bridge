@@ -2,6 +2,7 @@
 
 #include "panel_layout.h"
 #include "panel_theme.h"
+#include "tray_panel.h"
 #include "tray_picture.h"
 
 #include <windows.h>

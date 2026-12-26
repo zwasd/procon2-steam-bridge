@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <print>
+#include <ratio>
 #include <span>
 #include <string>
 #include <utility>

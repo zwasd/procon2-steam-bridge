@@ -3,6 +3,7 @@
 #include "panel_layout.h"
 #include "panel_theme.h"
 #include "tray_menu.h"
+#include "tray_panel.h"
 
 #include <windows.h>
 

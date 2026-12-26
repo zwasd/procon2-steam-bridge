@@ -1,7 +1,6 @@
 #include "switch2/sessions/session_input.h"
 
 #include "switch2/emulation/virtual_controller.h"
-#include "switch2/protocol/input_report.h"
 #include "switch2/sessions/controller_link.h"
 #include "switch2/sessions/session_settings.h"
 
