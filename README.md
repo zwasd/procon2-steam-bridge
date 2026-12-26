@@ -5,9 +5,10 @@ An open-source Windows 11 project for wireless Nintendo Switch 2 Pro Controller 
 
 ## Project status
 
-Not ready for use. What exists today are two command line programs:
+Not ready for use. What exists today are three programs:
 
 - `Switch2BluetoothDiagnostic` finds, inspects, records and pairs a controller.
+- `Switch2Tray` does the same as the menu of the next one, from an icon next to the clock.
 - `Switch2VirtualController` presents a wireless controller as a wired one through USB/IP. Buttons, sticks,
   motion and rumble from a real controller work in Steam. This needs `usbip-win2`, a third-party driver.
 
@@ -35,6 +36,15 @@ shows a notification. Windows may hide notifications during full-screen games.
 To hear this PC's sound through wired headphones in the controller, press H and then its number. This is off at first,
 and quiet: press + for louder and - for quieter. The program remembers the volume. The sound arrives about 0.2 s late.
 The PC keeps playing it too, but you can mute the PC.
+
+### From an icon next to the clock
+
+Start `Switch2Tray.exe` instead, without a window. Click its icon to connect a controller, play sound, or quit. New icons
+may be behind the small arrow next to the clock; drag it out to keep it in view. The icon is grey when nothing is
+connected, amber while waiting, green when connected, and red for a low battery or a problem. Point at it for details.
+
+It needs no administrator rights and does not start with Windows. Only one of the two programs can run at a time.
+Delay and firmware information are only in the text menu.
 
 ## Goals
 

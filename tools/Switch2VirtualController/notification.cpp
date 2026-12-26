@@ -17,13 +17,6 @@ namespace
 
 constexpr UINT kIconId = 1;
 
-void Copy(std::string_view text, std::span<wchar_t> target)
-{
-    const auto wide = winrt::to_hstring(text);
-    const auto shortened = std::wstring_view(wide).substr(0, target.size() - 1);
-    *std::ranges::copy(shortened, target.begin()).out = L'\0';
-}
-
 NOTIFYICONDATAW MakeIcon(HWND window)
 {
     NOTIFYICONDATAW icon{};
@@ -34,6 +27,13 @@ NOTIFYICONDATAW MakeIcon(HWND window)
 }
 
 } // namespace
+
+void CopyText(std::string_view text, std::span<wchar_t> target)
+{
+    const auto wide = winrt::to_hstring(text);
+    const auto shortened = std::wstring_view(wide).substr(0, target.size() - 1);
+    *std::ranges::copy(shortened, target.begin()).out = L'\0';
+}
 
 Notifier::~Notifier()
 {
@@ -60,9 +60,9 @@ bool Notifier::Show(std::string_view title, std::string_view text)
     icon.uFlags = NIF_ICON | NIF_TIP | NIF_INFO;
     icon.dwInfoFlags = NIIF_WARNING;
     icon.hIcon = LoadIconW(nullptr, IDI_WARNING);
-    Copy("Switch2Windows", icon.szTip);
-    Copy(title, icon.szInfoTitle);
-    Copy(text, icon.szInfo);
+    CopyText("Switch2Windows", icon.szTip);
+    CopyText(title, icon.szInfoTitle);
+    CopyText(text, icon.szInfo);
     // The icon is missing at first, and after Explorer restarted.
     return Shell_NotifyIconW(NIM_MODIFY, &icon) != FALSE ||
            Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;

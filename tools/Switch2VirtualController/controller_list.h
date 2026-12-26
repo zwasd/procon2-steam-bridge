@@ -17,6 +17,22 @@
 namespace switch2::emulation
 {
 
+enum class Presence : std::uint8_t
+{
+    Away,            // Or nothing has searched for it.
+    LooksForAnother, // Console or PC.
+    Ready,
+};
+
+// One controller in the list.
+struct ControllerView
+{
+    unsigned number{};
+    std::uint64_t address{};
+    Presence presence{Presence::Away};
+    std::optional<SessionView> session; // Nothing if it is not in use.
+};
+
 // Saved controllers and those seen by a scan, as a numbered menu. A controller keeps its number
 // while it is listed, so that a key press cannot choose another one by accident.
 class ControllerList
@@ -45,6 +61,9 @@ class ControllerList
     // Takes it off the list too, once it is not in use. If it is still nearby, it appears again.
     bool Delete(unsigned number);
     [[nodiscard]] std::vector<SavedController> Saved() const;
+    // `ownAddress` is this PC's Bluetooth address, or zero if it is unknown.
+    [[nodiscard]] std::vector<ControllerView> View(std::uint64_t ownAddress,
+                                                   Clock::time_point now) const;
 
     // What the next number key does.
     enum class NextKey : std::uint8_t
@@ -78,6 +97,8 @@ class ControllerList
         Clock::time_point lastSeen;
         std::optional<SessionView> session;
     };
+    [[nodiscard]] static Presence PresenceOf(const Entry& entry, std::uint64_t ownAddress,
+                                             Clock::time_point now);
     [[nodiscard]] static std::string FormatEntry(const Entry& entry, unsigned number,
                                                  const Surroundings& surroundings,
                                                  Clock::time_point now);
