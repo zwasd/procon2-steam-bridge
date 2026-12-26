@@ -54,6 +54,14 @@ std::expected<Command, std::string> ParseCommand(std::string_view text)
     {
         return Command::Rumble;
     }
+    if (text == "battery")
+    {
+        return Command::Battery;
+    }
+    if (text == "sound")
+    {
+        return Command::Sound;
+    }
     if (text == "pair")
     {
         return Command::Pair;
@@ -73,8 +81,7 @@ bool AppliesTo(std::string_view name, Command command)
     }
     if (name == "--device")
     {
-        return command == Command::Inspect || command == Command::Capture ||
-               command == Command::Rumble || command == Command::Pair;
+        return command != Command::Scan;
     }
     if (name == "--report" || name == "--output" || name == "--motion")
     {
@@ -83,6 +90,10 @@ bool AppliesTo(std::string_view name, Command command)
     if (name == "--replace-console")
     {
         return command == Command::Pair;
+    }
+    if (name == "--file" || name == "--send")
+    {
+        return command == Command::Sound;
     }
     return name == "--show-addresses";
 }
@@ -108,6 +119,11 @@ std::expected<void, std::string> ApplyOption(Options& options, std::string_view 
             return std::unexpected("--output needs a file name");
         }
         options.output = value;
+        return {};
+    }
+    if (name == "--file")
+    {
+        options.sound = value;
         return {};
     }
     if (name == "--report")
@@ -164,6 +180,11 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             options.motion = true;
             continue;
         }
+        if (name == "--send")
+        {
+            options.sendSound = true;
+            continue;
+        }
         if (rest.empty())
         {
             return std::unexpected(std::format("'{}' needs a value", name));
@@ -173,6 +194,10 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             return std::unexpected(applied.error());
         }
         rest = rest.subspan(1);
+    }
+    if (options.command == Command::Sound && options.sound.empty())
+    {
+        return std::unexpected("sound needs --file");
     }
     return options;
 }

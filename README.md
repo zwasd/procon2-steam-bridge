@@ -27,7 +27,7 @@ Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](
 5. Press Q when you stop playing.
 
 The program remembers controllers that were connected. Next time, press the number, then hold the sync button. Press I
-for information such as the battery voltage and the input delay, and D to delete a controller from the list.
+for information such as the battery level and the input delay, and D to delete a controller from the list.
 
 ## Goals
 

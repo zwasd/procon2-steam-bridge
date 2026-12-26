@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <utility>
 
 #include <gtest/gtest.h>
@@ -40,6 +41,35 @@ TEST(InputReportTest, ReadsEveryField)
     EXPECT_EQ(report->rightStick.x, 0xABCU);
     EXPECT_EQ(report->rightStick.y, 0xDEFU);
     EXPECT_EQ(report->batteryMillivolts, 3564U);
+}
+
+TEST(InputReportTest, ReadsThePowerState)
+{
+    // The start of a report from a real controller on battery.
+    Report data{std::byte{0x01}, std::byte{0x20}};
+    data[5] = std::byte{0xD6};
+    auto power = ParsePowerState(data);
+    ASSERT_TRUE(power.has_value());
+    EXPECT_EQ(power->level, 8U);
+    EXPECT_FALSE(power->charging);
+    EXPECT_FALSE(power->externalPower);
+
+    data[1] = std::byte{0x07};
+    power = ParsePowerState(data);
+    ASSERT_TRUE(power.has_value());
+    EXPECT_EQ(power->level, 1U);
+    EXPECT_TRUE(power->charging);
+    EXPECT_TRUE(power->externalPower);
+}
+
+TEST(InputReportTest, RefusesAnUnusablePowerState)
+{
+    Report data{std::byte{0x01}, std::byte{0x20}};
+    EXPECT_FALSE(ParsePowerState(data).has_value()); // No stick positions.
+    data[5] = std::byte{0xD6};
+    EXPECT_FALSE(ParsePowerState(std::span(data).first(10)).has_value());
+    data[1] = std::byte{0x28}; // Level 10.
+    EXPECT_FALSE(ParsePowerState(data).has_value());
 }
 
 TEST(InputReportTest, ReadsMotion)

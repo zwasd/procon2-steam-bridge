@@ -6,6 +6,7 @@
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/command.h"
 #include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/headset_audio.h"
 #include "switch2/protocol/memory_map.h"
 #include "switch2/protocol/motion_calibration.h"
 #include "switch2/protocol/pairing.h"
@@ -240,6 +241,25 @@ std::expected<void, BluetoothError> ControllerCommands::PairWith(std::uint64_t h
 std::expected<void, BluetoothError> ControllerCommands::SetPlayerLights(std::uint8_t lights) const
 {
     return send_(protocol::MakeSetPlayerLights(lights)).transform([](const auto& /*reply*/) {});
+}
+
+std::expected<void, BluetoothError> ControllerCommands::StartSound() const
+{
+    // The console's order.
+    if (const auto on = send_(protocol::MakeSetHeadsetOutput(true)); !on)
+    {
+        return std::unexpected(on.error());
+    }
+    if (const auto mode = send_(protocol::MakeSetStableHeadsetMode()); !mode)
+    {
+        return std::unexpected(mode.error());
+    }
+    return send_(protocol::MakeSetHeadsetFormat()).transform([](const auto& /*reply*/) {});
+}
+
+std::expected<void, BluetoothError> ControllerCommands::StopSound() const
+{
+    return send_(protocol::MakeSetHeadsetOutput(false)).transform([](const auto& /*reply*/) {});
 }
 
 } // namespace switch2::bluetooth

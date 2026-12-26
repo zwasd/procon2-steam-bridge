@@ -31,6 +31,8 @@ TEST(SessionStatusTest, MeasuresTheReportRateAndForgetsItOnReconnection)
     using namespace std::chrono_literals;
     SessionStatus status;
     status.SetFirmware("2.1.4");
+    status.SetPower({.level = 8});
+    ASSERT_TRUE(status.View().power.has_value());
     for (int i = 0; i <= 100; ++i)
     {
         status.CountReport(3900, SessionStatus::Clock::time_point(5s + (i * 10ms)));
@@ -45,6 +47,7 @@ TEST(SessionStatusTest, MeasuresTheReportRateAndForgetsItOnReconnection)
     status.SetState(SessionState::Connecting);
     EXPECT_EQ(status.View().reportsPerSecond, 0U);
     EXPECT_EQ(status.View().firmware, "");
+    EXPECT_FALSE(status.View().power.has_value());
     EXPECT_EQ(status.View().longestGap, 0ms);
     EXPECT_EQ(status.View().averageDelay, 0ms);
 }

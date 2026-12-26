@@ -49,6 +49,7 @@ using bluetooth::ControllerConnection;
 using tools::Describe;
 
 constexpr auto kRetryDelay = 2s;
+constexpr auto kPowerInterval = 60s;
 
 std::string Describe(const protocol::StickCalibration& calibration)
 {
@@ -134,6 +135,7 @@ class ControllerInput
         ControllerConnection& connection, protocol::InputReportKind kind) const;
     [[nodiscard]] std::expected<void, BluetoothError> FollowHost(
         ControllerConnection& connection, protocol::InputReportKind kind) const;
+    [[nodiscard]] bool UpdatePower(ControllerConnection& connection) const;
     void WaitBeforeRetry() const;
 
     std::stop_token stopToken_;
@@ -246,6 +248,18 @@ std::expected<void, BluetoothError> ControllerInput::ForwardReports(
     return started;
 }
 
+// Only for the user to see. False if the controller did not say.
+bool ControllerInput::UpdatePower(ControllerConnection& connection) const
+{
+    const auto report = connection.ReceiveProReport();
+    const auto power = report ? protocol::ParsePowerState(*report) : std::nullopt;
+    if (power)
+    {
+        link_->status.SetPower(*power);
+    }
+    return power.has_value();
+}
+
 // Passes on what the host asks for, until a stop is requested or the connection is lost, and then
 // ends any vibration. `kind` is the report that the controller already sends.
 std::expected<void, BluetoothError> ControllerInput::FollowHost(
@@ -253,6 +267,8 @@ std::expected<void, BluetoothError> ControllerInput::FollowHost(
 {
     HostRequests requests(mode_, kind);
     bool warned = false;
+    std::optional<std::chrono::steady_clock::time_point> nextPower =
+        std::chrono::steady_clock::now();
     while (!connection.WasDisconnected())
     {
         const auto now = std::chrono::steady_clock::now();
@@ -283,6 +299,12 @@ std::expected<void, BluetoothError> ControllerInput::FollowHost(
             {
                 return started;
             }
+        }
+        else if (nextPower && now >= *nextPower) // Nothing more urgent to send.
+        {
+            // If it fails, the controller probably never answers, so do not hold up rumble again.
+            nextPower =
+                UpdatePower(connection) ? std::optional(now + kPowerInterval) : std::nullopt;
         }
         std::this_thread::sleep_until(now + core::RumbleSequence::kInterval);
     }

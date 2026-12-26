@@ -99,6 +99,19 @@ TEST(OptionsTest, PairChangesNothingUnlessAsked)
     EXPECT_TRUE(replace->replaceConsole);
 }
 
+TEST(OptionsTest, SoundIsSentOnlyWhenAsked)
+{
+    const auto look = ParseOptions(Arguments{"sound", "--file", "a.txt"});
+    const auto send = ParseOptions(Arguments{"sound", "--file", "a.txt", "--send"});
+
+    ASSERT_TRUE(look.has_value());
+    ASSERT_TRUE(send.has_value());
+    EXPECT_EQ(look->sound, "a.txt");
+    EXPECT_FALSE(look->sendSound);
+    EXPECT_TRUE(send->sendSound);
+    EXPECT_EQ(ParseOptions(Arguments{"battery"})->command, Command::Battery);
+}
+
 class InvalidOptionsTest : public testing::TestWithParam<Arguments>
 {
 };
@@ -122,7 +135,8 @@ INSTANTIATE_TEST_SUITE_P(
                     Arguments{"scan", "--seconds", "86401"}, Arguments{"capture", "--report", "07"},
                     Arguments{"capture", "--output", ""}, Arguments{"scan", "--unknown", "1"},
                     Arguments{"inspect", "--motion"}, Arguments{"rumble", "--seconds", "5"},
-                    Arguments{"capture", "--replace-console"}));
+                    Arguments{"capture", "--replace-console"}, Arguments{"sound"},
+                    Arguments{"sound", "--file"}, Arguments{"battery", "--send"}));
 
 } // namespace
 } // namespace switch2::diagnostic

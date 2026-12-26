@@ -6,6 +6,7 @@
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
+#include "switch2/protocol/input_report.h"
 
 #include <array>
 #include <chrono>
@@ -193,15 +194,32 @@ TEST(ControllerListTest, ShowsInformationAboutOneController)
                                    .attached = true,
                                    .firmware = "2.1.4",
                                    .batteryMillivolts = 3925,
+                                   .power = protocol::PowerState{.level = 8},
                                    .reportsPerSecond = 120,
                                    .longestGap = 15250us,
                                    .averageDelay = 125us});
     const auto text = list.Format({.details = 1}, kStart);
     EXPECT_THAT(text, HasSubstr("Firmware    2.1.4"));
-    EXPECT_THAT(text, HasSubstr("Battery     3.9"));
+    EXPECT_THAT(text, HasSubstr("Battery     about 89%\n"));
+    EXPECT_THAT(text, HasSubstr("Voltage     3.9"));
     EXPECT_THAT(text, HasSubstr("120 reports per second"));
     EXPECT_THAT(text, HasSubstr("Longest gap 15."));
     EXPECT_THAT(text, HasSubstr("App delay   0.1"));
+}
+
+TEST(ControllerListTest, ShowsTheBatteryNextToAConnectedController)
+{
+    ControllerList list(Saved{{.number = 1, .address = 0x10}});
+    const auto shown = [&list](SessionState state, protocol::PowerState power) {
+        list.SetSession(1, SessionView{.state = state, .attached = true, .power = power});
+        return list.Format({}, kStart);
+    };
+    constexpr auto kConnected = SessionState::Connected;
+    EXPECT_THAT(shown(kConnected, {.level = 9}), HasSubstr("battery about 100%"));
+    EXPECT_THAT(shown(kConnected, {.level = 0}), HasSubstr("\x1b[91mbattery about 0%"));
+    EXPECT_THAT(shown(kConnected, {.level = 1, .charging = true}),
+                HasSubstr("\x1b[0mbattery about 11%, charging"));
+    EXPECT_THAT(shown(SessionState::Waiting, {.level = 9}), Not(HasSubstr("battery")));
 }
 
 TEST(ControllerListTest, SaysWhetherItSearches)

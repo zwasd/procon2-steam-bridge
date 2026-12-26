@@ -2,10 +2,12 @@
 
 #include "byte_reader.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -82,6 +84,29 @@ bool ProReportHasMotion(std::span<const std::byte> data)
 {
     constexpr std::size_t kMotionLengthOffset = 14; // Published.
     return data.size() > kMotionLengthOffset && data[kMotionLengthOffset] != std::byte{0};
+}
+
+std::optional<PowerState> ParsePowerState(std::span<const std::byte> data)
+{
+    // Published. The same offsets as in the USB report, but without the report ID.
+    constexpr std::size_t kPowerOffset = 1;
+    constexpr std::size_t kSticksOffset = 5;
+    constexpr std::size_t kSticksSize = 6;
+    if (data.size() < kSticksOffset + kSticksSize)
+    {
+        return std::nullopt;
+    }
+    // Both sticks fully down and left means that the controller has not filled in the report.
+    if (std::ranges::all_of(data.subspan(kSticksOffset, kSticksSize),
+                            [](std::byte value) { return value == std::byte{}; }))
+    {
+        return std::nullopt;
+    }
+    const auto power = std::to_integer<unsigned>(data[kPowerOffset]);
+    const PowerState state{.level = (power >> 2U) & 0x0FU,
+                           .charging = (power & 0x02U) != 0,
+                           .externalPower = (power & 0x01U) != 0};
+    return state.level <= PowerState::kFullLevel ? std::optional(state) : std::nullopt;
 }
 
 std::string_view ToString(Button button)
