@@ -8,57 +8,53 @@ An open-source Windows 11 project for wireless Nintendo Switch 2 Pro Controller 
 Not ready for use. What exists today are three programs:
 
 - `Switch2BluetoothDiagnostic` finds, inspects, records and pairs a controller.
-- `Switch2Tray` does the same as the menu of the next one, from an icon next to the clock.
-- `Switch2VirtualController` presents a wireless controller as a wired one through USB/IP. Buttons, sticks,
-  motion and rumble from a real controller work in Steam. This needs `usbip-win2`, a third-party driver.
+- `Switch2Tray` presents wireless controllers as wired ones through USB/IP, from an icon next to the clock. Buttons,
+  sticks, motion and rumble from a real controller work in Steam. This needs `usbip-win2`, a third-party driver.
+- `Switch2VirtualController` does the same for one controller from the command line, for testing.
 
-Not tried yet: pairing, automatic reconnection and long sessions. There is no GUI, installer or driver of our
-own. See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
+Not tried yet: pairing, automatic reconnection and long sessions. There is no installer or driver of our own. See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
 
 ## Using it
 
 Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md). Then:
 
-1. Build the project and start `Switch2VirtualController.exe`, without options.
+1. Build the project and start `Switch2Tray.exe`. A small panel opens next to the clock, with your controllers and
+   below them new ones that it finds.
 2. Hold the controller's sync button until the lights sweep.
-3. Select your controller with the up and down arrow keys and press Enter. A moving
-   mark means that it is waiting or connecting, and a green dot that it is connected. It then appears in Steam.
-4. To add another controller, press S to search again, then repeat steps 2 and 3. The search stops once a controller
-   is connected. Several at once are not tested yet.
-5. Press Q when you stop playing.
+3. Click your controller. A new one shows its Bluetooth address. Once it is connected, it appears in Steam.
+4. To add another controller, repeat steps 2 and 3. Several at once are not tested yet.
+5. To stop playing, click the controller and disconnect it, or right-click the icon and quit.
 
-The program remembers controllers that were connected. Next time, select one and press Enter, then hold the sync button.
-The page shows information about the selected controller, such as the input delay. Press D to delete it from the list;
-the program asks first.
+The program remembers controllers that were connected. Next time, click one and then hold its sync button.
 
-The battery level is next to each connected controller, in steps of about 11%. At 11% or less it turns red, and Windows
-shows a notification. Windows may hide notifications during full-screen games.
-
-To hear this PC's sound through wired headphones in the controller, select it and press H. This is off at first,
-and quiet: press + for louder and - for quieter. The program remembers both for each controller. The sound arrives about 0.2 s late. The PC keeps playing it too, but you can mute the PC.
-
-### From an icon next to the clock
-
-Start `Switch2Tray.exe` instead. A small panel opens next to the clock with your controllers, and below them new ones
-that it finds. One without a name shows its Bluetooth address. Click one to connect it. Click a connected one, which
-also shows its battery, for its information, sound and volume, or to disconnect it. To name or delete your controllers,
-use the buttons next to them under Settings, which also shows every address and has Start with Windows. No two controllers
-can have the same name.
+Click a connected controller for its information, sound and volume, or to disconnect it. To name or delete your
+controllers, use the buttons next to them under Settings, which also shows every address and has Start with Windows. No
+two controllers can have the same name.
 
 The panel searches when it opens, and a line moves at the top while it does. The button at the top right stops the
 search, which also stops waiting for a controller, or starts it again. The panel closes when you click somewhere else,
-and opens again when you click the icon. Right-click the icon for the same as a menu, except for names. The panel also works with the arrow keys, Enter and Esc. New icons may be
-behind the small arrow next to the clock; drag it out to keep it in view. The icon is grey when nothing is
-connected, amber while waiting, green when connected, and red for a low battery or a problem. Point at it for details.
+and opens again when you click the icon. Right-click the icon for the same as a menu, except for names. The panel also
+works with the arrow keys, Enter and Esc.
 
-The only notification is for a low battery. To start it whenever you sign in, turn on Start with Windows under Settings;
-it is off at first. It then waits quietly, and searches for controllers only while the panel is open or you are connecting
-one. Turn it off again before you move or delete the program.
+New icons may be behind the small arrow next to the clock; drag it out to keep it in view. The icon is grey when nothing
+is connected, amber while waiting, green when connected, and red for a low battery or a problem. Point at it for details.
 
-It needs no administrator rights. Only one of the two programs can run at a time.
-Information about the delay is only in the text menu.
+The battery level is next to each connected controller, in steps of about 11%. At 11% or less Windows shows a
+notification, the only one there is. Windows may hide notifications during full-screen games.
+
+To hear this PC's sound through wired headphones in the controller, turn its sound on. This is off at first, and quiet.
+The program remembers sound and volume for each controller. The sound arrives about 0.2 s late. The PC keeps playing it
+too, but you can mute the PC.
+
+To start the program whenever you sign in, turn on Start with Windows under Settings; it is off at first. It then waits
+quietly, and searches for controllers only while the panel is open or you are connecting one. Turn it off again before
+you move or delete the program.
+
+It needs no administrator rights, and only one copy runs at a time. For the report rate and the delay, close it and use
+`Switch2VirtualController` with `--device` and the controller's address.
 
 ## Goals
+
 
 - Wireless Bluetooth connectivity.
 - Button and analog stick support.

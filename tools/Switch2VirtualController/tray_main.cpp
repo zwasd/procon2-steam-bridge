@@ -16,7 +16,7 @@
 namespace
 {
 
-// Starting the program again shows the copy that runs. False if that is the text menu.
+// Starting the program again shows the copy that runs. False if that one has no window yet.
 bool OpenOtherPanel()
 {
     const HWND other = FindWindowW(switch2::emulation::kTrayWindowClass, nullptr);

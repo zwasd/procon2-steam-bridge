@@ -32,7 +32,7 @@ std::expected<std::unique_ptr<ControllerSession>, std::string> ControllerSession
                           .attach = true,
                           .device =
                               tools::DeviceSelector{.address = address, .lastByteOnly = false},
-                          .inMenu = true,
+                          .quiet = true,
                           .number = number};
     // The constructor is private, which std::make_unique cannot use.
     return std::unique_ptr<ControllerSession>(

@@ -115,7 +115,7 @@ Status: Requires confirmation against the final driver package and current Micro
   the user picks a controller by number. Only that full address is then accepted.
 - Reasoning: the user asked for a simpler milestone. It adds no new dependency.
 - Security impact: a full address prevents mix-ups, but addresses can be faked and the link is not encrypted.
-- Status: works with a real controller in Steam, as the user confirmed on 2026-12-26.
+- Status: worked with a real controller in Steam on 2026-12-26. Replaced by Decision L, and removed the same day.
 
 ### Decision I: Several controllers from one page
 
@@ -146,7 +146,7 @@ Status: Requires confirmation against the final driver package and current Micro
   a minute.
 - Not used: a 7.5 ms Bluetooth interval, as in Pad2Link. It needs pairing, administrator rights and undocumented
   registry values. The 15 ms interval remains the largest delay that we know of.
-- The information page shows the longest gap between reports, and the average delay inside this program. Neither
+- `Switch2VirtualController` prints the longest gap between reports, and the average delay inside this program. Neither
   includes the delay over Bluetooth or in Steam.
 - Native mode is unchanged: its reports queue up, and must not be skipped.
 - Measured on 2026-12-26 with one real controller, for about 15 s in each case: the average delay inside this program
@@ -180,9 +180,11 @@ Status: Requires confirmation against the final driver package and current Micro
 
 - Date: 2026-12-26
 - Problem: the text menu needs a console window that stays open during play.
-- Selected: a second program, `Switch2Tray`, with the same code for everything but the menu.
+- Selected: a second program, `Switch2Tray`. It first shared its code with the text menu, which is now removed because
+  the tray does the same. `Switch2VirtualController` keeps its options for testing, and prints the report rate, the
+  longest gap and the delay every 10 s.
 - Not used: hiding the console window, because a program cannot do that reliably in Windows Terminal.
-- Only one of the two runs at a time, because they would compete for controllers, ports and files. A named lock
+- Only one copy runs at a time, because two would compete for controllers, ports and files. A named lock
   for the sign-in session ensures that.
 - A click opens a panel that we draw ourselves with Direct2D, because a menu cannot change while it is open. Screen
   readers cannot read it, so a right-click still opens a menu with the same choices.
@@ -244,6 +246,6 @@ Every major decision should document:
 | Protocol implementation | Input, motion, rumble; pairing not tried |
 | UDE feasibility | Investigation required |
 | Steam compatibility | Works through `usbip-win2`; long sessions not tested |
-| GUI | Text menu; WinUI app postponed |
+| GUI | Tray icon; WinUI app postponed |
 | Driver signing | Planning |
 | Security review | Not started |

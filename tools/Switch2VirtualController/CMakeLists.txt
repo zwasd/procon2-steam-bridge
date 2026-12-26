@@ -48,7 +48,7 @@ if(SWITCH2_BUILD_FUZZERS)
     return()
 endif()
 
-# What the text menu and the tray icon share.
+# What the command line program and the tray icon share.
 add_library(Switch2ControllerSessions STATIC
     controller_input.cpp
     controller_input.h
@@ -70,9 +70,7 @@ target_link_libraries(Switch2ControllerSessions PUBLIC
 switch2_configure_target(Switch2ControllerSessions)
 
 add_executable(Switch2VirtualController
-    main.cpp
-    menu.cpp
-    menu.h)
+    main.cpp)
 target_link_libraries(Switch2VirtualController PRIVATE Switch2ControllerSessions)
 switch2_configure_target(Switch2VirtualController)
 

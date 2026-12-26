@@ -307,6 +307,7 @@ std::expected<void, BluetoothError> ControllerInput::FollowHost(
     while (!connection.WasDisconnected())
     {
         const auto now = std::chrono::steady_clock::now();
+        link_->status.InformAboutInput(now);
         if (player && player->HasFailed())
         {
             link_->wantsSound = false;
