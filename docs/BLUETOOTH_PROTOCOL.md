@@ -167,14 +167,17 @@ have an effect. Commands that would change memory, firmware or pairing get no an
   percentage. Unknown: what the voltage really measures.
 - Observed (2026-12-26): the characteristic of report 0x09 claims that it can be read, but the controller answered
   a read with a protocol error. So we turn its notifications on until one report has arrived.
-- Unknown until tested: whether that works while report 0x05 arrives, and whether it disturbs it.
-  `Switch2BluetoothDiagnostic battery` checks both.
+- Observed (2026-12-26): that works while report 0x05 arrives. It took 308 ms the first time and 46 ms after that, and
+  gave level 8 each time, at 3561 mV. The longest gap in report 0x05 was 34 to 43 ms while asking, and 30 ms before.
+  This was one short session with only 75 to 116 reports per second, so a small effect on input is possible.
+- Unknown: how the level changes as the battery drains or charges. We have only seen level 8.
 
 ## Headphone sound
 
 Only `Switch2BluetoothDiagnostic sound --send` does this. Observed (2026-12-26): the controller accepted the first
-three commands below, and bit 28 of the buttons in report 0x05 was set with headphones plugged in. No sound has been
-tried yet, because our first test stopped too early through a mistake of its own. Published by
+commands below, and bit 28 of the buttons in report 0x05 was set with headphones plugged in. A test sound of 9.5 s
+played smoothly, as heard by one person, with a 15 ms connection interval and without pairing. All 473 packets were
+sent on time, at most one half packet waited, and report 0x05 kept arriving at 254 per second (275 before). Published by
 [Pad2Link](https://github.com/Akkeoss/Pad2Link) and switch2-pico, for firmware 2.0.0 or later:
 
 - `18 91 01 04 00 01 00 00 01`: headphone output on
@@ -186,7 +189,8 @@ tried yet, because our first test stopped too early through a mistake of its own
 
 Published: other audio commands without the right data crash the controller, so never try others.
 Published: sound worked with a 7.5 ms connection interval and broke up at 15 ms. Windows gives us 15 ms without
-pairing. Unknown: whether that failed because of the interval itself, or because each write waited for the last.
+pairing, and our short test did not break up. Unknown: why theirs did, and whether longer or louder sound, rumble at
+the same time, or a weaker signal changes that.
 
 The controller has no speaker that we know of. Published: packets with an odd second byte make its body buzz.
 
