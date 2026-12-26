@@ -27,8 +27,8 @@ struct SavedController
 [[nodiscard]] std::vector<SavedController> ParseSavedControllers(std::string_view text);
 [[nodiscard]] std::string FormatSavedControllers(std::span<const SavedController> controllers);
 
-// These use controllers.txt in the Switch2Windows folder of the user's local application data. It
-// holds no keys. The errors are messages for the user.
+// These use controllers.txt, see saved_file.h. It holds no keys. The errors are messages for the
+// user.
 [[nodiscard]] std::expected<std::vector<SavedController>, std::string> LoadControllers();
 [[nodiscard]] std::expected<void, std::string> SaveControllers(
     std::span<const SavedController> controllers);

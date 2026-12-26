@@ -162,7 +162,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Problem: over Bluetooth, Windows does not offer the controller's headphone jack as a sound device.
 - Selected: an option, off at first, that copies what the default sound device plays (WASAPI loopback), compresses it
   with Opus, and sends it as described in [BLUETOOTH_PROTOCOL.md](BLUETOOTH_PROTOCOL.md). Volume 4 of 10, or -24 dB,
-  at first. Nothing is stored.
+  at first. The sound itself is never stored; only the last volume is.
 - Sound starts only if the controller says that headphones are plugged in, and stops when they are taken out.
 - Delay: about 155 ms in the controller (published), and 20 to 40 ms in our buffer.
 - If the link is busy, packets are left out instead of sent late. After 2 s of that, the sound stops.

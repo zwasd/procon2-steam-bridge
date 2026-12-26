@@ -3,6 +3,7 @@
 #include "controller_link.h"
 #include "menu.h"
 #include "network.h"
+#include "saved_volume.h"
 #include "server.h"
 #include "server_options.h"
 #include "usbip_client.h"
@@ -67,7 +68,7 @@ std::expected<void, std::string> Run(const Options& options)
     const auto link = std::make_shared<ControllerLink>();
     link->status.PrintMessages();
     link->wantsSound = options.sound;
-    link->volume = audio::kDefaultVolume;
+    link->volume = LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume);
     std::expected<void, std::string> bluetoothResult; // Read only after the thread has ended.
     std::jthread bluetoothThread;
     if (options.bluetooth)

@@ -6,6 +6,7 @@
 #include "controller_session.h"
 #include "network.h"
 #include "saved_controllers.h"
+#include "saved_volume.h"
 #include "session_status.h"
 #include "usbip_client.h"
 #include "wanted_controllers.h"
@@ -251,7 +252,7 @@ class Menu
     std::string message_;
     ControllerList::NextKey nextKey_{ControllerList::NextKey::Toggles};
     unsigned details_{}; // The controller to show information about, or zero.
-    unsigned volume_{audio::kDefaultVolume};
+    unsigned volume_{LoadVolume(audio::kMaximumVolume, audio::kDefaultVolume)};
     std::array<std::unique_ptr<ControllerSession>, kMaximumControllers> sessions_;
 };
 
@@ -333,6 +334,7 @@ void Menu::ToggleSound(unsigned number)
 
 void Menu::ChangeVolume(int key)
 {
+    const unsigned old = volume_;
     if (key == '-')
     {
         volume_ -= volume_ > 0 ? 1U : 0U;
@@ -340,6 +342,16 @@ void Menu::ChangeVolume(int key)
     else
     {
         volume_ = std::min(volume_ + 1, audio::kMaximumVolume);
+    }
+    if (volume_ == old)
+    {
+        return;
+    }
+    // Also shown while no sound is on, because it counts for the next time.
+    message_ = std::format("Headphone volume set to {} of {}", volume_, audio::kMaximumVolume);
+    if (const auto stored = SaveVolume(volume_); !stored)
+    {
+        message_ = stored.error();
     }
     for (const auto& session : sessions_)
     {

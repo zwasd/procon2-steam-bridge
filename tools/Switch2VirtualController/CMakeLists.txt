@@ -11,6 +11,10 @@ add_library(Switch2VirtualControllerSupport STATIC
     report_schedule.h
     saved_controllers.cpp
     saved_controllers.h
+    saved_file.cpp
+    saved_file.h
+    saved_volume.cpp
+    saved_volume.h
     server_options.cpp
     server_options.h
     session_input.cpp
