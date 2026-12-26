@@ -132,7 +132,10 @@ Status: Requires confirmation against the final driver package and current Micro
   [SECURITY.md](SECURITY.md).
 - Unknown: how many controllers a Bluetooth adapter can handle, and whether scanning or a second controller slows
   input. The information page shows the report rate, so that this can be measured.
-- Status: passes the automated checks. Not tried with real controllers.
+- Status: passes the automated checks. With one real controller on 2026-12-26, the page showed it waiting,
+  connecting and connected, saved it, and showed its firmware and battery; Steam opened it. While the scan went
+  on, input averaged about 246 reports per second (182 to 345), no lower than before.
+  Not tried: two controllers at once, and disconnecting by number with a real controller.
 
 ## 4. Architecture alternatives
 
