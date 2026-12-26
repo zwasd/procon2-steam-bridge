@@ -667,18 +667,18 @@ Result Battery(const Options& options)
     {
         return std::unexpected(watch.error());
     }
-    constexpr int kReads = 5;
+    constexpr int kReads = 3;
     for (int i = 0; i < kReads && !StopRequested(); ++i)
     {
         const auto start = std::chrono::steady_clock::now();
-        const auto report = connection->ReadProReport();
+        const auto report = connection->ReceiveProReport();
         const Milliseconds elapsed = std::chrono::steady_clock::now() - start;
         if (!report)
         {
             return std::unexpected(Describe(report.error()));
         }
         const auto shown = std::span(*report).first(std::min<std::size_t>(report->size(), 12));
-        std::println("Read {} bytes in {:.0f} ms:{}", report->size(), elapsed.count(),
+        std::println("Received {} bytes in {:.0f} ms:{}", report->size(), elapsed.count(),
                      FormatBytes(shown));
         if (const auto power = protocol::ParsePowerState(*report); power)
         {
@@ -690,9 +690,12 @@ Result Battery(const Options& options)
         {
             std::println("  No usable battery level.");
         }
+        (*watch)->Print("while asking");
+        (*watch)->Restart();
         std::this_thread::sleep_for(1s);
+        (*watch)->Print("afterwards");
+        (*watch)->Restart();
     }
-    (*watch)->Print("while reading");
     return {};
 }
 
@@ -723,6 +726,7 @@ Result Play(ControllerConnection& connection, std::span<const protocol::HeadsetP
     const FineTimer fineTimer;
     std::size_t mostWaiting = 0;
     std::size_t late = 0;
+    std::size_t restarts = 0;
     Result result;
     auto next = std::chrono::steady_clock::now();
     const auto send = [&](const protocol::HeadsetWrite& half) {
@@ -750,11 +754,17 @@ Result Play(ControllerConnection& connection, std::span<const protocol::HeadsetP
             break;
         }
         next = start + 20ms;
+        // After a long delay, carry on from now instead of sending a burst.
+        if (const auto now = std::chrono::steady_clock::now(); now > next + 20ms)
+        {
+            next = now;
+            ++restarts;
+        }
         ++sent;
     }
-    std::println(
-        "Sent {} of {} packets. At most {} half packets waited, and {} were over 5 ms late.", sent,
-        packets.size(), mostWaiting, late);
+    std::println("Sent {} of {} packets. At most {} half packets waited, {} were over 5 ms late, "
+                 "{} restarts.",
+                 sent, packets.size(), mostWaiting, late, restarts);
     return result;
 }
 
@@ -787,6 +797,10 @@ Result PlaySound(const Options& options, std::span<const protocol::HeadsetPacket
     PrintLinkParameters(*connection);
     std::println("Headphones reported: {}",
                  (*watch)->Latest().IsPressed(protocol::Button::Headset) ? "yes" : "no");
+    if (const auto prepared = connection->PrepareSound(); !prepared)
+    {
+        return std::unexpected(Describe(prepared.error()));
+    }
     if (const auto started = connection->Commands().StartSound(); !started)
     {
         return std::unexpected(Describe(started.error()));

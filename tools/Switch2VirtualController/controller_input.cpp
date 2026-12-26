@@ -49,7 +49,7 @@ using bluetooth::ControllerConnection;
 using tools::Describe;
 
 constexpr auto kRetryDelay = 2s;
-constexpr auto kPowerInterval = 30s;
+constexpr auto kPowerInterval = 60s;
 
 std::string Describe(const protocol::StickCalibration& calibration)
 {
@@ -251,7 +251,7 @@ std::expected<void, BluetoothError> ControllerInput::ForwardReports(
 // Only for the user to see. False if the controller did not say.
 bool ControllerInput::UpdatePower(ControllerConnection& connection) const
 {
-    const auto report = connection.ReadProReport();
+    const auto report = connection.ReceiveProReport();
     const auto power = report ? protocol::ParsePowerState(*report) : std::nullopt;
     if (power)
     {

@@ -17,6 +17,7 @@
 
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <deque>
 #include <expected>
@@ -51,7 +52,7 @@ constexpr std::array kFullReportRate{std::byte{0x85}, std::byte{0x00}};
 
 constexpr auto kConnectTimeout = 20s;
 constexpr auto kRumbleTimeout = 500ms;
-constexpr auto kPowerTimeout = 1s;
+constexpr auto kProReportTimeout = 500ms;
 // 160 ms of sound. If more is waiting, the link is too slow.
 constexpr std::size_t kMaximumWaitingSounds = 16;
 // Every write also has three bytes of its own.
@@ -63,6 +64,20 @@ struct SharedState
     LinkMonitor link;
     std::mutex callbackMutex;
     InputCallback callback;
+};
+
+// Waits for one notification. Shared with a callback that may still run afterwards.
+struct FirstReport
+{
+    std::mutex mutex;
+    std::condition_variable arrived;
+    std::vector<std::byte> data;
+
+    bool Wait()
+    {
+        std::unique_lock lock(mutex);
+        return arrived.wait_for(lock, kProReportTimeout, [this] { return !data.empty(); });
+    }
 };
 
 } // namespace
@@ -94,9 +109,10 @@ struct ControllerConnection::Impl
     std::expected<const CommandChannel*, BluetoothError> OpenCommandChannel();
     std::expected<std::vector<std::byte>, BluetoothError> SendCommand(
         std::span<const std::byte> command);
-    void RequestReportRate();
+    [[nodiscard]] bool RequestReportRate(const gatt::GattCharacteristic& characteristic) const;
     std::expected<void, BluetoothError> SendRumble(const protocol::RumbleReport& report);
-    std::expected<std::vector<std::byte>, BluetoothError> ReadProReport();
+    std::expected<std::vector<std::byte>, BluetoothError> ReceiveProReport();
+    std::expected<void, BluetoothError> PrepareSound();
     std::expected<void, BluetoothError> CheckSentSounds();
     std::expected<void, BluetoothError> SendSound(const protocol::HeadsetWrite& half);
     std::expected<void, BluetoothError> Subscribe(protocol::InputReportKind kind,
@@ -198,26 +214,26 @@ std::expected<gatt::GattCharacteristic, BluetoothError> ControllerConnection::Im
 }
 
 // Optional: a failure is only remembered, so that the caller can report it.
-void ControllerConnection::Impl::RequestReportRate()
+bool ControllerConnection::Impl::RequestReportRate(
+    const gatt::GattCharacteristic& characteristic) const
 {
-    reportRateAccepted = false;
     try
     {
-        const auto found = AwaitGatt(inputCharacteristic.GetDescriptorsForUuidAsync(
+        const auto found = AwaitGatt(characteristic.GetDescriptorsForUuidAsync(
                                          kReportRateUuid, wdb::BluetoothCacheMode::Uncached),
                                      kGattTimeout, "finding the report rate", stopToken);
         if (!found || found->Descriptors().Size() == 0)
         {
-            return;
+            return false;
         }
         const auto written =
             AwaitGatt(found->Descriptors().GetAt(0).WriteValueAsync(ToBuffer(kFullReportRate)),
                       kGattTimeout, "setting the report rate", stopToken);
-        reportRateAccepted = written.has_value();
+        return written.has_value();
     }
     catch (const winrt::hresult_error&)
     {
-        reportRateAccepted = false;
+        return false;
     }
 }
 
@@ -253,7 +269,7 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::Subscribe(
 
     if (kind == protocol::InputReportKind::ProController)
     {
-        RequestReportRate();
+        reportRateAccepted = RequestReportRate(inputCharacteristic);
     }
     return TurnOnNotifications(inputCharacteristic, "turning on input notifications", stopToken);
 }
@@ -320,8 +336,13 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::SendRumble(
         .transform([](auto /*status*/) {});
 }
 
-std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::ReadProReport()
+std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::ReceiveProReport()
 {
+    if (inputCharacteristic && inputCharacteristic.Uuid() == kProControllerInputUuid)
+    {
+        return std::unexpected(BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                                              .detail = "this report is already in use"});
+    }
     if (!powerCharacteristic)
     {
         const auto found =
@@ -332,14 +353,64 @@ std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl
         }
         powerCharacteristic = *found;
     }
-    // Uncached, or Windows could answer with an old value.
-    return AwaitGatt(powerCharacteristic.ReadValueAsync(wdb::BluetoothCacheMode::Uncached),
-                     kPowerTimeout, "reading the battery", stopToken)
-        .transform([](const gatt::GattReadResult& result) {
-            const auto buffer = result.Value();
+    const auto first = std::make_shared<FirstReport>();
+    const auto token = powerCharacteristic.ValueChanged(
+        [first](const auto& /*sender*/, const gatt::GattValueChangedEventArgs& arguments) {
+            const auto buffer = arguments.CharacteristicValue();
             const auto bytes = ToBytes(buffer);
-            return std::vector(bytes.begin(), bytes.end());
+            const std::scoped_lock lock(first->mutex);
+            if (first->data.empty())
+            {
+                first->data.assign(bytes.begin(), bytes.end());
+                first->arrived.notify_all();
+            }
         });
+    const auto started =
+        TurnOnNotifications(powerCharacteristic, "turning on the battery report", stopToken);
+    // It may only start once its rate is set, as the console does.
+    const bool arrived =
+        started && (first->Wait() || (RequestReportRate(powerCharacteristic) && first->Wait()));
+    powerCharacteristic.ValueChanged(token);
+    const auto stopped =
+        AwaitGatt(powerCharacteristic.WriteClientCharacteristicConfigurationDescriptorAsync(
+                      gatt::GattClientCharacteristicConfigurationDescriptorValue::None),
+                  kGattTimeout, "turning off the battery report", stopToken);
+    if (!started)
+    {
+        return std::unexpected(started.error());
+    }
+    if (!stopped)
+    {
+        return std::unexpected(stopped.error());
+    }
+    if (!arrived)
+    {
+        return std::unexpected(BluetoothError{.code = BluetoothErrorCode::Timeout,
+                                              .detail = "no battery report arrived"});
+    }
+    const std::scoped_lock lock(first->mutex);
+    return first->data;
+}
+
+std::expected<void, BluetoothError> ControllerConnection::Impl::PrepareSound()
+{
+    if (soundCharacteristic)
+    {
+        return {};
+    }
+    if (session.MaxPduSize() < kSoundPduSize)
+    {
+        return std::unexpected(
+            BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                           .detail = "the link does not allow packets as long as sound needs"});
+    }
+    const auto found = FindCharacteristic(kHeadsetOutputUuid, "finding the headphone jack");
+    if (!found)
+    {
+        return std::unexpected(found.error());
+    }
+    soundCharacteristic = *found;
+    return {};
 }
 
 // Forgets the writes that Windows has finished. The error is the first one that failed.
@@ -361,20 +432,9 @@ std::expected<void, BluetoothError> ControllerConnection::Impl::CheckSentSounds(
 std::expected<void, BluetoothError> ControllerConnection::Impl::SendSound(
     const protocol::HeadsetWrite& half)
 {
-    if (!soundCharacteristic)
+    if (const auto prepared = PrepareSound(); !prepared)
     {
-        if (session.MaxPduSize() < kSoundPduSize)
-        {
-            return std::unexpected(
-                BluetoothError{.code = BluetoothErrorCode::ProtocolError,
-                               .detail = "the link does not allow packets as long as sound needs"});
-        }
-        const auto found = FindCharacteristic(kHeadsetOutputUuid, "finding the headphone jack");
-        if (!found)
-        {
-            return std::unexpected(found.error());
-        }
-        soundCharacteristic = *found;
+        return prepared;
     }
     if (const auto checked = CheckSentSounds(); !checked)
     {
@@ -555,9 +615,14 @@ std::expected<void, BluetoothError> ControllerConnection::SendRumble(
     return CatchErrors([&] { return impl_->SendRumble(report); });
 }
 
-std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::ReadProReport()
+std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::ReceiveProReport()
 {
-    return CatchErrors([&] { return impl_->ReadProReport(); });
+    return CatchErrors([&] { return impl_->ReceiveProReport(); });
+}
+
+std::expected<void, BluetoothError> ControllerConnection::PrepareSound()
+{
+    return CatchErrors([&] { return impl_->PrepareSound(); });
 }
 
 std::expected<void, BluetoothError> ControllerConnection::SendSound(

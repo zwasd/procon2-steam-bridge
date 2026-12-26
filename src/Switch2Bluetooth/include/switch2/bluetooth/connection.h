@@ -75,10 +75,13 @@ class ControllerConnection
     [[nodiscard]] std::expected<void, BluetoothError> SendRumble(
         const protocol::RumbleReport& report);
 
-    // Pro Controller 2 only. Reads one report 0x09 for its battery state, which works while other
-    // input arrives. This changes nothing on the controller.
-    [[nodiscard]] std::expected<std::vector<std::byte>, BluetoothError> ReadProReport();
+    // Pro Controller 2 only. Turns on report 0x09 until one has arrived, for its battery state,
+    // because the controller refuses to have it read. Other input stays on. Can take over a second.
+    // Fails if StartInput already uses that report.
+    [[nodiscard]] std::expected<std::vector<std::byte>, BluetoothError> ReceiveProReport();
 
+    // Call this before the first SendSound, because it takes a while. Changes nothing.
+    [[nodiscard]] std::expected<void, BluetoothError> PrepareSound();
     // Sends half a packet of sound to the headphone jack, after ControllerCommands::StartSound. It
     // does not wait, because the next half may be due before this one has left. Fails if an earlier
     // half failed or too many are still waiting.

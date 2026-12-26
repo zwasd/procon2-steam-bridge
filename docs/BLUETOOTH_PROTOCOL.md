@@ -148,7 +148,8 @@ the player lights, it then sends the ones below. Observed (2026-12-26): the cont
   (2026-12-26): N = 1 lit only the first light
 - `85 00` to the report rate descriptor
 
-Every 30 s, while there is nothing more urgent to send, it also reads report 0x09 once for the battery level.
+Every 60 s, while there is nothing more urgent to send, it also turns report 0x09 on for a moment, for the
+battery level.
 See "Battery" below.
 
 The reads give the host the calibration that belongs to the forwarded reports. They include the serial
@@ -164,12 +165,16 @@ have an effect. Commands that would change memory, firmware or pairing get no an
 - Observed (2026-12-26): in one session a real controller on battery reported level 8 in report 0x09, and 3560 mV in
   report 0x05. A typical lithium battery curve would make that about 11%, so we do not turn the voltage into a
   percentage. Unknown: what the voltage really measures.
-- Unknown until tested: whether report 0x09 can be read while report 0x05 arrives, and whether that is up to date.
+- Observed (2026-12-26): the characteristic of report 0x09 claims that it can be read, but the controller answered
+  a read with a protocol error. So we turn its notifications on until one report has arrived.
+- Unknown until tested: whether that works while report 0x05 arrives, and whether it disturbs it.
   `Switch2BluetoothDiagnostic battery` checks both.
 
 ## Headphone sound
 
-**Not tried by us yet.** Only `Switch2BluetoothDiagnostic sound --send` does this. Published by
+Only `Switch2BluetoothDiagnostic sound --send` does this. Observed (2026-12-26): the controller accepted the first
+three commands below, and bit 28 of the buttons in report 0x05 was set with headphones plugged in. No sound has been
+tried yet, because our first test stopped too early through a mistake of its own. Published by
 [Pad2Link](https://github.com/Akkeoss/Pad2Link) and switch2-pico, for firmware 2.0.0 or later:
 
 - `18 91 01 04 00 01 00 00 01`: headphone output on
