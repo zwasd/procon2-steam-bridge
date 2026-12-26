@@ -5,6 +5,7 @@
 #include "host_requests.h"
 #include "selection.h"
 #include "session_status.h"
+#include "sound_player.h"
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/controller_commands.h"
@@ -135,6 +136,8 @@ class ControllerInput
         ControllerConnection& connection, protocol::InputReportKind kind) const;
     [[nodiscard]] std::expected<void, BluetoothError> FollowHost(
         ControllerConnection& connection, protocol::InputReportKind kind) const;
+    [[nodiscard]] std::unique_ptr<SoundPlayer> StartPlayer(ControllerConnection& connection) const;
+    void EndSound(ControllerConnection& connection, std::unique_ptr<SoundPlayer>& player) const;
     [[nodiscard]] bool UpdatePower(ControllerConnection& connection) const;
     void WaitBeforeRetry() const;
 
@@ -200,6 +203,7 @@ std::expected<void, BluetoothError> ControllerInput::StartRebuilt(
                 link->input.Update({.input = *state, .motion = tracker->State()},
                                    report.receivedAt);
                 link->inputArrived.Signal();
+                link->hasHeadphones = state->IsPressed(protocol::Button::Headset);
             }
         });
 }
@@ -248,6 +252,33 @@ std::expected<void, BluetoothError> ControllerInput::ForwardReports(
     return started;
 }
 
+// Nothing if the controller refused. The user can then ask for it again.
+std::unique_ptr<SoundPlayer> ControllerInput::StartPlayer(ControllerConnection& connection) const
+{
+    const auto started =
+        connection.PrepareSound().and_then([&] { return connection.Commands().StartSound(); });
+    if (!started)
+    {
+        link_->status.Warn(std::format("headphone sound failed ({})", Describe(started.error())));
+        link_->wantsSound = false;
+        return nullptr;
+    }
+    return std::make_unique<SoundPlayer>(connection, link_);
+}
+
+void ControllerInput::EndSound(ControllerConnection& connection,
+                               std::unique_ptr<SoundPlayer>& player) const
+{
+    player.reset(); // Waits until the sound has faded out.
+    // Also after a failed start, which may have turned the output on.
+    if (const auto stopped = connection.Commands().StopSound();
+        !stopped && !connection.WasDisconnected())
+    {
+        link_->status.Warn(
+            std::format("the headphone output stayed on ({})", Describe(stopped.error())));
+    }
+}
+
 // Only for the user to see. False if the controller did not say.
 bool ControllerInput::UpdatePower(ControllerConnection& connection) const
 {
@@ -261,17 +292,22 @@ bool ControllerInput::UpdatePower(ControllerConnection& connection) const
 }
 
 // Passes on what the host asks for, until a stop is requested or the connection is lost, and then
-// ends any vibration. `kind` is the report that the controller already sends.
+// ends any vibration and sound. `kind` is the report that the controller already sends.
 std::expected<void, BluetoothError> ControllerInput::FollowHost(
     ControllerConnection& connection, protocol::InputReportKind kind) const
 {
     HostRequests requests(mode_, kind);
+    std::unique_ptr<SoundPlayer> player;
     bool warned = false;
     std::optional<std::chrono::steady_clock::time_point> nextPower =
         std::chrono::steady_clock::now();
     while (!connection.WasDisconnected())
     {
         const auto now = std::chrono::steady_clock::now();
+        if (player && player->HasFailed())
+        {
+            link_->wantsSound = false;
+        }
         const auto request = requests.Next(*link_, now, stopToken_.stop_requested());
         if (std::holds_alternative<Finished>(request))
         {
@@ -299,6 +335,14 @@ std::expected<void, BluetoothError> ControllerInput::FollowHost(
             {
                 return started;
             }
+        }
+        else if (std::holds_alternative<StartSound>(request))
+        {
+            player = StartPlayer(connection);
+        }
+        else if (std::holds_alternative<StopSound>(request))
+        {
+            EndSound(connection, player);
         }
         else if (nextPower && now >= *nextPower) // Nothing more urgent to send.
         {
@@ -335,6 +379,7 @@ std::expected<void, std::string> ControllerInput::Use(
     const auto followed = FollowHost(*connection, kind);
     const bool lost = connection->WasDisconnected();
     connection->StopInput();
+    link_->hasHeadphones = false;
     link_->input.Clear();
     link_->reports.Clear();
     if (lost)

@@ -31,6 +31,24 @@ std::optional<std::uint16_t> ParsePort(std::string_view text)
     return port;
 }
 
+std::expected<Options, std::string> CheckCombination(const Options& options)
+{
+    if (options.demo && options.bluetooth)
+    {
+        return std::unexpected("--demo cannot be combined with --bluetooth or --device");
+    }
+    if (options.mode == InputMode::Native && !options.bluetooth)
+    {
+        return std::unexpected("--native-input needs --bluetooth or --device");
+    }
+    if (options.sound && (!options.bluetooth || options.mode == InputMode::Native))
+    {
+        return std::unexpected(
+            "--sound needs --bluetooth or --device, and does not work with --native-input");
+    }
+    return options;
+}
+
 } // namespace
 
 std::expected<Options, std::string> ParseOptions(std::span<const std::string_view> arguments)
@@ -50,6 +68,10 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         else if (name == "--attach")
         {
             options.attach = true;
+        }
+        else if (name == "--sound")
+        {
+            options.sound = true;
         }
         else if (name == "--native-input")
         {
@@ -83,15 +105,7 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             return std::unexpected("unknown or incomplete option '" + std::string(name) + "'");
         }
     }
-    if (options.demo && options.bluetooth)
-    {
-        return std::unexpected("--demo cannot be combined with --bluetooth or --device");
-    }
-    if (options.mode == InputMode::Native && !options.bluetooth)
-    {
-        return std::unexpected("--native-input needs --bluetooth or --device");
-    }
-    return options;
+    return CheckCombination(options);
 }
 
 } // namespace switch2::emulation

@@ -87,6 +87,26 @@ std::string DescribePower(const protocol::PowerState& power)
     return std::format("about {}%{}", percent, power.charging ? ", charging" : "");
 }
 
+std::string_view Describe(SoundState sound)
+{
+    switch (sound)
+    {
+    case SoundState::On:
+        return "headphone sound on";
+    case SoundState::NeedsHeadphones:
+        return "sound: plug in wired headphones";
+    case SoundState::Off:
+        break;
+    }
+    return "off";
+}
+
+bool PlaysSound(const SessionView& session)
+{
+    return session.state == SessionState::Connected && !session.stopping &&
+           session.sound != SoundState::Off;
+}
+
 std::string_view DescribeSignal(int decibels)
 {
     constexpr int kStrong = -60;
@@ -238,6 +258,10 @@ std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
         text +=
             std::format("  {}battery {}{}", isLow ? kRed : kPlain, DescribePower(power), kPlain);
     }
+    if (entry.session && PlaysSound(*entry.session))
+    {
+        text += std::format("  {}", Describe(entry.session->sound));
+    }
     text += entry.saved ? "  (saved)\n" : "\n";
     if (entry.session && !entry.session->problem.empty())
     {
@@ -351,7 +375,7 @@ std::string ControllerList::FormatDetails(const Entry& entry, unsigned number,
     return text + std::format("  In Steam    {}\n", session.attached ? "yes" : "not yet");
 }
 
-std::string ControllerList::FormatKeys(const Surroundings& surroundings, bool any)
+std::string ControllerList::FormatKeys(const Surroundings& surroundings, bool any) const
 {
     switch (surroundings.nextKey)
     {
@@ -359,6 +383,10 @@ std::string ControllerList::FormatKeys(const Surroundings& surroundings, bool an
         return "\nDelete which number? Any other key cancels.\n";
     case NextKey::ShowsInformation:
         return "\nInformation about which number? Any other key closes it.\n";
+    case NextKey::TogglesSound:
+        return "\nPlay this PC's sound through the headphone jack of which number? Pick it again "
+               "to "
+               "stop. Any other key cancels.\n";
     case NextKey::Toggles:
         break;
     }
@@ -366,7 +394,21 @@ std::string ControllerList::FormatKeys(const Surroundings& surroundings, bool an
     {
         return "\nQ: quit\n";
     }
-    std::string text = "\nNumber: connect or disconnect   I: information   D: delete   ";
+    std::string text;
+    if (std::ranges::any_of(entries_, [](const auto& entry) {
+            return entry && entry->session && PlaysSound(*entry->session);
+        }))
+    {
+        text += std::format("\nHeadphone volume: {} of {}   -: quieter   +: louder\n",
+                            surroundings.volume, surroundings.maximumVolume);
+    }
+    text += "\nNumber: connect or disconnect   I: information   D: delete   ";
+    if (std::ranges::any_of(entries_, [](const auto& entry) {
+            return entry && entry->session && entry->session->state == SessionState::Connected;
+        }))
+    {
+        text += "H: headphone sound   ";
+    }
     if (surroundings.search != SearchState::Automatic)
     {
         text += surroundings.search == SearchState::Off ? "S: search   " : "S: stop searching   ";

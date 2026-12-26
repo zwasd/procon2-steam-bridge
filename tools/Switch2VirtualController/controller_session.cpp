@@ -90,7 +90,21 @@ SessionView ControllerSession::View() const
 {
     auto view = link_->status.View();
     view.stopping = stop_.stop_requested();
+    if (link_->wantsSound)
+    {
+        view.sound = link_->hasHeadphones ? SoundState::On : SoundState::NeedsHeadphones;
+    }
     return view;
+}
+
+void ControllerSession::ToggleSound()
+{
+    link_->wantsSound = !link_->wantsSound;
+}
+
+void ControllerSession::SetVolume(unsigned volume)
+{
+    link_->volume = volume;
 }
 
 } // namespace switch2::emulation

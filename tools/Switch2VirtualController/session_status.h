@@ -19,12 +19,20 @@ enum class SessionState : std::uint8_t
     Connected,
 };
 
+enum class SoundState : std::uint8_t
+{
+    Off,
+    NeedsHeadphones,
+    On,
+};
+
 struct SessionView
 {
     SessionState state{SessionState::Waiting};
     bool attached{}; // Windows has the virtual controller.
     bool stopping{};
     std::string problem; // The latest one, or empty.
+    SoundState sound{SoundState::Off};
 
     // What the controller said since it connected.
     std::string firmware; // Empty if unknown.

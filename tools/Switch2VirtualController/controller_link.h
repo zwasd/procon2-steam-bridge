@@ -40,6 +40,11 @@ struct ControllerLink
     std::atomic<protocol::InputReportKind> selectedReport{protocol::InputReportKind::ProController};
     std::atomic<std::uint8_t> playerLights{0x01};
 
+    // The PC's sound, for the controller's headphone jack. The user decides the first two.
+    std::atomic<bool> wantsSound;
+    std::atomic<unsigned> volume; // See switch2/audio/volume.h.
+    std::atomic<bool> hasHeadphones;
+
     // From both threads to the user.
     SessionStatus status;
 };

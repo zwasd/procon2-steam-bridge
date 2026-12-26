@@ -1,0 +1,20 @@
+# Switch2Windows — Dependencies
+
+CMake downloads these at the first build and verifies their SHA-256 hashes. See section 8 of
+[SECURITY.md](SECURITY.md) for the rules.
+
+| | Opus | GoogleTest |
+|---|---|---|
+| Version | 1.6.1 | 1.18.0 |
+| Purpose | Compresses sound for the headphone jack | Unit tests only; not in the programs |
+| License | BSD 3-Clause, with royalty-free patent licences | BSD 3-Clause |
+| Maintainer | Xiph.Org Foundation | Google |
+| Source | <https://github.com/xiph/opus> | <https://github.com/google/googletest> |
+| Pinned in | `cmake/Opus.cmake` | `cmake/GoogleTest.cmake` |
+
+Opus, checked on 2026-12-26: 1.6.1 was the newest release, and its GitHub page listed no security advisories. That is
+not an audit. We only compress our own PC's sound with it, and never decode data from outside.
+
+A release that contains Opus must include its licence text (`COPYING` in its source).
+
+`usbip-win2` is not part of the build. The user installs it separately; see [SECURITY.md](SECURITY.md).

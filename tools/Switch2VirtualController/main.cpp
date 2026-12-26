@@ -7,6 +7,7 @@
 #include "server_options.h"
 #include "usbip_client.h"
 
+#include "switch2/audio/volume.h"
 #include "switch2/emulation/usbip_session.h"
 
 #include <cstddef>
@@ -65,6 +66,8 @@ std::expected<void, std::string> Run(const Options& options)
                  kBusId);
     const auto link = std::make_shared<ControllerLink>();
     link->status.PrintMessages();
+    link->wantsSound = options.sound;
+    link->volume = audio::kDefaultVolume;
     std::expected<void, std::string> bluetoothResult; // Read only after the thread has ended.
     std::jthread bluetoothThread;
     if (options.bluetooth)

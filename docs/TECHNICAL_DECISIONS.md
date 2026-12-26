@@ -156,6 +156,24 @@ Status: Requires confirmation against the final driver package and current Micro
 - Unknown: why the report rate sometimes drops to about 70 per second. It happened with the old and the new version.
 - Status: passes the automated checks. The user confirmed buttons, sticks and rumble in Steam.
 
+### Decision K: Play the PC's sound through the headphone jack
+
+- Date: 2026-12-26
+- Problem: over Bluetooth, Windows does not offer the controller's headphone jack as a sound device.
+- Selected: an option, off at first, that copies what the default sound device plays (WASAPI loopback), compresses it
+  with Opus, and sends it as described in [BLUETOOTH_PROTOCOL.md](BLUETOOTH_PROTOCOL.md). Volume 4 of 10, or -24 dB,
+  at first. Nothing is stored.
+- Sound starts only if the controller says that headphones are plugged in, and stops when they are taken out.
+- Delay: about 155 ms in the controller (published), and 20 to 40 ms in our buffer.
+- If the link is busy, packets are left out instead of sent late. After 2 s of that, the sound stops.
+- The two sound clocks differ a little, so up to 0.2% more or less sound is used to stay in step.
+- Not used: a virtual sound device, which needs a kernel driver. So the PC keeps playing the sound as well.
+- Not used: the controller's faster mode (about 68 ms, published), which may break up more easily. Not tried.
+- Status: passes the automated checks. On 2026-12-26 one person heard smooth music for about two minutes with one
+  real controller, also during rumble, and while the PC was muted. Quitting with the sound on took under a second.
+- Unknown: how it sounds for longer or with a weak signal, how large the delay really is, and what it does to the
+  battery.
+
 ## 4. Architecture alternatives
 
 If UDE cannot satisfy compatibility requirements, investigate:

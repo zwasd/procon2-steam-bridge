@@ -1,5 +1,6 @@
 #include "capture.h"
 #include "console.h"
+#include "fine_timer.h"
 #include "options.h"
 #include "report_statistics.h"
 #include "selection.h"
@@ -16,8 +17,6 @@
 #include "switch2/protocol/rumble.h"
 
 #include <windows.h>
-
-#include <timeapi.h>
 
 #include <winrt/base.h>
 
@@ -699,31 +698,10 @@ Result Battery(const Options& options)
     return {};
 }
 
-// Windows normally wakes a waiting program only about every 16 ms.
-class FineTimer
-{
-  public:
-    FineTimer() : active_(timeBeginPeriod(1) == TIMERR_NOERROR) {}
-    ~FineTimer()
-    {
-        if (active_)
-        {
-            timeEndPeriod(1);
-        }
-    }
-    FineTimer(const FineTimer&) = delete;
-    FineTimer& operator=(const FineTimer&) = delete;
-    FineTimer(FineTimer&&) = delete;
-    FineTimer& operator=(FineTimer&&) = delete;
-
-  private:
-    bool active_;
-};
-
 // Returns early if the link fails or a stop is requested.
 Result Play(ControllerConnection& connection, std::span<const protocol::HeadsetPacket> packets)
 {
-    const FineTimer fineTimer;
+    const tools::FineTimer fineTimer;
     std::size_t mostWaiting = 0;
     std::size_t late = 0;
     std::size_t restarts = 0;
@@ -736,7 +714,7 @@ Result Play(ControllerConnection& connection, std::span<const protocol::HeadsetP
         {
             result = std::unexpected(Describe(sent.error()));
         }
-        mostWaiting = std::max(mostWaiting, connection.WaitingSounds());
+        mostWaiting = std::max(mostWaiting, connection.WaitingSounds().value_or(0));
         return result.has_value();
     };
     std::size_t sent = 0;

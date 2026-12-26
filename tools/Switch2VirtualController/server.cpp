@@ -2,6 +2,7 @@
 
 #include "attach_schedule.h"
 #include "controller_link.h"
+#include "fine_timer.h"
 #include "network.h"
 #include "report_schedule.h"
 #include "server_options.h"
@@ -11,8 +12,6 @@
 #include "switch2/emulation/usbip_session.h"
 
 #include <windows.h>
-
-#include <timeapi.h>
 
 #include <array>
 #include <chrono>
@@ -36,27 +35,6 @@ using Clock = std::chrono::steady_clock;
 
 // A client that connects but never attaches would keep others out.
 constexpr auto kAttachTimeout = 2s;
-
-// Windows normally wakes a waiting program only about every 16 ms.
-class FineTimer
-{
-  public:
-    FineTimer() : active_(timeBeginPeriod(1) == TIMERR_NOERROR) {}
-    ~FineTimer()
-    {
-        if (active_)
-        {
-            timeEndPeriod(1);
-        }
-    }
-    FineTimer(const FineTimer&) = delete;
-    FineTimer& operator=(const FineTimer&) = delete;
-    FineTimer(FineTimer&&) = delete;
-    FineTimer& operator=(FineTimer&&) = delete;
-
-  private:
-    bool active_;
-};
 
 // False once the client has left.
 bool AnswerClient(const Socket& client, UsbipSession& session)
@@ -114,7 +92,7 @@ void Serve(const Socket& client, const Options& options, ControllerLink& link,
     {
         link.status.Warn("the connection to usbip-win2 may be slow or hang");
     }
-    const FineTimer fineTimer;
+    const tools::FineTimer fineTimer;
     UsbipSession session(options.number);
     if (const auto data = link.data.load(); data)
     {

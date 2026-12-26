@@ -631,9 +631,11 @@ std::expected<void, BluetoothError> ControllerConnection::SendSound(
     return CatchErrors([&] { return impl_->SendSound(half); });
 }
 
-std::size_t ControllerConnection::WaitingSounds() const
+std::expected<std::size_t, BluetoothError> ControllerConnection::WaitingSounds()
 {
-    return impl_->sounds.size();
+    return CatchErrors([&] {
+        return impl_->CheckSentSounds().transform([this] { return impl_->sounds.size(); });
+    });
 }
 
 } // namespace switch2::bluetooth

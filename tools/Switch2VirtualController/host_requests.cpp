@@ -10,20 +10,37 @@
 namespace switch2::emulation
 {
 
+bool HostRequests::WantsSound(const ControllerLink& link, std::chrono::steady_clock::time_point now)
+{
+    if (!link.hasHeadphones)
+    {
+        headphonesSince_.reset();
+        return false;
+    }
+    headphonesSince_ = headphonesSince_.value_or(now);
+    return link.wantsSound && now - *headphonesSince_ >= kHeadphonesDelay;
+}
+
 HostRequest HostRequests::Next(const ControllerLink& link,
                                std::chrono::steady_clock::time_point now, bool stopping)
 {
+    const bool wantsSound = WantsSound(link, now) && !stopping;
     const auto wanted = stopping ? protocol::MakeRumble(0) : link.rumble.Get(now);
     if (const auto report = rumble_.Next(wanted); report)
     {
         return *report;
     }
     // Each stop is sent several times, so this is only true once there is nothing left to send.
+    if (playsSound_ && !wantsSound)
+    {
+        playsSound_ = false;
+        return StopSound{};
+    }
     if (stopping)
     {
         return Finished{};
     }
-    // The other two wait for the controller, so do them only while it is not vibrating.
+    // The rest waits for the controller, so do it only while it is not vibrating.
     if (const std::uint8_t lights = link.playerLights; shownLights_ != lights)
     {
         shownLights_ = lights; // Not tried again if it fails, because it is not important.
@@ -33,6 +50,11 @@ HostRequest HostRequests::Next(const ControllerLink& link,
     {
         kind_ = kind;
         return SelectReport{.kind = kind};
+    }
+    if (wantsSound && !playsSound_)
+    {
+        playsSound_ = true;
+        return StartSound{};
     }
     return NothingToSend{};
 }

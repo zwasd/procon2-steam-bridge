@@ -37,6 +37,10 @@ class ControllerSession
     [[nodiscard]] bool IsFinished() const;
     [[nodiscard]] SessionView View() const;
 
+    // The PC's sound through the controller's headphone jack. Off at first.
+    void ToggleSound();
+    void SetVolume(unsigned volume);
+
   private:
     ControllerSession(const Options& options, Socket listener, ControllerSource source);
     // Runs `work` on a new thread. When it ends, so does the rest.
