@@ -87,8 +87,8 @@ bool Socket::PrepareForSession() const
 
 ClientWait::ClientWait(const Socket& client, void* wake)
     : client_(client), wake_(wake), readable_(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
-      ready_(wake_ != nullptr && readable_ != nullptr &&
-             WSAEventSelect(client_.Get(), readable_, FD_READ | FD_CLOSE) == 0)
+      ready_(wake_ != nullptr && readable_ &&
+             WSAEventSelect(client_.Get(), readable_.get(), FD_READ | FD_CLOSE) == 0)
 {
 }
 
@@ -98,10 +98,6 @@ ClientWait::~ClientWait()
     {
         WSAEventSelect(client_.Get(), nullptr, 0);
     }
-    if (readable_ != nullptr)
-    {
-        CloseHandle(readable_);
-    }
 }
 
 bool ClientWait::Wait(std::chrono::milliseconds timeout) const
@@ -110,7 +106,7 @@ bool ClientWait::Wait(std::chrono::milliseconds timeout) const
     {
         return client_.WaitForInput(timeout);
     }
-    const std::array handles{readable_, wake_};
+    const std::array handles{readable_.get(), wake_};
     WaitForMultipleObjects(static_cast<DWORD>(handles.size()), handles.data(), FALSE,
                            static_cast<DWORD>(timeout.count()));
     // The events only end the wait early. This says what is really there.

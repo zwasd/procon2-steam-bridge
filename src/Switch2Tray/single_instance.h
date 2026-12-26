@@ -1,7 +1,10 @@
 #pragma once
 
+#include <winrt/base.h>
+
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace switch2::tray
 {
@@ -15,15 +18,10 @@ class SingleInstance
   public:
     // Nothing if another copy has it. Windows releases it when that program ends, even in a crash.
     [[nodiscard]] static std::optional<SingleInstance> Acquire();
-    ~SingleInstance();
-    SingleInstance(SingleInstance&& other) noexcept;
-    SingleInstance(const SingleInstance&) = delete;
-    SingleInstance& operator=(const SingleInstance&) = delete;
-    SingleInstance& operator=(SingleInstance&&) = delete;
 
   private:
-    explicit SingleInstance(void* mutex);
-    void* mutex_;
+    explicit SingleInstance(winrt::handle mutex) : mutex_(std::move(mutex)) {}
+    winrt::handle mutex_;
 };
 
 } // namespace switch2::tray

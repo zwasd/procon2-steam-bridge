@@ -4,6 +4,8 @@
 
 #include <shlobj_core.h>
 
+#include <winrt/base.h>
+
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -12,7 +14,6 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <utility>
 
 namespace switch2::sessions
 {
@@ -65,34 +66,19 @@ std::expected<AttachProcess, std::string> AttachProcess::Start(std::uint16_t por
         return std::unexpected("starting usbip.exe: " +
                                std::system_category().message(static_cast<int>(GetLastError())));
     }
-    CloseHandle(process.hThread);
-    return AttachProcess(process.hProcess);
-}
-
-AttachProcess::AttachProcess(void* process) : process_(process) {}
-
-AttachProcess::~AttachProcess()
-{
-    if (process_ != nullptr)
-    {
-        CloseHandle(process_);
-    }
-}
-
-AttachProcess::AttachProcess(AttachProcess&& other) noexcept
-    : process_(std::exchange(other.process_, nullptr))
-{
+    const winrt::handle thread(process.hThread); // Not needed.
+    return AttachProcess(winrt::handle(process.hProcess));
 }
 
 bool AttachProcess::HasFailed()
 {
-    if (process_ == nullptr || WaitForSingleObject(process_, 0) != WAIT_OBJECT_0)
+    if (!process_ || WaitForSingleObject(process_.get(), 0) != WAIT_OBJECT_0)
     {
         return false;
     }
     DWORD code = 1;
-    GetExitCodeProcess(process_, &code);
-    CloseHandle(std::exchange(process_, nullptr));
+    GetExitCodeProcess(process_.get(), &code);
+    process_.close();
     return code != 0;
 }
 
