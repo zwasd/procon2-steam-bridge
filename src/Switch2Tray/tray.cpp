@@ -1,14 +1,15 @@
 #include "tray.h"
 
-#include "controller_list.h"
-#include "controller_manager.h"
 #include "notification.h"
 #include "panel_layout.h"
 #include "startup.h"
 #include "tray_menu.h"
 #include "tray_panel.h"
 #include "tray_picture.h"
-#include "wanted_controllers.h"
+
+#include "switch2/sessions/controller_list.h"
+#include "switch2/sessions/controller_manager.h"
+#include "switch2/sessions/wanted_controllers.h"
 
 #include <windows.h>
 

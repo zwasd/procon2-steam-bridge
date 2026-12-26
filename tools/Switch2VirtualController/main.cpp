@@ -1,15 +1,14 @@
-#include "console.h"
-#include "controller_input.h"
-#include "controller_link.h"
-#include "network.h"
-#include "saved_controllers.h"
-#include "saved_volume.h"
-#include "server.h"
-#include "server_options.h"
-#include "usbip_client.h"
-
 #include "switch2/audio/volume.h"
+#include "switch2/common/console.h"
 #include "switch2/emulation/usbip_session.h"
+#include "switch2/sessions/controller_input.h"
+#include "switch2/sessions/controller_link.h"
+#include "switch2/sessions/network.h"
+#include "switch2/sessions/saved_controllers.h"
+#include "switch2/sessions/saved_volume.h"
+#include "switch2/sessions/server.h"
+#include "switch2/sessions/server_options.h"
+#include "switch2/sessions/usbip_client.h"
 
 #include <algorithm>
 #include <cstddef>

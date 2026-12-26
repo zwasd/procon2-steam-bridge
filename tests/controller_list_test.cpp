@@ -1,10 +1,9 @@
-#include "controller_list.h"
-
-#include "saved_controllers.h"
-#include "session_status.h"
+#include "switch2/sessions/controller_list.h"
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
+#include "switch2/sessions/saved_controllers.h"
+#include "switch2/sessions/session_status.h"
 
 #include <array>
 #include <chrono>

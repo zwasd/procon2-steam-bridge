@@ -1,11 +1,11 @@
 #include "panel_layout.h"
 
-#include "controller_manager.h"
-#include "session_status.h"
 #include "tray_menu.h"
-#include "wanted_controllers.h"
 
 #include "switch2/protocol/input_report.h"
+#include "switch2/sessions/controller_manager.h"
+#include "switch2/sessions/session_status.h"
+#include "switch2/sessions/wanted_controllers.h"
 
 #include <algorithm>
 #include <chrono>

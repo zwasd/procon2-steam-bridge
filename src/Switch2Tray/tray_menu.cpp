@@ -1,12 +1,11 @@
 #include "tray_menu.h"
 
-#include "battery_warning.h"
-#include "controller_list.h"
-#include "controller_manager.h"
-#include "session_status.h"
-#include "wanted_controllers.h"
-
 #include "switch2/bluetooth/types.h"
+#include "switch2/sessions/battery_warning.h"
+#include "switch2/sessions/controller_list.h"
+#include "switch2/sessions/controller_manager.h"
+#include "switch2/sessions/session_status.h"
+#include "switch2/sessions/wanted_controllers.h"
 
 #include <algorithm>
 #include <format>

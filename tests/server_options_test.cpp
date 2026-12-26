@@ -1,5 +1,5 @@
-#include "controller_link.h"
-#include "server_options.h"
+#include "switch2/sessions/controller_link.h"
+#include "switch2/sessions/server_options.h"
 
 #include <string_view>
 #include <vector>

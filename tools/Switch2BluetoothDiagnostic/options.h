@@ -1,7 +1,7 @@
 #pragma once
 
-#include "selection.h"
 #include "switch2/bluetooth/connection.h"
+#include "switch2/common/selection.h"
 
 #include <chrono>
 #include <cstdint>

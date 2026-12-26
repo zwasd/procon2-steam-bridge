@@ -1,4 +1,4 @@
-#include "wanted_controllers.h"
+#include "switch2/sessions/wanted_controllers.h"
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"

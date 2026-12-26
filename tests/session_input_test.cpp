@@ -1,14 +1,13 @@
-#include "controller_link.h"
-#include "host_requests.h"
-#include "server_options.h"
-#include "session_input.h"
-
 #include "switch2/core/controller_state.h"
 #include "switch2/core/latest_rumble.h"
 #include "switch2/emulation/descriptors.h"
 #include "switch2/protocol/controller_data.h"
 #include "switch2/protocol/input_report.h"
 #include "switch2/protocol/rumble.h"
+#include "switch2/sessions/controller_link.h"
+#include "switch2/sessions/host_requests.h"
+#include "switch2/sessions/server_options.h"
+#include "switch2/sessions/session_input.h"
 
 #include <chrono>
 #include <cstddef>

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "controller_list.h"
-#include "controller_manager.h"
+#include "switch2/sessions/controller_list.h"
+#include "switch2/sessions/controller_manager.h"
 
 #include <cstdint>
 #include <optional>

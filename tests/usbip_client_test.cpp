@@ -1,4 +1,4 @@
-#include "usbip_client.h"
+#include "switch2/sessions/usbip_client.h"
 
 #include <gtest/gtest.h>
 

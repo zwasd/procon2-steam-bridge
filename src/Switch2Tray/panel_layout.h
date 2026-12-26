@@ -1,7 +1,8 @@
 #pragma once
 
-#include "controller_manager.h"
 #include "tray_menu.h"
+
+#include "switch2/sessions/controller_manager.h"
 
 #include <chrono>
 #include <cstdint>

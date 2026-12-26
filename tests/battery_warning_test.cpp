@@ -1,4 +1,4 @@
-#include "battery_warning.h"
+#include "switch2/sessions/battery_warning.h"
 
 #include <optional>
 

@@ -1,7 +1,6 @@
 #include "options.h"
 
-#include "selection.h"
-
+#include "switch2/common/selection.h"
 #include "switch2/protocol/input_report.h"
 
 #include <charconv>
