@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <ratio>
 #include <span>
@@ -34,6 +35,7 @@ using bluetooth::DiscoveredController;
 constexpr std::string_view kGreen = "\x1b[92m";
 constexpr std::string_view kYellow = "\x1b[93m";
 constexpr std::string_view kRed = "\x1b[91m";
+constexpr std::string_view kCyan = "\x1b[96m";
 constexpr std::string_view kGrey = "\x1b[90m";
 constexpr std::string_view kPlain = "\x1b[0m";
 
@@ -116,6 +118,31 @@ std::string_view DescribeSignal(int decibels)
 }
 
 } // namespace
+
+unsigned KeepSelection(std::span<const ControllerView> view, unsigned selected)
+{
+    if (view.empty())
+    {
+        return 0;
+    }
+    const auto next = std::ranges::lower_bound(view, selected, {}, &ControllerView::number);
+    return next == view.end() ? view.back().number : next->number;
+}
+
+unsigned MoveSelection(std::span<const ControllerView> view, unsigned selected, bool down)
+{
+    if (view.empty())
+    {
+        return 0;
+    }
+    if (down)
+    {
+        const auto next = std::ranges::upper_bound(view, selected, {}, &ControllerView::number);
+        return next == view.end() ? view.front().number : next->number;
+    }
+    const auto here = std::ranges::lower_bound(view, selected, {}, &ControllerView::number);
+    return here == view.begin() ? view.back().number : std::prev(here)->number;
+}
 
 ControllerList::ControllerList(std::span<const SavedController> saved)
 {
@@ -268,10 +295,11 @@ std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
     {
         look.text = "looking for another console or PC";
     }
-    auto text =
-        std::format("  {}  {}{} {}  {}{}", number, look.colour, look.mark,
-                    bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full),
-                    look.text, kPlain);
+    auto text = std::format(
+        "{} {}{}  {}{} {}  {}{}", number == surroundings.selected ? std::format("{}>", kCyan) : " ",
+        number, kPlain, look.colour, look.mark,
+        bluetooth::FormatAddress(entry.address, bluetooth::AddressDisplay::Full), look.text,
+        kPlain);
     if (entry.seen && presence != Presence::Away && !entry.session)
     {
         text += std::format(", {}", DescribeSignal(entry.seen->signalStrengthDbm));
@@ -410,13 +438,14 @@ std::string ControllerList::FormatKeys(const Surroundings& surroundings, bool an
     switch (surroundings.nextKey)
     {
     case NextKey::Deletes:
-        return "\nDelete which number? Any other key cancels.\n";
+        return "\nDelete which one? Press its number, or Enter for the marked one. Any other key "
+               "cancels.\n";
     case NextKey::ShowsInformation:
-        return "\nInformation about which number? Any other key closes it.\n";
+        return "\nInformation about which one? Press its number, or Enter for the marked one. Any "
+               "other key closes it.\n";
     case NextKey::TogglesSound:
-        return "\nPlay this PC's sound through the headphone jack of which number? Pick it again "
-               "to "
-               "stop. Any other key cancels.\n";
+        return "\nPlay this PC's sound through the headphone jack of which one? Press its number, "
+               "or Enter for the marked one.\nPick it again to stop. Any other key cancels.\n";
     case NextKey::Toggles:
         break;
     }
@@ -432,7 +461,8 @@ std::string ControllerList::FormatKeys(const Surroundings& surroundings, bool an
         text += std::format("\nHeadphone volume: {} of {}   -: quieter   +: louder\n",
                             surroundings.volume, surroundings.maximumVolume);
     }
-    text += "\nNumber: connect or disconnect   I: information   D: delete   ";
+    text += "\nUp or Down, then Enter, or a number: connect or disconnect\nI: information   D: "
+            "delete   ";
     if (std::ranges::any_of(entries_, [](const auto& entry) {
             return entry && entry->session && entry->session->state == SessionState::Connected;
         }))

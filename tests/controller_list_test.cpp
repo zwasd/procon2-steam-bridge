@@ -180,7 +180,7 @@ TEST(ControllerListTest, ShowsProblemsMessagesAndTheKeys)
                 HasSubstr("Controller 2 deleted."));
     EXPECT_THAT(list.Format({}, kStart), HasSubstr("D: delete"));
     EXPECT_THAT(list.Format({.nextKey = ControllerList::NextKey::Deletes}, kStart),
-                HasSubstr("Delete which number?"));
+                HasSubstr("Delete which one?"));
 }
 
 TEST(ControllerListTest, ShowsInformationAboutOneController)
@@ -239,6 +239,38 @@ TEST(ControllerListTest, ShowsHeadphoneSoundOnlyWhileConnected)
     EXPECT_THAT(shown(kConnected, SoundState::NeedsHeadphones), HasSubstr("plug in wired"));
     EXPECT_THAT(shown(SessionState::Waiting, SoundState::On),
                 AllOf(Not(HasSubstr("sound")), Not(HasSubstr("volume"))));
+}
+
+TEST(ControllerListTest, MovesTheSelectionPastUnusedNumbers)
+{
+    const std::vector<ControllerView> view{{.number = 2}, {.number = 5}, {.number = 6}};
+    EXPECT_EQ(MoveSelection(view, 2, true), 5U);
+    EXPECT_EQ(MoveSelection(view, 6, true), 2U);
+    EXPECT_EQ(MoveSelection(view, 6, false), 5U);
+    EXPECT_EQ(MoveSelection(view, 2, false), 6U);
+    EXPECT_EQ(MoveSelection({}, 2, true), 0U);
+    EXPECT_EQ(MoveSelection({}, 2, false), 0U);
+}
+
+TEST(ControllerListTest, KeepsTheSelectionOrTakesTheNearest)
+{
+    const std::vector<ControllerView> view{{.number = 2}, {.number = 5}};
+    EXPECT_EQ(KeepSelection(view, 0), 2U);
+    EXPECT_EQ(KeepSelection(view, 5), 5U);
+    EXPECT_EQ(KeepSelection(view, 3), 5U);
+    EXPECT_EQ(KeepSelection(view, 9), 5U);
+    EXPECT_EQ(KeepSelection({}, 5), 0U);
+}
+
+TEST(ControllerListTest, MarksOnlyTheSelectedController)
+{
+    const ControllerList list(
+        Saved{{.number = 1, .address = 0x10}, {.number = 2, .address = 0x20}});
+    const auto text = list.Format({.selected = 2}, kStart);
+    EXPECT_THAT(text, HasSubstr("> 2"));
+    EXPECT_THAT(text, HasSubstr("  1"));
+    EXPECT_THAT(text, Not(HasSubstr("> 1")));
+    EXPECT_THAT(list.Format({}, kStart), Not(HasSubstr(">")));
 }
 
 TEST(ControllerListTest, SaysWhetherItSearches)

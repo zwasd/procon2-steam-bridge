@@ -61,7 +61,8 @@ class ControllerManager
     {
         std::string message;
         ControllerList::NextKey nextKey{ControllerList::NextKey::Toggles};
-        unsigned details{}; // The controller to show information about, or zero.
+        unsigned selected{}; // The controller that Enter uses, or zero.
+        unsigned details{};  // The controller to show information about, or zero.
     };
     [[nodiscard]] std::string FormatPage(const PageState& page) const;
 

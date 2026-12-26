@@ -33,6 +33,14 @@ struct ControllerView
     std::optional<SessionView> session; // Nothing if it is not in use.
 };
 
+// For choosing with the arrow keys. `view` is in the order of the page, and `selected` is a number.
+// Keeps the selection, or takes the nearest one if that controller is gone. Zero if the list is
+// empty.
+[[nodiscard]] unsigned KeepSelection(std::span<const ControllerView> view, unsigned selected);
+// The next one up or down. After the last comes the first.
+[[nodiscard]] unsigned MoveSelection(std::span<const ControllerView> view, unsigned selected,
+                                     bool down);
+
 // Saved controllers and those seen by a scan, as a numbered menu. A controller keeps its number
 // while it is listed, so that a key press cannot choose another one by accident.
 class ControllerList
@@ -79,7 +87,8 @@ class ControllerList
         std::string problem;        // With Bluetooth. Empty if there is none.
         std::string message;        // The result of the last key press, or empty.
         NextKey nextKey{NextKey::Toggles};
-        unsigned details{}; // The controller to show information about, or zero.
+        unsigned selected{}; // The controller that Enter uses, or zero.
+        unsigned details{};  // The controller to show information about, or zero.
         SearchState search{SearchState::Automatic};
         unsigned volume{}; // Of the sound for the headphone jacks.
         unsigned maximumVolume{};
