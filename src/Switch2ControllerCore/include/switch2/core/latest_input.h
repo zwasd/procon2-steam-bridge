@@ -25,6 +25,9 @@ class LatestInput
     // Nothing if there is no recent state, so that a lost connection cannot hold a button down.
     [[nodiscard]] std::optional<ControllerState> Get(Clock::time_point now) const;
 
+    // When the newest state arrived, however long ago.
+    [[nodiscard]] std::optional<Clock::time_point> ReceivedAt() const;
+
   private:
     mutable std::mutex mutex_;
     std::optional<ControllerState> state_;

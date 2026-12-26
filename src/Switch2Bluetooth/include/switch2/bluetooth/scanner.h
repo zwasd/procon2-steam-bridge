@@ -29,6 +29,8 @@ struct ScanOptions
     // true ends the scan after `settleTime`, which leaves time to notice other controllers.
     std::function<bool(const DiscoveredController&)> onAdvertisement;
     std::chrono::milliseconds settleTime{};
+    // Asked about every 10 ms on the calling thread, if set. Returning false ends the scan at once.
+    std::function<bool()> isNeeded;
 };
 
 // Listens for Switch 2 controllers without transmitting anything. Blocks until the scan ends or a

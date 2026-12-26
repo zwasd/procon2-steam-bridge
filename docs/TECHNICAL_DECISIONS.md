@@ -127,7 +127,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Reasoning: `usbip-win2` tells devices apart by address, port and bus ID (read in its source). SDL takes the serial
   number from the controller's memory, so two equal ones could be confused.
 - One scan serves all. It pauses while a controller connects, because we have only tried connecting without a scan.
-  It keeps running while others are in use, so that more can be added.
+  Since Decision J it also stops while a controller is in use, unless the user asks for it.
 - Security impact: every port accepts connections from this PC only. See "Saved controllers" in
   [SECURITY.md](SECURITY.md).
 - Unknown: how many controllers a Bluetooth adapter can handle, and whether scanning or a second controller slows
@@ -136,6 +136,20 @@ Status: Requires confirmation against the final driver package and current Micro
   connecting and connected, saved it, and showed its firmware and battery; Steam opened it. While the scan went
   on, input averaged about 246 reports per second (182 to 345), no lower than before.
   Not tried: two controllers at once, and disconnecting by number with a real controller.
+
+### Decision J: Pass on input at once, and search only when needed
+
+- Date: 2026-12-26
+- Problem: a new report waited up to 4 ms for the next regular one to the host, and the scan went on during play.
+- Selected: new input is sent to the host as soon as it arrives. Without any, the last state is still repeated every
+  4 ms. The scan runs until a controller connects, and while a chosen one is awaited. After that S starts it for up to
+  a minute.
+- Not used: a 7.5 ms Bluetooth interval, as in Pad2Link. It needs pairing, administrator rights and undocumented
+  registry values. The 15 ms interval remains the largest delay that we know of.
+- The information page shows the longest gap between reports, and the average delay inside this program. Neither
+  includes the delay over Bluetooth or in Steam.
+- Native mode is unchanged: its reports queue up, and must not be skipped.
+- Status: passes the automated checks. Not measured with a real controller yet.
 
 ## 4. Architecture alternatives
 

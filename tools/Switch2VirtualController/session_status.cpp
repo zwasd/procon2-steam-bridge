@@ -1,5 +1,6 @@
 #include "session_status.h"
 
+#include <algorithm>
 #include <chrono>
 #include <mutex>
 #include <print>
@@ -23,6 +24,8 @@ void SessionStatus::SetState(SessionState state)
         view_.firmware.clear();
         view_.batteryMillivolts = 0;
         view_.reportsPerSecond = 0;
+        view_.longestGap = {};
+        view_.averageDelay = {};
         reports_ = 0;
     }
 }
@@ -46,16 +49,37 @@ void SessionStatus::CountReport(unsigned batteryMillivolts, Clock::time_point no
     view_.batteryMillivolts = batteryMillivolts;
     if (reports_ == 0)
     {
-        countingSince_ = now;
+        StartCounting(now);
+        lastReport_ = now;
     }
+    longestGap_ = std::max(longestGap_, now - lastReport_);
+    lastReport_ = now;
     // Counts the gaps between reports, so the first one adds nothing.
     if (const auto elapsed = now - countingSince_; elapsed >= 1s)
     {
         view_.reportsPerSecond = static_cast<unsigned>(reports_ * 1s / elapsed);
+        view_.longestGap = std::chrono::duration_cast<std::chrono::microseconds>(longestGap_);
+        view_.averageDelay = std::chrono::duration_cast<std::chrono::microseconds>(
+            delays_ > 0 ? totalDelay_ / delays_ : 0s);
         reports_ = 0;
-        countingSince_ = now;
+        StartCounting(now);
     }
     ++reports_;
+}
+
+void SessionStatus::StartCounting(Clock::time_point now)
+{
+    countingSince_ = now;
+    longestGap_ = {};
+    totalDelay_ = {};
+    delays_ = 0;
+}
+
+void SessionStatus::CountDelay(Clock::duration delay)
+{
+    const std::scoped_lock lock(mutex_);
+    totalDelay_ += delay;
+    ++delays_;
 }
 
 void SessionStatus::Inform(std::string_view message) const

@@ -27,6 +27,9 @@ struct SessionView
     std::string firmware; // Empty if unknown.
     unsigned batteryMillivolts{};
     unsigned reportsPerSecond{};
+    // Measured over the last second. Zero if unknown.
+    std::chrono::microseconds longestGap{};   // Between two reports from the controller.
+    std::chrono::microseconds averageDelay{}; // From the controller's report to ours.
 };
 
 // What one controller is doing. The threads that serve it write this, and the menu shows it.
@@ -46,6 +49,9 @@ class SessionStatus
     // Call this for every input report.
     void CountReport(unsigned batteryMillivolts, Clock::time_point now);
 
+    // Call this whenever new input was passed on, with how long it had waited.
+    void CountDelay(Clock::duration delay);
+
     // The menu leaves this out.
     void Inform(std::string_view message) const;
     void Warn(std::string_view problem);
@@ -56,6 +62,7 @@ class SessionStatus
 
   private:
     void Keep(std::string_view problem);
+    void StartCounting(Clock::time_point now);
 
     bool print_{};
     mutable std::mutex mutex_;
@@ -63,6 +70,10 @@ class SessionStatus
     // For the reports in the current second.
     unsigned reports_{};
     Clock::time_point countingSince_;
+    Clock::time_point lastReport_;
+    Clock::duration longestGap_{};
+    Clock::duration totalDelay_{};
+    unsigned delays_{};
 };
 
 } // namespace switch2::emulation

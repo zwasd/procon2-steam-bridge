@@ -3,6 +3,7 @@
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 
@@ -12,6 +13,8 @@ namespace switch2::emulation
 {
 namespace
 {
+
+constexpr WantedControllers::Clock::time_point kStart{std::chrono::seconds{10}};
 
 bluetooth::DiscoveredController MakeController(std::uint64_t address)
 {
@@ -39,14 +42,49 @@ TEST(WantedControllersTest, PausesTheScanWhileOneConnects)
 {
     WantedControllers wanted;
     EXPECT_FALSE(wanted.Find(0x10).has_value());
-    EXPECT_FALSE(wanted.IsConnecting());
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
     EXPECT_TRUE(wanted.Report(MakeController(0x10)));
-    EXPECT_TRUE(wanted.IsConnecting());
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
     EXPECT_FALSE(wanted.Report(MakeController(0x10))); // Only once for each attempt.
 
     wanted.Release(0x10);
-    EXPECT_FALSE(wanted.IsConnecting());
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
     EXPECT_FALSE(wanted.Find(0x10).has_value()); // The next attempt needs a new sighting.
+}
+
+TEST(WantedControllersTest, StopsSearchingOnceAControllerIsConnected)
+{
+    WantedControllers wanted;
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
+    wanted.ToggleSearch(kStart); // It already searches.
+    wanted.SetConnected(0x10);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+
+    // Another one was picked, or lost its connection.
+    EXPECT_FALSE(wanted.Find(0x20).has_value());
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
+    wanted.Release(0x20);
+    EXPECT_FALSE(wanted.NeedsScan(kStart));
+
+    wanted.Release(0x10);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
+}
+
+TEST(WantedControllersTest, SearchesForMoreOnlyWhenAsked)
+{
+    WantedControllers wanted;
+    wanted.SetConnected(0x10);
+    wanted.ToggleSearch(kStart);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Requested);
+    EXPECT_TRUE(wanted.NeedsScan(kStart));
+    wanted.ToggleSearch(kStart);
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
+
+    wanted.ToggleSearch(kStart);
+    EXPECT_EQ(wanted.Search(kStart + WantedControllers::kSearchTime), SearchState::Off);
+    wanted.SetConnected(0x20); // It found what the user wanted.
+    EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
 }
 
 TEST(WantedControllersTest, WaitsUntilTheControllerIsReady)
