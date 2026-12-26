@@ -72,6 +72,28 @@ Requirements:
 - Fuzz every parser of untrusted data.
 - Use safe memory ownership.
 
+### Bluetooth pairing risks
+
+Assessed on 2026-12-26 from our code and published research. Pairing has not been tried on a controller.
+
+Already true without pairing:
+- The link is not encrypted. Someone nearby with the right equipment can record buttons and motion.
+- Addresses can be faked. While the program waits for a controller, someone nearby could pose as the chosen one
+  and send input. It reaches Windows only as a gamepad, but Steam's desktop layout can turn that into mouse
+  and keyboard input. Close the program when not playing, and consider turning that layout off.
+
+Added by pairing:
+- The controller forgets its console until it is paired there again.
+- When it reconnects, it broadcasts this PC's Bluetooth address, which could help someone recognise the PC.
+- The key can be recorded. Half of it appears to be the same in every controller, and the other half is sent
+  unencrypted. So pairing does not prove that a controller is genuine. We neither use nor keep the key.
+
+Rules:
+- Never read a stored pairing key over Bluetooth. A console may still use it.
+- Never pair without `--replace-console` or an equally clear request from the user.
+- Do not write keys to the Windows Bluetooth registry to encrypt the link. That needs administrator rights and
+  undocumented settings, and the key could still have been recorded during pairing.
+
 ## 5. IPC and IOCTL security
 
 - Restrict device access.

@@ -54,7 +54,8 @@ class ControllerCommands
     [[nodiscard]] std::expected<std::vector<std::uint64_t>, BluetoothError> ReadPairedHosts() const;
     // Stores `hostAddress` in the controller, REPLACING the console it is paired with. Call this
     // only when the user has asked for exactly that. It checks the controller's answers first and
-    // stores nothing if they are wrong.
+    // stores nothing if they are wrong. If the reply to the last command is lost, the error says
+    // that the pairing may have been stored.
     [[nodiscard]] std::expected<void, BluetoothError> PairWith(std::uint64_t hostAddress) const;
 
   private:

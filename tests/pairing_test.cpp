@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <initializer_list>
 #include <iterator>
 #include <vector>
@@ -100,26 +99,57 @@ TEST(PairingTest, FindsAnAnswerOnlyAfterTheHeader)
     EXPECT_FALSE(HasControllerKey(reply));
 }
 
-std::vector<std::byte> HostsReply(unsigned count)
+// The keys are at 0x1FA01A to 0x1FA029 and 0x1FA042 to 0x1FA051. The reads end at 0x1FA00D and
+// 0x1FA035.
+TEST(PairingTest, NeverAsksForASecretKey)
 {
-    auto reply = Bytes({0x02, 0x01, 0x01, 0x01, 0x10, 0x78, 0, 0, 0x40, 0, 0, 0, 0, 0xA0, 0x1F, 0});
-    reply.resize(16 + 0x40);
-    reply.at(16) = static_cast<std::byte>(count);
-    std::ranges::copy(Bytes({1, 2, 3, 4, 5, 6}), reply.begin() + 16 + 0x08);
-    std::ranges::copy(Bytes({1, 2, 3, 4, 5, 5}), reply.begin() + 16 + 0x30);
-    return reply;
+    EXPECT_TRUE(std::ranges::equal(MakeReadFirstHost(), Bytes({0x02, 0x91, 1, 4, 0, 8, 0, 0, 0x0E,
+                                                               0x7E, 0, 0, 0x00, 0xA0, 0x1F, 0})));
+    EXPECT_TRUE(std::ranges::equal(MakeReadSecondHost(), Bytes({0x02, 0x91, 1, 4, 0, 8, 0, 0, 0x06,
+                                                                0x7E, 0, 0, 0x30, 0xA0, 0x1F, 0})));
 }
 
-TEST(PairingTest, ReadsPairedHosts)
+std::vector<std::byte> FirstHostReply(unsigned count)
 {
-    using Hosts = std::vector<std::uint64_t>;
-    EXPECT_EQ(ParsePairedHostsReply(HostsReply(0)), Hosts{});
-    EXPECT_EQ(ParsePairedHostsReply(HostsReply(0xFF)), Hosts{});
-    EXPECT_EQ(ParsePairedHostsReply(HostsReply(1)), Hosts{0x010203040506});
-    EXPECT_EQ(ParsePairedHostsReply(HostsReply(2)), (Hosts{0x010203040506, 0x010203040505}));
+    return Bytes({0x02, 0x01,  0x01, 0x04, 0x10, 0x78, 0, 0, 0x0E, 0, 0, 0, 0x00, 0xA0, 0x1F,
+                  0,    count, 0,    0,    0,    0,    0, 0, 0,    1, 2, 3, 4,    5,    6});
+}
 
-    EXPECT_FALSE(ParsePairedHostsReply(HostsReply(3)).has_value());
-    EXPECT_FALSE(ParsePairedHostsReply({}).has_value());
+TEST(PairingTest, ReadsTheFirstHost)
+{
+    for (const unsigned none : {0x00U, 0xFFU})
+    {
+        const auto host = ParseFirstHostReply(FirstHostReply(none));
+        ASSERT_TRUE(host.has_value());
+        EXPECT_EQ(host->count, 0U);
+        EXPECT_EQ(host->address, 0U);
+    }
+    for (const unsigned count : {1U, 2U})
+    {
+        const auto host = ParseFirstHostReply(FirstHostReply(count));
+        ASSERT_TRUE(host.has_value());
+        EXPECT_EQ(host->count, count);
+        EXPECT_EQ(host->address, 0x010203040506U);
+    }
+    EXPECT_FALSE(ParseFirstHostReply(FirstHostReply(3)).has_value());
+    EXPECT_FALSE(ParseFirstHostReply({}).has_value());
+
+    auto truncated = FirstHostReply(1);
+    truncated.pop_back();
+    EXPECT_FALSE(ParseFirstHostReply(truncated).has_value());
+    auto wrongLength = FirstHostReply(1);
+    wrongLength.at(8) = std::byte{0x40};
+    EXPECT_FALSE(ParseFirstHostReply(wrongLength).has_value());
+}
+
+TEST(PairingTest, ReadsTheSecondHost)
+{
+    auto reply = Bytes({0x02, 0x01, 0x01, 0x04, 0x10, 0x78, 0, 0, 0x06, 0, 0,
+                        0,    0x30, 0xA0, 0x1F, 0,    1,    2, 3, 4,    5, 5});
+    EXPECT_EQ(ParseSecondHostReply(reply), 0x010203040505U);
+    EXPECT_FALSE(ParseSecondHostReply(FirstHostReply(2)).has_value());
+    reply.pop_back();
+    EXPECT_FALSE(ParseSecondHostReply(reply).has_value());
 }
 
 } // namespace

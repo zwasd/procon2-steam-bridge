@@ -12,6 +12,7 @@
 #include <expected>
 #include <iterator>
 #include <span>
+#include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -104,6 +105,49 @@ TEST(ControllerCommandsTest, NeverStoresAPairingAfterAWrongAnswer)
     FakeController unproven{.provesKey = false};
     EXPECT_FALSE(unproven.Commands().PairWith(1).has_value());
     EXPECT_FALSE(unproven.WasFinished());
+}
+
+std::string DetailWhenFinishFails(BluetoothErrorCode code)
+{
+    FakeController controller;
+    const ControllerCommands commands([&](std::span<const std::byte> command) {
+        return command[kSubcommand] == kFinish ? std::expected<Bytes, BluetoothError>(Failure(code))
+                                               : controller.Reply(command);
+    });
+    const auto paired = commands.PairWith(1);
+    EXPECT_FALSE(paired.has_value());
+    return paired ? std::string{} : paired.error().detail;
+}
+
+TEST(ControllerCommandsTest, SaysWhenThePairingMayHaveBeenStored)
+{
+    EXPECT_TRUE(DetailWhenFinishFails(BluetoothErrorCode::Timeout).contains("may or may not"));
+    EXPECT_EQ(DetailWhenFinishFails(BluetoothErrorCode::CommandRejected), "test");
+}
+
+// Answers reads of the paired hosts. The last byte of each address is its position.
+std::vector<std::uint64_t> HostsWhenThereAre(std::uint8_t count, int expectedReads)
+{
+    int reads = 0;
+    const ControllerCommands commands([&](std::span<const std::byte> command) {
+        ++reads;
+        Bytes reply(command.begin(), command.end());
+        reply.resize(command.size() + std::to_integer<std::size_t>(command[8]));
+        reply.at(command.size()) = reads == 1 ? std::byte{count} : std::byte{};
+        reply.back() = static_cast<std::byte>(reads);
+        return std::expected<Bytes, BluetoothError>(reply);
+    });
+    const auto hosts = commands.ReadPairedHosts();
+    EXPECT_TRUE(hosts.has_value());
+    EXPECT_EQ(reads, expectedReads);
+    return hosts.value_or(std::vector<std::uint64_t>{});
+}
+
+TEST(ControllerCommandsTest, ReadsOnlyTheHostsThatExist)
+{
+    EXPECT_EQ(HostsWhenThereAre(0, 1), (std::vector<std::uint64_t>{}));
+    EXPECT_EQ(HostsWhenThereAre(1, 1), (std::vector<std::uint64_t>{1}));
+    EXPECT_EQ(HostsWhenThereAre(2, 2), (std::vector<std::uint64_t>{1, 2}));
 }
 
 TEST(ControllerCommandsTest, EnablesMotionOnlyIfTheFirstCommandIsAccepted)

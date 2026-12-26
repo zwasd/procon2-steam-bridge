@@ -16,7 +16,6 @@
 #include <expected>
 #include <format>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace switch2::bluetooth
@@ -126,19 +125,41 @@ std::expected<protocol::ControllerData, BluetoothError> ControllerCommands::Read
 std::expected<std::vector<std::uint64_t>, BluetoothError> ControllerCommands::ReadPairedHosts()
     const
 {
-    const auto reply = send_(protocol::MakeReadPairedHosts());
-    if (!reply)
-    {
-        return std::unexpected(reply.error());
-    }
-    auto hosts = protocol::ParsePairedHostsReply(*reply);
-    if (!hosts)
-    {
-        // The reply is not shown, because it holds a secret key.
+    // Replies are not shown, in case the controller sends more than we asked for.
+    const auto unknownForm = [] {
         return std::unexpected(BluetoothError{.code = BluetoothErrorCode::ProtocolError,
                                               .detail = "the pairing data has an unknown form"});
+    };
+    const auto firstReply = send_(protocol::MakeReadFirstHost());
+    if (!firstReply)
+    {
+        return std::unexpected(firstReply.error());
     }
-    return std::move(*hosts);
+    const auto first = protocol::ParseFirstHostReply(*firstReply);
+    if (!first)
+    {
+        return unknownForm();
+    }
+    std::vector<std::uint64_t> hosts;
+    if (first->count > 0)
+    {
+        hosts.push_back(first->address);
+    }
+    if (first->count > 1)
+    {
+        const auto secondReply = send_(protocol::MakeReadSecondHost());
+        if (!secondReply)
+        {
+            return std::unexpected(secondReply.error());
+        }
+        const auto second = protocol::ParseSecondHostReply(*secondReply);
+        if (!second)
+        {
+            return unknownForm();
+        }
+        hosts.push_back(*second);
+    }
+    return hosts;
 }
 
 std::expected<void, BluetoothError> ControllerCommands::PairWith(std::uint64_t hostAddress) const
@@ -186,7 +207,16 @@ std::expected<void, BluetoothError> ControllerCommands::PairWith(std::uint64_t h
     {
         return wrongAnswer("the controller did not confirm the key");
     }
-    return send_(protocol::MakeFinishPairing()).transform([](const auto& /*reply*/) {});
+    return send_(protocol::MakeFinishPairing())
+        .transform([](const auto& /*reply*/) {})
+        .transform_error([](BluetoothError error) {
+            // Without a reply, the controller may still have received the command.
+            if (error.code != BluetoothErrorCode::CommandRejected)
+            {
+                error.detail += "; the pairing may or may not have been stored";
+            }
+            return error;
+        });
 }
 
 std::expected<void, BluetoothError> ControllerCommands::SetPlayerLights(std::uint8_t lights) const

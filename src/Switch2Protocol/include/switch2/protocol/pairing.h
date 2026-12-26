@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace switch2::protocol
 {
@@ -42,10 +41,19 @@ struct ChallengeInput
 [[nodiscard]] ChallengeInput MakeChallengeInput(const PairingKey& hostKey,
                                                 const PairingKey& challenge);
 
-// Reads which hosts the controller knows. The reply also holds a secret key: never log it.
-[[nodiscard]] ReadCommand MakeReadPairedHosts();
-// Empty if it knows none. Nothing if the reply is malformed. A console stores two addresses.
-[[nodiscard]] std::optional<std::vector<std::uint64_t>> ParsePairedHostsReply(
-    std::span<const std::byte> reply);
+// These read which hosts the controller knows. The secret keys are stored next to the addresses,
+// and the link is not encrypted, so neither command asks for a key.
+[[nodiscard]] ReadCommand MakeReadFirstHost();
+// Only useful if there are two. A console stores two addresses.
+[[nodiscard]] ReadCommand MakeReadSecondHost();
+
+struct FirstHost
+{
+    std::size_t count{};     // How many hosts there are, at most two.
+    std::uint64_t address{}; // Zero if there are none.
+};
+// Nothing if the reply is malformed.
+[[nodiscard]] std::optional<FirstHost> ParseFirstHostReply(std::span<const std::byte> reply);
+[[nodiscard]] std::optional<std::uint64_t> ParseSecondHostReply(std::span<const std::byte> reply);
 
 } // namespace switch2::protocol
