@@ -23,7 +23,7 @@ Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](
 3. Press the number next to your controller. A moving mark means that it is waiting or connecting, and a green dot
    that it is connected. It then appears in Steam.
 4. To add another controller, press S to search again, then repeat steps 2 and 3. The search stops once a controller
-   is connected, because it could slow the input. Several at once are not tested yet.
+   is connected. Several at once are not tested yet.
 5. Press Q when you stop playing.
 
 The program remembers controllers that were connected. Next time, press the number, then hold the sync button. Press I

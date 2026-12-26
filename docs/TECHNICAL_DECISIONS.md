@@ -135,7 +135,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Status: passes the automated checks. With one real controller on 2026-12-26, the page showed it waiting,
   connecting and connected, saved it, and showed its firmware and battery; Steam opened it. While the scan went
   on, input averaged about 246 reports per second (182 to 345), no lower than before.
-  Not tried: two controllers at once, and disconnecting by number with a real controller.
+  Disconnecting by number worked later that day. Not tried: two controllers at once.
 
 ### Decision J: Pass on input at once, and search only when needed
 
@@ -149,7 +149,12 @@ Status: Requires confirmation against the final driver package and current Micro
 - The information page shows the longest gap between reports, and the average delay inside this program. Neither
   includes the delay over Bluetooth or in Steam.
 - Native mode is unchanged: its reports queue up, and must not be skipped.
-- Status: passes the automated checks. Not measured with a real controller yet.
+- Measured on 2026-12-26 with one real controller, for about 15 s in each case: the average delay inside this program
+  fell from 1.3 ms to 0.2 ms at about 300 reports per second, and from 2.1 ms to 0.2 ms at about 70.
+- Searching made no clear difference: 256 reports per second with it and 273 without, and longest gaps near 25 ms in
+  both. So stopping it is a matter of taste, not a proven gain.
+- Unknown: why the report rate sometimes drops to about 70 per second. It happened with the old and the new version.
+- Status: passes the automated checks. The user confirmed buttons, sticks and rumble in Steam.
 
 ## 4. Architecture alternatives
 

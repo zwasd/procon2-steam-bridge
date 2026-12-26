@@ -31,7 +31,8 @@ We use its facts, not its text or code, because we found no licence for it.
   `ThroughputOptimized`, requests exactly 15 ms.
 - Observed (2026-12-25): input is not limited to one report per interval. Report 0x05 averaged 226 to
   301 per second while Windows gave the interval as 15 ms.
-- Unknown: why the rate varies; it fell to about 100 per second in the last 35 s of one capture.
+- Unknown: why the rate varies; it fell to about 100 per second in the last 35 s of one capture. On
+  2026-12-26 it changed suddenly from about 300 to 70, which is close to one report per 15 ms interval.
 
 ## Advertisement
 

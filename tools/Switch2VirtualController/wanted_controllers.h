@@ -14,7 +14,7 @@ namespace switch2::emulation
 
 enum class SearchState : std::uint8_t
 {
-    Off,       // A controller is connected, and searching could slow its input.
+    Off,       // A controller is connected, and nobody asked for more.
     Automatic, // None is connected, or a session waits for one.
     Requested, // By the user, while another is connected.
 };

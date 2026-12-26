@@ -266,7 +266,7 @@ std::string ControllerList::Format(const Surroundings& surroundings, Clock::time
     }
     else if (surroundings.search == SearchState::Off)
     {
-        text += "\nNot searching, to keep input fast. To add a controller, press S.\n";
+        text += "\nNot searching. To add a controller, press S.\n";
     }
     else
     {
