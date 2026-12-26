@@ -4,7 +4,7 @@
 #include "switch2/sessions/controller_input.h"
 #include "switch2/sessions/network.h"
 #include "switch2/sessions/server.h"
-#include "switch2/sessions/server_options.h"
+#include "switch2/sessions/session_settings.h"
 #include "switch2/sessions/session_status.h"
 
 #include <cstdint>
@@ -27,16 +27,12 @@ std::expected<std::unique_ptr<ControllerSession>, std::string> ControllerSession
     {
         return std::unexpected(listener.error());
     }
-    const Options options{.port = port,
-                          .bluetooth = true,
-                          .attach = true,
-                          .device =
-                              common::DeviceSelector{.address = address, .lastByteOnly = false},
-                          .quiet = true,
-                          .number = number};
+    SessionSettings settings{
+        .port = port, .number = number, .attach = true, .quiet = true, .bluetooth = true};
     // The constructor is private, which std::make_unique cannot use.
     return std::unique_ptr<ControllerSession>(
-        new ControllerSession(options, std::move(*listener), std::move(source)));
+        new ControllerSession(std::move(settings), {.address = address, .lastByteOnly = false},
+                              std::move(*listener), std::move(source)));
 }
 
 template <typename Work> std::jthread ControllerSession::Launch(Work work)
@@ -59,15 +55,14 @@ template <typename Work> std::jthread ControllerSession::Launch(Work work)
     });
 }
 
-ControllerSession::ControllerSession(const Options& options, Socket listener,
-                                     ControllerSource source)
-    : options_(options), listener_(std::move(listener)),
+ControllerSession::ControllerSession(SessionSettings settings, common::DeviceSelector device,
+                                     Socket listener, ControllerSource source)
+    : settings_(std::move(settings)), device_(device), listener_(std::move(listener)),
       bluetooth_(Launch([this, source = std::move(source)] {
-          return RunControllerInput(stop_.get_token(), options_.device, options_.mode, link_,
-                                    source);
+          return RunControllerInput(stop_.get_token(), device_, settings_.mode, link_, source);
       })),
       server_(
-          Launch([this] { return ServeClients(listener_, options_, *link_, stop_.get_token()); }))
+          Launch([this] { return ServeClients(listener_, settings_, *link_, stop_.get_token()); }))
 {
 }
 

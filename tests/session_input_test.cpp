@@ -6,8 +6,8 @@
 #include "switch2/protocol/rumble.h"
 #include "switch2/sessions/controller_link.h"
 #include "switch2/sessions/host_requests.h"
-#include "switch2/sessions/server_options.h"
 #include "switch2/sessions/session_input.h"
+#include "switch2/sessions/session_settings.h"
 
 #include <chrono>
 #include <cstddef>
@@ -43,11 +43,11 @@ struct Session
     }
 
     // The next report, or an empty one if the host should wait.
-    std::vector<std::byte> Report(const Options& options,
+    std::vector<std::byte> Report(const SessionSettings& settings,
                                   std::chrono::steady_clock::time_point now = kStart)
     {
         EXPECT_TRUE(started);
-        return PrepareReport(controller, options, link, kStart, now)
+        return PrepareReport(controller, settings, link, kStart, now)
                    ? controller.NextInputReport().value_or(std::vector<std::byte>{})
                    : std::vector<std::byte>{};
     }
@@ -57,54 +57,59 @@ struct Session
     bool started{};
 };
 
-TEST(SessionInputTest, DemoPressesAndReleases)
+TEST(SessionInputTest, DemoGetsTheTimeSinceTheHostConnected)
 {
     Session session;
-    const Options demo{.demo = true};
-    EXPECT_NE(session.Report(demo, kStart).at(kFirstButtons), std::byte{});
-    EXPECT_EQ(session.Report(demo, kStart + 300ms).at(kFirstButtons), std::byte{});
+    const SessionSettings demo{.demo = [](std::chrono::steady_clock::duration elapsed) {
+        core::ControllerState state;
+        state.input.buttons =
+            elapsed == 300ms ? static_cast<std::uint32_t>(protocol::Button::B) : 0U;
+        return state;
+    }};
+    EXPECT_EQ(session.Report(demo, kStart).at(kFirstButtons), std::byte{});
+    EXPECT_EQ(session.Report(demo, kStart + 300ms).at(kFirstButtons), std::byte{0x01});
 }
 
 TEST(SessionInputTest, RebuiltInputReleasesButtonsWhenTheControllerGoesQuiet)
 {
     Session session;
-    const Options options{.bluetooth = true};
+    const SessionSettings settings{.bluetooth = true};
     core::ControllerState state;
     state.input.buttons = static_cast<std::uint32_t>(protocol::Button::B);
     session.link.input.Update(state, kStart);
 
-    EXPECT_EQ(session.Report(options).at(kFirstButtons), std::byte{0x01});
-    EXPECT_EQ(session.Report(options, kStart + 1s).at(kFirstButtons), std::byte{});
+    EXPECT_EQ(session.Report(settings).at(kFirstButtons), std::byte{0x01});
+    EXPECT_EQ(session.Report(settings, kStart + 1s).at(kFirstButtons), std::byte{});
 }
 
 TEST(SessionInputTest, NativeInputWaitsBetweenReportsAndRestsAfterSilence)
 {
     Session session;
-    const Options options{.bluetooth = true, .mode = InputMode::Native};
+    const SessionSettings settings{.bluetooth = true, .mode = InputMode::Native};
     session.link.reports.Push(
         {.kind = InputReportKind::ProController, .body = std::vector(63, std::byte{0x5A})}, kStart);
 
-    EXPECT_EQ(session.Report(options).at(kFirstButtons), std::byte{0x5A});
-    EXPECT_TRUE(session.Report(options, kStart + 10ms).empty());
-    EXPECT_EQ(session.Report(options, kStart + 1s).at(kFirstButtons), std::byte{});
+    EXPECT_EQ(session.Report(settings).at(kFirstButtons), std::byte{0x5A});
+    EXPECT_TRUE(session.Report(settings, kStart + 10ms).empty());
+    EXPECT_EQ(session.Report(settings, kStart + 1s).at(kFirstButtons), std::byte{});
 }
 
 TEST(SessionInputTest, ControllerIsConnectedOnlyWhileItSendsInput)
 {
     ControllerLink link;
-    const Options rebuilt{.bluetooth = true};
+    const SessionSettings rebuilt{.bluetooth = true};
     EXPECT_FALSE(IsControllerConnected(rebuilt, link, kStart));
     link.input.Update({}, kStart);
     EXPECT_TRUE(IsControllerConnected(rebuilt, link, kStart));
     EXPECT_FALSE(IsControllerConnected(rebuilt, link, kStart + 1s));
 
-    EXPECT_TRUE(IsControllerConnected(Options{.demo = true}, link, kStart + 1s));
+    EXPECT_TRUE(IsControllerConnected(SessionSettings{}, link, kStart + 1s));
 }
 
 TEST(SessionInputTest, NativeControllerIsConnectedOnlyOnceItsDataIsRead)
 {
     ControllerLink link;
-    const Options native{.bluetooth = true, .mode = InputMode::Native};
+    const SessionSettings native{.bluetooth = true, .mode = InputMode::Native};
     link.reports.Push({.kind = InputReportKind::ProController, .body = {}}, kStart);
     EXPECT_FALSE(IsControllerConnected(native, link, kStart));
     link.data = std::make_shared<const protocol::ControllerData>();

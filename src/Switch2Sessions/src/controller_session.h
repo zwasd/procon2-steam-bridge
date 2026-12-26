@@ -1,9 +1,10 @@
 #pragma once
 
+#include "switch2/common/selection.h"
 #include "switch2/sessions/controller_input.h"
 #include "switch2/sessions/controller_link.h"
 #include "switch2/sessions/network.h"
-#include "switch2/sessions/server_options.h"
+#include "switch2/sessions/session_settings.h"
 #include "switch2/sessions/session_status.h"
 
 #include <atomic>
@@ -44,11 +45,13 @@ class ControllerSession
     void SetVolume(unsigned volume);
 
   private:
-    ControllerSession(const Options& options, Socket listener, ControllerSource source);
+    ControllerSession(SessionSettings settings, common::DeviceSelector device, Socket listener,
+                      ControllerSource source);
     // Runs `work` on a new thread. When it ends, so does the rest.
     template <typename Work> std::jthread Launch(Work work);
 
-    Options options_;
+    SessionSettings settings_;
+    common::DeviceSelector device_;
     Socket listener_;
     std::stop_source stop_;
     std::shared_ptr<ControllerLink> link_{std::make_shared<ControllerLink>()};

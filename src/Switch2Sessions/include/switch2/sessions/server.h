@@ -2,7 +2,7 @@
 
 #include "switch2/sessions/controller_link.h"
 #include "switch2/sessions/network.h"
-#include "switch2/sessions/server_options.h"
+#include "switch2/sessions/session_settings.h"
 
 #include <expected>
 #include <stop_token>
@@ -12,9 +12,9 @@ namespace switch2::sessions
 {
 
 // Shows the virtual controller to one client after another, until a stop is requested. If the
-// options say so, attaches it to Windows while the real controller is connected.
+// settings say so, attaches it to Windows while the real controller is connected.
 [[nodiscard]] std::expected<void, std::string> ServeClients(const Socket& listener,
-                                                            const Options& options,
+                                                            const SessionSettings& settings,
                                                             ControllerLink& link,
                                                             const std::stop_token& stopToken);
 

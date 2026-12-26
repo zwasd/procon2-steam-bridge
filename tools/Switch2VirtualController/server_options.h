@@ -1,20 +1,16 @@
 #pragma once
 
 #include "switch2/common/selection.h"
-#include "switch2/sessions/controller_link.h"
+#include "switch2/sessions/session_settings.h"
 
-#include <cstdint>
 #include <expected>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 
-namespace switch2::sessions
+namespace switch2::cli
 {
-
-// Port 3240 is the usual one, but usbipd-win may already be using it.
-inline constexpr std::uint16_t kDefaultPort = 3241;
 
 inline constexpr std::string_view kUsage =
     R"(Switch2VirtualController: a virtual Switch 2 Pro Controller for USB/IP clients
@@ -53,20 +49,14 @@ Press Ctrl+C to stop.
 
 struct Options
 {
-    std::uint16_t port{kDefaultPort};
-    bool demo{};
-    bool bluetooth{};
-    bool attach{};
-    bool sound{};
-    InputMode mode{InputMode::Rebuilt};
+    sessions::SessionSettings session;
     std::optional<common::DeviceSelector> device;
+    bool sound{};
     bool help{};
-    bool quiet{};       // The tray shows what happens, so print nothing.
-    unsigned number{1}; // Gives each controller its own serial number.
 };
 
 // `arguments` excludes the program name. The error is a message for the user.
 [[nodiscard]] std::expected<Options, std::string> ParseOptions(
     std::span<const std::string_view> arguments);
 
-} // namespace switch2::sessions
+} // namespace switch2::cli
