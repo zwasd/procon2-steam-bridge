@@ -31,10 +31,43 @@ bool WantedControllers::Report(const bluetooth::DiscoveredController& controller
     return true;
 }
 
-bool WantedControllers::IsConnecting() const
+bool WantedControllers::NeedsScan(Clock::time_point now) const
 {
     const std::scoped_lock lock(mutex_);
-    return std::ranges::any_of(wanted_, [](const auto& entry) { return entry.second.has_value(); });
+    const bool isConnecting =
+        std::ranges::any_of(wanted_, [](const auto& entry) { return entry.second.has_value(); });
+    return !isConnecting && SearchLocked(now) != SearchState::Off;
+}
+
+void WantedControllers::ToggleSearch(Clock::time_point now)
+{
+    const std::scoped_lock lock(mutex_);
+    switch (SearchLocked(now))
+    {
+    case SearchState::Off:
+        searchEnd_ = now + kSearchTime;
+        break;
+    case SearchState::Requested:
+        searchEnd_.reset();
+        break;
+    case SearchState::Automatic:
+        break;
+    }
+}
+
+SearchState WantedControllers::Search(Clock::time_point now) const
+{
+    const std::scoped_lock lock(mutex_);
+    return SearchLocked(now);
+}
+
+SearchState WantedControllers::SearchLocked(Clock::time_point now) const
+{
+    if (connected_.empty() || !wanted_.empty())
+    {
+        return SearchState::Automatic;
+    }
+    return searchEnd_ && now < *searchEnd_ ? SearchState::Requested : SearchState::Off;
 }
 
 std::optional<bluetooth::DiscoveredController> WantedControllers::Find(std::uint64_t address)
@@ -43,10 +76,19 @@ std::optional<bluetooth::DiscoveredController> WantedControllers::Find(std::uint
     return wanted_[address];
 }
 
+void WantedControllers::SetConnected(std::uint64_t address)
+{
+    const std::scoped_lock lock(mutex_);
+    wanted_.erase(address);
+    connected_.insert(address);
+    searchEnd_.reset();
+}
+
 void WantedControllers::Release(std::uint64_t address)
 {
     const std::scoped_lock lock(mutex_);
     wanted_.erase(address);
+    connected_.erase(address);
 }
 
 } // namespace switch2::emulation

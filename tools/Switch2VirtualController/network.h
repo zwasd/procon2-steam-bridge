@@ -54,6 +54,30 @@ class Socket
     SOCKET handle_;
 };
 
+// Waits for a client and for a wake event at the same time. While this exists, only this may be
+// used to wait for the client.
+class ClientWait
+{
+  public:
+    // `wake` is a Windows event. If waiting for both is impossible, only the client wakes it.
+    ClientWait(const Socket& client, void* wake);
+    ~ClientWait();
+    ClientWait(const ClientWait&) = delete;
+    ClientWait& operator=(const ClientWait&) = delete;
+    ClientWait(ClientWait&&) = delete;
+    ClientWait& operator=(ClientWait&&) = delete;
+
+    // Returns early if the event is signalled. True if there is something to read, or the client
+    // has gone.
+    [[nodiscard]] bool Wait(std::chrono::milliseconds timeout) const;
+
+  private:
+    const Socket& client_;
+    void* wake_;
+    void* readable_;
+    bool ready_;
+};
+
 class Winsock
 {
   public:

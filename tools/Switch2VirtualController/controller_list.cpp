@@ -3,6 +3,7 @@
 #include "saved_controllers.h"
 #include "selection.h"
 #include "session_status.h"
+#include "wanted_controllers.h"
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <ratio>
 #include <span>
 #include <string>
 #include <string_view>
@@ -190,15 +192,19 @@ std::vector<SavedController> ControllerList::Saved() const
 }
 
 std::string ControllerList::FormatEntry(const Entry& entry, unsigned number,
-                                        std::uint64_t ownAddress, Clock::time_point now)
+                                        const Surroundings& surroundings, Clock::time_point now)
 {
     const bool isNearby = entry.seen && now - entry.lastSeen <= kReadyTime;
-    Appearance look{.colour = kGrey, .mark = kEmptyDot, .text = "not nearby"};
+    // Without a search it could be nearby, but nothing would have noticed.
+    const bool isSearching = surroundings.search != SearchState::Off;
+    Appearance look{
+        .colour = kGrey, .mark = kEmptyDot, .text = isSearching ? "not nearby" : "not connected"};
     if (entry.session)
     {
         look = Describe(*entry.session, now);
     }
-    else if (isNearby && tools::IsReadyToConnect(*entry.seen, std::nullopt, ownAddress))
+    else if (isNearby &&
+             tools::IsReadyToConnect(*entry.seen, std::nullopt, surroundings.ownAddress))
     {
         look = {.colour = kPlain, .mark = kEmptyDot, .text = "ready"};
     }
@@ -236,7 +242,7 @@ std::string ControllerList::Format(const Surroundings& surroundings, Clock::time
     {
         if (const auto& entry = entries_.at(number - 1); entry)
         {
-            text += FormatEntry(*entry, number, surroundings.ownAddress, now);
+            text += FormatEntry(*entry, number, surroundings, now);
             any = true;
         }
         else
@@ -249,8 +255,23 @@ std::string ControllerList::Format(const Surroundings& surroundings, Clock::time
         text +=
             std::format("  {}{} Looking for controllers...{}\n", kYellow, MovingMark(now), kPlain);
     }
-    text += full ? "\nThe list is full. Delete a controller to make room for another.\n"
-                 : "\nTo add a controller, hold its sync button until the lights sweep.\n";
+    if (surroundings.search == SearchState::Requested)
+    {
+        text += std::format("\n  {}{} Searching for more controllers...{}\n", kYellow,
+                            MovingMark(now), kPlain);
+    }
+    if (full)
+    {
+        text += "\nThe list is full. Delete a controller to make room for another.\n";
+    }
+    else if (surroundings.search == SearchState::Off)
+    {
+        text += "\nNot searching. To add a controller, press S.\n";
+    }
+    else
+    {
+        text += "\nTo add a controller, hold its sync button until the lights sweep.\n";
+    }
     if (!surroundings.message.empty())
     {
         text += std::format("{}{}.{}\n", kYellow, surroundings.message, kPlain);
@@ -262,7 +283,7 @@ std::string ControllerList::Format(const Surroundings& surroundings, Clock::time
             text += FormatDetails(*entry, number, now);
         }
     }
-    return text + FormatKeys(surroundings.nextKey, any);
+    return text + FormatKeys(surroundings, any);
 }
 
 std::string ControllerList::FormatDetails(const Entry& entry, unsigned number,
@@ -294,12 +315,23 @@ std::string ControllerList::FormatDetails(const Entry& entry, unsigned number,
     {
         text += std::format("  Input       {} reports per second\n", session.reportsPerSecond);
     }
+    if (session.longestGap > std::chrono::microseconds::zero())
+    {
+        text += std::format("  Longest gap {:.1f} ms\n",
+                            std::chrono::duration<double, std::milli>(session.longestGap).count());
+    }
+    if (session.averageDelay > std::chrono::microseconds::zero())
+    {
+        text +=
+            std::format("  App delay   {:.2f} ms\n",
+                        std::chrono::duration<double, std::milli>(session.averageDelay).count());
+    }
     return text + std::format("  In Steam    {}\n", session.attached ? "yes" : "not yet");
 }
 
-std::string ControllerList::FormatKeys(NextKey nextKey, bool any)
+std::string ControllerList::FormatKeys(const Surroundings& surroundings, bool any)
 {
-    switch (nextKey)
+    switch (surroundings.nextKey)
     {
     case NextKey::Deletes:
         return "\nDelete which number? Any other key cancels.\n";
@@ -308,8 +340,16 @@ std::string ControllerList::FormatKeys(NextKey nextKey, bool any)
     case NextKey::Toggles:
         break;
     }
-    return any ? "\nNumber: connect or disconnect   I: information   D: delete   Q: quit\n"
-               : "\nQ: quit\n";
+    if (!any)
+    {
+        return "\nQ: quit\n";
+    }
+    std::string text = "\nNumber: connect or disconnect   I: information   D: delete   ";
+    if (surroundings.search != SearchState::Automatic)
+    {
+        text += surroundings.search == SearchState::Off ? "S: search   " : "S: stop searching   ";
+    }
+    return text + "Q: quit\n";
 }
 
 } // namespace switch2::emulation

@@ -2,6 +2,7 @@
 
 #include "saved_controllers.h"
 #include "session_status.h"
+#include "wanted_controllers.h"
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/advertisement.h"
@@ -192,11 +193,31 @@ TEST(ControllerListTest, ShowsInformationAboutOneController)
                                    .attached = true,
                                    .firmware = "2.1.4",
                                    .batteryMillivolts = 3925,
-                                   .reportsPerSecond = 120});
+                                   .reportsPerSecond = 120,
+                                   .longestGap = 15250us,
+                                   .averageDelay = 125us});
     const auto text = list.Format({.details = 1}, kStart);
     EXPECT_THAT(text, HasSubstr("Firmware    2.1.4"));
     EXPECT_THAT(text, HasSubstr("Battery     3.9"));
     EXPECT_THAT(text, HasSubstr("120 reports per second"));
+    EXPECT_THAT(text, HasSubstr("Longest gap 15."));
+    EXPECT_THAT(text, HasSubstr("App delay   0.1"));
+}
+
+TEST(ControllerListTest, SaysWhetherItSearches)
+{
+    const ControllerList list(Saved{{.number = 1, .address = 0x10}});
+    EXPECT_THAT(list.Format({}, kStart), Not(HasSubstr("S: ")));
+
+    const auto off = list.Format({.search = SearchState::Off}, kStart);
+    EXPECT_THAT(off, HasSubstr("press S"));
+    EXPECT_THAT(off, HasSubstr("S: search"));
+    EXPECT_THAT(off, HasSubstr("not connected"));
+    EXPECT_THAT(off, Not(HasSubstr("not nearby")));
+
+    const auto requested = list.Format({.search = SearchState::Requested}, kStart);
+    EXPECT_THAT(requested, HasSubstr("Searching for more"));
+    EXPECT_THAT(requested, HasSubstr("S: stop searching"));
 }
 
 } // namespace

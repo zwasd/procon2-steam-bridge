@@ -161,6 +161,7 @@ std::expected<ScanResult, BluetoothError> ScanForControllers(ScanOptions options
 
         const auto deadline = std::chrono::steady_clock::now() + state->options.duration;
         while (!stopToken.stop_requested() && !IsFinished(*state) &&
+               (!state->options.isNeeded || state->options.isNeeded()) &&
                std::chrono::steady_clock::now() < deadline &&
                watcher.Status() != wda::BluetoothLEAdvertisementWatcherStatus::Aborted)
         {

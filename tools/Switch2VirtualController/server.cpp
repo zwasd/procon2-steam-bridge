@@ -3,6 +3,7 @@
 #include "attach_schedule.h"
 #include "controller_link.h"
 #include "network.h"
+#include "report_schedule.h"
 #include "server_options.h"
 #include "session_input.h"
 #include "usbip_client.h"
@@ -13,9 +14,9 @@
 
 #include <timeapi.h>
 
-#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <expected>
 #include <optional>
 #include <span>
@@ -23,6 +24,7 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace switch2::emulation
 {
@@ -32,8 +34,6 @@ namespace
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 
-// How often the published descriptors let the host ask for input.
-constexpr auto kReportInterval = 4ms;
 // A client that connects but never attaches would keep others out.
 constexpr auto kAttachTimeout = 2s;
 
@@ -66,6 +66,45 @@ bool AnswerClient(const Socket& client, UsbipSession& session)
     return !received.empty() && client.SendAll(session.Receive(received));
 }
 
+// When the newest input arrived. Nothing if that does not matter, because native reports queue up
+// and the demo changes all the time.
+std::optional<Clock::time_point> NewestInput(const Options& options, const ControllerLink& link)
+{
+    const bool rebuilds = options.bluetooth && options.mode == InputMode::Rebuilt && !options.demo;
+    return rebuilds ? link.input.ReceivedAt() : std::nullopt;
+}
+
+// Sends an input report if one is due. False once the client has left.
+bool SendReport(const Socket& client, UsbipSession& session, const Options& options,
+                ControllerLink& link, ReportSchedule& schedule)
+{
+    // Asked before the input itself. If more arrives in between, it is only sent again.
+    const auto newest = NewestInput(options, link);
+    if (!schedule.IsDue(newest, Clock::now()))
+    {
+        return true;
+    }
+    std::vector<std::byte> report;
+    if (PrepareReport(session.Controller(), options, link, schedule.Start(), Clock::now()))
+    {
+        report = session.Tick();
+    }
+    if (report.empty())
+    {
+        schedule.NotSent(Clock::now());
+        return true;
+    }
+    if (!client.SendAll(report))
+    {
+        return false;
+    }
+    if (const auto delay = schedule.Sent(newest, Clock::now()); delay)
+    {
+        link.status.CountDelay(*delay);
+    }
+    return true;
+}
+
 // Shows the virtual controller to one client, until it leaves or a stop is requested. If this
 // program attached it, also ends once `schedule` says that the real controller is gone.
 void Serve(const Socket& client, const Options& options, ControllerLink& link,
@@ -83,16 +122,13 @@ void Serve(const Socket& client, const Options& options, ControllerLink& link,
     }
     bool announced = false;
     const auto start = Clock::now();
-    auto nextReport = start;
+    ReportSchedule reports(start);
+    const ClientWait clientWait(client, link.inputArrived.Handle());
     while (!stopToken.stop_requested() && !session.IsFinished())
     {
-        const auto wait = std::chrono::ceil<std::chrono::milliseconds>(nextReport - Clock::now());
-        if (client.WaitForInput(std::clamp<std::chrono::milliseconds>(wait, 0ms, kReportInterval)))
+        if (clientWait.Wait(reports.WaitTime(Clock::now())) && !AnswerClient(client, session))
         {
-            if (!AnswerClient(client, session))
-            {
-                break;
-            }
+            break;
         }
         const auto now = Clock::now();
         CopyRequests(session.Controller(), link, now);
@@ -102,15 +138,9 @@ void Serve(const Socket& client, const Options& options, ControllerLink& link,
         {
             break;
         }
-        if (Clock::now() >= nextReport)
+        if (!SendReport(client, session, options, link, reports))
         {
-            if (PrepareReport(session.Controller(), options, link, start, Clock::now()) &&
-                !client.SendAll(session.Tick()))
-            {
-                break;
-            }
-            // After a delay, carry on from now instead of sending a burst.
-            nextReport = std::max(nextReport + kReportInterval, Clock::now());
+            break;
         }
         if (!announced && session.IsAttached())
         {

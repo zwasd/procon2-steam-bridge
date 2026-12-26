@@ -8,8 +8,8 @@ it to Steam through `usbip-win2`.
 
 - Done: Steam support for buttons, sticks, motion and rumble; reconnection with the sync button; the menu, tried
   with a real controller.
-- Written: several controllers at once (tried with one only), a list of saved controllers, and
-  battery and firmware information, all on one page.
+- Done, tried with one real controller: a list of saved controllers, battery and firmware information, and searching
+  on request, all on one page. Written but not tried: several controllers at once.
 - Optional: reconnecting with any other button. It needs pairing, which is not tried yet and replaces the
   console's pairing. The risks are in [SECURITY.md](SECURITY.md).
 - Postponed: the WinUI app, the background service, our own driver and the installer. The phases below are the

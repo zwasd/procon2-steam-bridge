@@ -31,4 +31,10 @@ std::optional<ControllerState> LatestInput::Get(Clock::time_point now) const
     return state_;
 }
 
+std::optional<LatestInput::Clock::time_point> LatestInput::ReceivedAt() const
+{
+    const std::scoped_lock lock(mutex_);
+    return state_.transform([this](const ControllerState& /*state*/) { return receivedAt_; });
+}
+
 } // namespace switch2::core

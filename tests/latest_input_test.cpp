@@ -64,6 +64,16 @@ TEST(LatestInputTest, ClearForgetsTheState)
     input.Update(Pressing(protocol::Button::A), kStart);
     input.Clear();
     EXPECT_FALSE(input.Get(kStart).has_value());
+    EXPECT_FALSE(input.ReceivedAt().has_value());
+}
+
+TEST(LatestInputTest, RemembersWhenTheNewestStateArrived)
+{
+    LatestInput input;
+    EXPECT_FALSE(input.ReceivedAt().has_value());
+    input.Update(Pressing(protocol::Button::A), kStart);
+    input.Update(Pressing(protocol::Button::A), kStart + 4ms);
+    EXPECT_EQ(input.ReceivedAt(), kStart + 4ms);
 }
 
 } // namespace

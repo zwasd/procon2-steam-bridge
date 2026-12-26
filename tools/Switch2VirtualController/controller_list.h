@@ -2,6 +2,7 @@
 
 #include "saved_controllers.h"
 #include "session_status.h"
+#include "wanted_controllers.h"
 
 #include "switch2/bluetooth/types.h"
 
@@ -59,6 +60,7 @@ class ControllerList
         std::string message;        // The result of the last key press, or empty.
         NextKey nextKey{NextKey::Toggles};
         unsigned details{}; // The controller to show information about, or zero.
+        SearchState search{SearchState::Automatic};
     };
     // With colours, and a mark that moves with `now` for each controller that must be waited for.
     [[nodiscard]] std::string Format(const Surroundings& surroundings, Clock::time_point now) const;
@@ -74,10 +76,11 @@ class ControllerList
         std::optional<SessionView> session;
     };
     [[nodiscard]] static std::string FormatEntry(const Entry& entry, unsigned number,
-                                                 std::uint64_t ownAddress, Clock::time_point now);
+                                                 const Surroundings& surroundings,
+                                                 Clock::time_point now);
     [[nodiscard]] static std::string FormatDetails(const Entry& entry, unsigned number,
                                                    Clock::time_point now);
-    [[nodiscard]] static std::string FormatKeys(NextKey nextKey, bool any);
+    [[nodiscard]] static std::string FormatKeys(const Surroundings& surroundings, bool any);
     [[nodiscard]] std::optional<Entry>* Find(unsigned number);
 
     std::array<std::optional<Entry>, kMaximumControllers> entries_;

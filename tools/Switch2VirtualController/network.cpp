@@ -2,6 +2,7 @@
 
 #include <ws2tcpip.h>
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +35,12 @@ const sockaddr* AsSocketAddress(const void* address)
     return static_cast<const sockaddr*>(address);
 }
 
+bool WaitUntilWritable(SOCKET socket)
+{
+    WSAPOLLFD entry{.fd = socket, .events = POLLWRNORM, .revents = 0};
+    return WSAPoll(&entry, 1, static_cast<INT>(kSendTimeoutMilliseconds)) > 0;
+}
+
 } // namespace
 
 bool Socket::WaitForInput(std::chrono::milliseconds timeout) const
@@ -47,6 +54,11 @@ bool Socket::SendAll(std::span<const std::byte> data) const
     while (!data.empty())
     {
         const int sent = send(handle_, AsChars(data.data()), static_cast<int>(data.size()), 0);
+        // ClientWait makes sockets non-blocking, so wait here instead.
+        if (sent < 0 && WSAGetLastError() == WSAEWOULDBLOCK && WaitUntilWritable(handle_))
+        {
+            continue;
+        }
         if (sent <= 0)
         {
             return false;
@@ -71,6 +83,38 @@ bool Socket::PrepareForSession() const
     const bool fast =
         setsockopt(handle_, IPPROTO_TCP, TCP_NODELAY, AsChars(&noDelay), sizeof(noDelay)) == 0;
     return limited && fast;
+}
+
+ClientWait::ClientWait(const Socket& client, void* wake)
+    : client_(client), wake_(wake), readable_(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
+      ready_(wake_ != nullptr && readable_ != nullptr &&
+             WSAEventSelect(client_.Get(), readable_, FD_READ | FD_CLOSE) == 0)
+{
+}
+
+ClientWait::~ClientWait()
+{
+    if (ready_)
+    {
+        WSAEventSelect(client_.Get(), nullptr, 0);
+    }
+    if (readable_ != nullptr)
+    {
+        CloseHandle(readable_);
+    }
+}
+
+bool ClientWait::Wait(std::chrono::milliseconds timeout) const
+{
+    if (!ready_)
+    {
+        return client_.WaitForInput(timeout);
+    }
+    const std::array handles{readable_, wake_};
+    WaitForMultipleObjects(static_cast<DWORD>(handles.size()), handles.data(), FALSE,
+                           static_cast<DWORD>(timeout.count()));
+    // The events only end the wait early. This says what is really there.
+    return client_.WaitForInput(std::chrono::milliseconds::zero());
 }
 
 std::expected<Socket, std::string> Listen(std::uint16_t port)

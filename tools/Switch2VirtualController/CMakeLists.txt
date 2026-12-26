@@ -7,6 +7,8 @@ add_library(Switch2VirtualControllerSupport STATIC
     controller_list.h
     host_requests.cpp
     host_requests.h
+    report_schedule.cpp
+    report_schedule.h
     saved_controllers.cpp
     saved_controllers.h
     server_options.cpp
@@ -17,6 +19,8 @@ add_library(Switch2VirtualControllerSupport STATIC
     session_status.h
     usbip_client.cpp
     usbip_client.h
+    wake_event.cpp
+    wake_event.h
     wanted_controllers.cpp
     wanted_controllers.h)
 target_include_directories(Switch2VirtualControllerSupport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -71,13 +71,14 @@ void UpdateOwnAddress(Shared& shared)
     shared.ownAddress = address;
 }
 
-// Repeats short scans, so that turning Bluetooth on or changing the adapter is noticed.
+// Repeats short scans while one is needed, so that turning Bluetooth on or changing the adapter is
+// noticed.
 void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shared>& shared)
 {
     winrt::init_apartment();
     while (!stopToken.stop_requested())
     {
-        if (shared->wanted.IsConnecting())
+        if (!shared->wanted.NeedsScan(Clock::now()))
         {
             std::this_thread::sleep_for(50ms);
             continue;
@@ -93,7 +94,8 @@ void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shar
                          shared->problem.clear();
                      }
                      return shared->wanted.Report(controller);
-                 }},
+                 },
+             .isNeeded = [shared] { return shared->wanted.NeedsScan(Clock::now()); }},
             stopToken);
         SetProblem(*shared, found ? std::string() : tools::Describe(found.error()));
         const auto retry = Clock::now() + (found ? 0s : 2s);
@@ -138,7 +140,8 @@ ControllerSource SharedScan(const std::shared_ptr<Shared>& shared, std::uint64_t
                 shared->wanted.Release(address);
                 return std::nullopt;
             },
-            .connectingEnded = [shared, address] { shared->wanted.Release(address); }};
+            .connected = [shared, address] { shared->wanted.SetConnected(address); },
+            .ended = [shared, address] { shared->wanted.Release(address); }};
 }
 
 // Lets the menu redraw the page in place, and puts the window back as it was.
@@ -278,6 +281,10 @@ bool Menu::HandleKey(int key)
     {
         nextKey_ = ShowsInformation;
     }
+    else if (key == 's' || key == 'S')
+    {
+        shared_->wanted.ToggleSearch(Clock::now());
+    }
     return key != 'q' && key != 'Q';
 }
 
@@ -389,13 +396,16 @@ void Menu::Update()
 
 std::string Menu::Format() const
 {
+    const auto now = Clock::now();
+    const auto search = shared_->wanted.Search(now);
     const std::scoped_lock lock(shared_->mutex);
     return shared_->list.Format({.ownAddress = shared_->ownAddress,
                                  .problem = shared_->problem,
                                  .message = message_,
                                  .nextKey = nextKey_,
-                                 .details = details_},
-                                Clock::now());
+                                 .details = details_,
+                                 .search = search},
+                                now);
 }
 
 void Menu::StopAll()

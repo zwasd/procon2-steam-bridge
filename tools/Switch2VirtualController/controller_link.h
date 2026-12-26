@@ -1,6 +1,7 @@
 #pragma once
 
 #include "session_status.h"
+#include "wake_event.h"
 
 #include "switch2/core/latest_input.h"
 #include "switch2/core/latest_rumble.h"
@@ -30,6 +31,7 @@ struct ControllerLink
     // From the controller to the host. Only the one for the current mode is used.
     core::RawInputQueue reports;
     core::LatestInput input;
+    WakeEvent inputArrived; // Signalled after `input` changes.
     // Set once, on the first connection. Later ones accept only the same controller.
     std::atomic<std::shared_ptr<const protocol::ControllerData>> data;
 

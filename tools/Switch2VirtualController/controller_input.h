@@ -22,8 +22,11 @@ struct ControllerSource
     std::function<std::expected<std::optional<bluetooth::DiscoveredController>, std::string>(
         const std::stop_token& stopToken, const std::optional<tools::DeviceSelector>& device)>
         find;
-    // Called at least once after each successful search, when the attempt to connect is over.
-    std::function<void()> connectingEnded;
+    // Called when the controller has connected.
+    std::function<void()> connected;
+    // Called once after each successful search, when the attempt has failed or the connection
+    // ended.
+    std::function<void()> ended;
 };
 
 // Scans for one controller at a time, so use it only if nothing else scans.

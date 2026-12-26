@@ -197,6 +197,7 @@ std::expected<void, BluetoothError> ControllerInput::StartRebuilt(
                 state->motion.rotation = tracker->State().rotation;
                 link->input.Update({.input = *state, .motion = tracker->State()},
                                    report.receivedAt);
+                link->inputArrived.Signal();
             }
         });
 }
@@ -306,7 +307,7 @@ std::expected<void, std::string> ControllerInput::Use(
     }
     link_->status.Inform("Controller connected.");
     link_->status.SetState(SessionState::Connected);
-    source_.connectingEnded();
+    source_.connected();
     // From now on accept only this one. Another nearby must not take over if the link is lost.
     device_ = tools::DeviceSelector{.address = controller.address, .lastByteOnly = false};
     const auto followed = FollowHost(*connection, kind);
@@ -350,7 +351,7 @@ void ControllerInput::Run()
         {
             link_->status.SetState(SessionState::Connecting);
             result = Use(**found);
-            source_.connectingEnded();
+            source_.ended();
             link_->status.SetState(SessionState::Waiting);
         }
         if (!result && !stopToken_.stop_requested())
@@ -366,7 +367,7 @@ void ControllerInput::Run()
 
 ControllerSource OwnScan()
 {
-    return {.find = ScanOnce, .connectingEnded = [] {}};
+    return {.find = ScanOnce, .connected = [] {}, .ended = [] {}};
 }
 
 std::expected<void, std::string> RunControllerInput(

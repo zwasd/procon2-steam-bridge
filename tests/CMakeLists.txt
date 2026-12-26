@@ -16,6 +16,7 @@ add_executable(Switch2Tests
     options_test.cpp
     pairing_test.cpp
     raw_input_queue_test.cpp
+    report_schedule_test.cpp
     report_statistics_test.cpp
     rumble_test.cpp
     saved_controllers_test.cpp
