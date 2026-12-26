@@ -169,6 +169,8 @@ int RunFromArguments(std::span<const std::string_view> arguments)
 
 int main(int argc, char* argv[])
 {
+    // Otherwise a log file stays empty until the program ends. Without this it still works.
+    static_cast<void>(std::setvbuf(stdout, nullptr, _IONBF, 0));
     return switch2::tools::RunMain(std::span(argv, static_cast<std::size_t>(argc)),
                                    switch2::emulation::RunFromArguments);
 }
