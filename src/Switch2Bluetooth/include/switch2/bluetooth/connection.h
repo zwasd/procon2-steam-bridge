@@ -69,6 +69,9 @@ class ControllerConnection
 
     // Everything that is asked by command. It must not be used after this connection has closed.
     [[nodiscard]] ControllerCommands Commands();
+    // The same, but a stop request does not end these. Only for turning something off again. Gives
+    // up sooner, because the user is waiting for the end.
+    [[nodiscard]] ControllerCommands FinalCommands();
 
     // Pro Controller 2 only; fails on others, which lack the characteristic. The controller does
     // not confirm it. Works after a stop request too, so that a vibration can always be ended.

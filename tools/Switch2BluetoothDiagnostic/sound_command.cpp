@@ -120,7 +120,7 @@ Result PlaySound(const Options& options, std::span<const protocol::HeadsetPacket
     (*watch)->Restart();
     const auto played = Play(*connection, packets);
     (*watch)->Print("while playing");
-    if (const auto stopped = connection->Commands().StopSound(); !stopped)
+    if (const auto stopped = connection->FinalCommands().StopSound(); !stopped)
     {
         std::println("Warning: could not turn the headphone output off ({}).",
                      Describe(stopped.error()));
