@@ -14,34 +14,42 @@ bool ReportSchedule::IsNew(std::optional<Clock::time_point> newest) const
 
 bool ReportSchedule::IsDue(std::optional<Clock::time_point> newest, Clock::time_point now) const
 {
-    return IsNew(newest) || now >= next_;
+    return now >= (IsNew(newest) ? earliest_ : regular_);
 }
 
-std::chrono::milliseconds ReportSchedule::WaitTime(Clock::time_point now) const
+std::chrono::milliseconds ReportSchedule::WaitTime(std::optional<Clock::time_point> newest,
+                                                   Clock::time_point now) const
 {
-    return std::clamp(std::chrono::ceil<std::chrono::milliseconds>(next_ - now),
+    // New input that is late waits for the host, which ends the wait itself.
+    const auto next = IsNew(newest) && now < earliest_ ? earliest_ : regular_;
+    return std::clamp(std::chrono::ceil<std::chrono::milliseconds>(next - now),
                       std::chrono::milliseconds::zero(), kInterval);
 }
 
 std::optional<ReportSchedule::Clock::duration> ReportSchedule::Sent(
     std::optional<Clock::time_point> newest, Clock::time_point now)
 {
-    if (!newest || !IsNew(newest))
+    earliest_ = now + kInterval;
+    if (!newest)
     {
         // Keeps the rhythm if this was a little late. After a long delay, carries on from now.
-        next_ = std::max(next_ + kInterval, now);
+        regular_ = std::max(regular_ + kInterval, now);
         return std::nullopt;
     }
-    next_ = now + kInterval;
+    regular_ = now + kRepeatInterval;
+    if (!IsNew(newest))
+    {
+        return std::nullopt;
+    }
     lastSent_ = newest;
     return now - *newest;
 }
 
 void ReportSchedule::NotSent(Clock::time_point now)
 {
-    if (now >= next_)
+    if (now >= regular_)
     {
-        next_ = now + kInterval;
+        regular_ = now + kInterval;
     }
 }
 

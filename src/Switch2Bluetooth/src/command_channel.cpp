@@ -26,7 +26,6 @@ namespace
 
 using namespace std::chrono_literals;
 
-constexpr auto kReplyTimeout = 3s;
 constexpr std::size_t kMaximumReplies = 16;
 
 } // namespace
@@ -38,10 +37,9 @@ struct CommandChannel::Replies
     std::vector<std::vector<std::byte>> waiting;
 };
 
-CommandChannel::CommandChannel(gatt::GattCharacteristic commands, gatt::GattCharacteristic replies,
-                               std::stop_token stopToken)
+CommandChannel::CommandChannel(gatt::GattCharacteristic commands, gatt::GattCharacteristic replies)
     : commands_(std::move(commands)), replies_(std::move(replies)),
-      stopToken_(std::move(stopToken)), received_(std::make_shared<Replies>())
+      received_(std::make_shared<Replies>())
 {
     handler_ = replies_.ValueChanged(
         winrt::auto_revoke,
@@ -60,11 +58,10 @@ CommandChannel::CommandChannel(gatt::GattCharacteristic commands, gatt::GattChar
 
 std::expected<CommandChannel, BluetoothError> CommandChannel::Open(
     const gatt::GattCharacteristic& commands, const gatt::GattCharacteristic& replies,
-    std::stop_token stopToken)
+    const std::stop_token& stopToken)
 {
-    CommandChannel channel(commands, replies, std::move(stopToken));
-    if (const auto enabled =
-            TurnOnNotifications(replies, "turning on command replies", channel.stopToken_);
+    CommandChannel channel(commands, replies);
+    if (const auto enabled = TurnOnNotifications(replies, "turning on command replies", stopToken);
         !enabled)
     {
         return std::unexpected(enabled.error());
@@ -73,7 +70,7 @@ std::expected<CommandChannel, BluetoothError> CommandChannel::Open(
 }
 
 std::expected<std::vector<std::byte>, BluetoothError> CommandChannel::Send(
-    std::span<const std::byte> command) const
+    std::span<const std::byte> command, const CommandLimits& limits) const
 {
     {
         const std::scoped_lock lock(received_->mutex);
@@ -81,18 +78,18 @@ std::expected<std::vector<std::byte>, BluetoothError> CommandChannel::Send(
     }
     const auto sent = AwaitGatt(
         commands_.WriteValueAsync(ToBuffer(command), gatt::GattWriteOption::WriteWithoutResponse),
-        kGattTimeout, "sending a command", stopToken_);
+        limits.sending, "sending a command", limits.stopToken);
     if (!sent)
     {
         return std::unexpected(sent.error());
     }
-    return WaitForReply(command);
+    return WaitForReply(command, limits);
 }
 
 std::expected<std::vector<std::byte>, BluetoothError> CommandChannel::WaitForReply(
-    std::span<const std::byte> command) const
+    std::span<const std::byte> command, const CommandLimits& limits) const
 {
-    const auto deadline = std::chrono::steady_clock::now() + kReplyTimeout;
+    const auto deadline = std::chrono::steady_clock::now() + limits.reply;
     std::unique_lock lock(received_->mutex);
     while (true)
     {
@@ -110,7 +107,7 @@ std::expected<std::vector<std::byte>, BluetoothError> CommandChannel::WaitForRep
                                    .detail = "the controller replied" + FormatBytes(reply)});
             }
         }
-        if (stopToken_.stop_requested())
+        if (limits.stopToken.stop_requested())
         {
             return std::unexpected(BluetoothError{.code = BluetoothErrorCode::Stopped,
                                                   .detail = "waiting for a command reply"});

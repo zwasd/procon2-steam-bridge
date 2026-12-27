@@ -105,7 +105,8 @@ void Serve(const Socket& client, const SessionSettings& settings, ControllerLink
     const ClientWait clientWait(client, link.inputArrived.Handle());
     while (!stopToken.stop_requested() && !session.IsFinished())
     {
-        if (clientWait.Wait(reports.WaitTime(Clock::now())) && !AnswerClient(client, session))
+        const auto waitTime = reports.WaitTime(NewestInput(settings, link), Clock::now());
+        if (clientWait.Wait(waitTime) && !AnswerClient(client, session))
         {
             break;
         }
@@ -146,6 +147,8 @@ std::expected<void, std::string> ServeClients(const Socket& listener,
                                               const SessionSettings& settings, ControllerLink& link,
                                               const std::stop_token& stopToken)
 {
+    // Otherwise input is late when other programs keep every core busy. It works without this too.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     std::optional<AttachProcess> attaching;
     AttachSchedule schedule;
     while (!stopToken.stop_requested())

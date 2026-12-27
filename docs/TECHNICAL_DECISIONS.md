@@ -154,7 +154,18 @@ Status: Requires confirmation against the final driver package and current Micro
 - Searching made no clear difference: 256 reports per second with it and 273 without, and longest gaps near 25 ms in
   both. So stopping it is a matter of taste, not a proven gain.
 - Unknown: why the report rate sometimes drops to about 70 per second. It happened with the old and the new version.
-- Status: passes the automated checks. The user confirmed buttons, sticks and rumble in Steam.
+- Changed on 2026-12-27: a user felt delays of over 1 s in a Steam game, and none with a cable. We promise the host
+  at most one report every 4 ms (250 per second), but replaying a recording shows that this sent 275 to 404. A host
+  that reads at the promised speed would fall behind. Now reports are at least 4 ms apart and carry the newest input,
+  and old input is only repeated after 16 ms. The recording showed no such delay before our program.
+- Confirmed in the game the same day by one user: better, though quick presses in a row still feel slightly late.
+- Replaying a recording with 322 button presses passed on all of them. The 4 ms limit adds about 1 ms on average, so
+  the rest is most likely the Bluetooth interval and its gaps.
+- The thread that sends input has a priority above normal. In a test program on 2026-12-27, with other threads keeping
+  its only core busy, up to 37 of 280 wakes were over 4 ms late at normal priority (204 ms at most), and none above
+  normal. With a free core it made no difference, so it only helps when the whole PC is busy. Not measured in a game.
+- Status: passes the automated checks. The user confirmed buttons, sticks and rumble in Steam before the change of
+  2026-12-27. Motion and rumble were not reported on since.
 
 ### Decision K: Play the PC's sound through the headphone jack
 
@@ -248,4 +259,4 @@ Every major decision should document:
 | Steam compatibility | Works through `usbip-win2`; long sessions not tested |
 | GUI | Tray icon; WinUI app postponed |
 | Driver signing | Planning |
-| Security review | Not started |
+| Security review | User-mode code read on 2026-12-27; no independent review |

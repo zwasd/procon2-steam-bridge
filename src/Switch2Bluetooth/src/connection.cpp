@@ -52,6 +52,7 @@ constexpr std::array kFullReportRate{std::byte{0x85}, std::byte{0x00}};
 
 constexpr auto kConnectTimeout = 20s;
 constexpr auto kRumbleTimeout = 500ms;
+constexpr auto kFinalCommandTimeout = 1s; // For sending, and again for the reply.
 constexpr auto kProReportTimeout = 500ms;
 // 160 ms of sound. If more is waiting, the link is too slow.
 constexpr std::size_t kMaximumWaitingSounds = 16;
@@ -108,7 +109,7 @@ struct ControllerConnection::Impl
         const winrt::guid& wanted, const std::string& what) const;
     std::expected<const CommandChannel*, BluetoothError> OpenCommandChannel();
     std::expected<std::vector<std::byte>, BluetoothError> SendCommand(
-        std::span<const std::byte> command);
+        std::span<const std::byte> command, const CommandLimits& limits);
     [[nodiscard]] bool RequestReportRate(const gatt::GattCharacteristic& characteristic) const;
     std::expected<void, BluetoothError> SendRumble(const protocol::RumbleReport& report);
     std::expected<std::vector<std::byte>, BluetoothError> ReceiveProReport();
@@ -300,14 +301,14 @@ std::expected<const CommandChannel*, BluetoothError> ControllerConnection::Impl:
 }
 
 std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl::SendCommand(
-    std::span<const std::byte> command)
+    std::span<const std::byte> command, const CommandLimits& limits)
 {
     const auto opened = OpenCommandChannel();
     if (!opened)
     {
         return std::unexpected(opened.error());
     }
-    auto reply = (*opened)->Send(command);
+    auto reply = (*opened)->Send(command, limits);
     if (!reply && reply.error().code == BluetoothErrorCode::Timeout && shared->link.WasDropped())
     {
         // Other commands would only time out as well.
@@ -595,7 +596,18 @@ std::expected<void, BluetoothError> ControllerConnection::StartInput(protocol::I
 ControllerCommands ControllerConnection::Commands()
 {
     return ControllerCommands([impl = impl_.get()](std::span<const std::byte> command) {
-        return CatchErrors([&] { return impl->SendCommand(command); });
+        return CatchErrors(
+            [&] { return impl->SendCommand(command, {.stopToken = impl->stopToken}); });
+    });
+}
+
+ControllerCommands ControllerConnection::FinalCommands()
+{
+    return ControllerCommands([impl = impl_.get()](std::span<const std::byte> command) {
+        return CatchErrors([&] {
+            return impl->SendCommand(
+                command, {.sending = kFinalCommandTimeout, .reply = kFinalCommandTimeout});
+        });
     });
 }
 

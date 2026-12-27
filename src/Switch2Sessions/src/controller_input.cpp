@@ -34,6 +34,7 @@
 #include <optional>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -63,6 +64,15 @@ std::string Describe(const protocol::StickCalibration& calibration)
     return std::format("X {}, Y {}", axis(calibration.x), axis(calibration.y));
 }
 
+// Says nothing after a stop request, because the user asked for that.
+void WarnAbout(SessionStatus& status, std::string_view what, const BluetoothError& error)
+{
+    if (error.code != bluetooth::BluetoothErrorCode::Stopped)
+    {
+        status.Warn(std::format("{} ({})", what, Describe(error)));
+    }
+}
+
 // Nothing if it could not be read. The sticks still work then, but may rest slightly off centre.
 std::optional<bluetooth::StickCalibrations> ReadCalibration(ControllerConnection& connection,
                                                             SessionStatus& status)
@@ -70,8 +80,7 @@ std::optional<bluetooth::StickCalibrations> ReadCalibration(ControllerConnection
     const auto calibration = connection.Commands().ReadStickCalibration();
     if (!calibration)
     {
-        status.Warn(
-            std::format("using approximate stick calibration ({})", Describe(calibration.error())));
+        WarnAbout(status, "using approximate stick calibration", calibration.error());
         return std::nullopt;
     }
     status.Inform(std::format("Stick calibration: left {}; right {}", Describe(calibration->left),
@@ -85,7 +94,7 @@ bool EnableMotion(ControllerConnection& connection, SessionStatus& status)
     const auto motion = connection.Commands().EnableMotion();
     if (!motion)
     {
-        status.Warn(std::format("motion is unavailable ({})", Describe(motion.error())));
+        WarnAbout(status, "motion is unavailable", motion.error());
     }
     return motion.has_value();
 }
@@ -102,7 +111,7 @@ void StartMotion(ControllerConnection& connection, core::MotionTracker& tracker,
     const auto offset = connection.Commands().ReadRotationOffset();
     if (!offset)
     {
-        status.Warn(std::format("motion may drift ({})", Describe(offset.error())));
+        WarnAbout(status, "motion may drift", offset.error());
         return;
     }
     constexpr double kDegrees = 180.0 / std::numbers::pi;
@@ -263,7 +272,7 @@ std::unique_ptr<SoundPlayer> ControllerInput::StartPlayer(ControllerConnection& 
         connection.PrepareSound().and_then([&] { return connection.Commands().StartSound(); });
     if (!started)
     {
-        link_->status.Warn(std::format("headphone sound failed ({})", Describe(started.error())));
+        WarnAbout(link_->status, "headphone sound failed", started.error());
         link_->wantsSound = false;
         return nullptr;
     }
@@ -275,11 +284,10 @@ void ControllerInput::EndSound(ControllerConnection& connection,
 {
     player.reset(); // Waits until the sound has faded out.
     // Also after a failed start, which may have turned the output on.
-    if (const auto stopped = connection.Commands().StopSound();
+    if (const auto stopped = connection.FinalCommands().StopSound();
         !stopped && !connection.WasDisconnected())
     {
-        link_->status.Warn(
-            std::format("the headphone output stayed on ({})", Describe(stopped.error())));
+        WarnAbout(link_->status, "the headphone output stayed on", stopped.error());
     }
 }
 
@@ -323,15 +331,14 @@ std::expected<void, BluetoothError> ControllerInput::FollowHost(
             const auto sent = connection.SendRumble(*rumble);
             if (!sent && !std::exchange(warned, true) && !connection.WasDisconnected())
             {
-                link_->status.Warn(std::format("rumble failed ({})", Describe(sent.error())));
+                WarnAbout(link_->status, "rumble failed", sent.error());
             }
         }
         else if (const auto* const set = std::get_if<SetLights>(&request))
         {
             if (const auto shown = connection.Commands().SetPlayerLights(set->lights); !shown)
             {
-                link_->status.Warn(
-                    std::format("player lights failed ({})", Describe(shown.error())));
+                WarnAbout(link_->status, "player lights failed", shown.error());
             }
         }
         else if (const auto* const selected = std::get_if<SelectReport>(&request))
@@ -421,7 +428,15 @@ void ControllerInput::Run()
         if (found)
         {
             link_->status.SetState(SessionState::Connecting);
-            result = Use(**found);
+            try
+            {
+                result = Use(**found);
+            }
+            catch (...)
+            {
+                source_.ended(); // Otherwise the shared scan would wait for this one forever.
+                throw;
+            }
             source_.ended();
             link_->status.SetState(SessionState::Waiting);
         }

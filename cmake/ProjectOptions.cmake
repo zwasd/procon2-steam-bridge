@@ -7,6 +7,14 @@ function(switch2_configure_target target)
         /Zc:__cplusplus /Zc:preprocessor
         /external:anglebrackets /external:W0)
 
+    # Windows normally looks for DLLs in the program's own folder first. Someone could put a harmful
+    # one there, for example in Downloads, so take them only from System32. The sanitizer's own DLL
+    # is not in System32.
+    get_target_property(type ${target} TYPE)
+    if(type STREQUAL "EXECUTABLE" AND NOT SWITCH2_ENABLE_ASAN)
+        target_link_options(${target} PRIVATE /DEPENDENTLOADFLAG:0x800)
+    endif()
+
     if(SWITCH2_ENABLE_ANALYZE)
         target_compile_options(${target} PRIVATE /analyze /analyze:external-)
     endif()
