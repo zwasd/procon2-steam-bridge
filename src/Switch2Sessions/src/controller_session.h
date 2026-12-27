@@ -50,6 +50,8 @@ class ControllerSession
     // Runs `work` on a new thread. When it ends, so does the rest.
     template <typename Work> std::jthread Launch(Work work);
 
+    static constexpr InputMode kMode = InputMode::Rebuilt;
+
     SessionSettings settings_;
     common::DeviceSelector device_;
     Socket listener_;

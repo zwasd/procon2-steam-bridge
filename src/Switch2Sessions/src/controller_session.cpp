@@ -28,7 +28,7 @@ std::expected<std::unique_ptr<ControllerSession>, std::string> ControllerSession
         return std::unexpected(listener.error());
     }
     SessionSettings settings{
-        .port = port, .number = number, .attach = true, .quiet = true, .bluetooth = true};
+        .port = port, .number = number, .attach = true, .quiet = true, .input = kMode};
     // The constructor is private, which std::make_unique cannot use.
     return std::unique_ptr<ControllerSession>(
         new ControllerSession(std::move(settings), {.address = address, .lastByteOnly = false},
@@ -59,7 +59,7 @@ ControllerSession::ControllerSession(SessionSettings settings, common::DeviceSel
                                      Socket listener, ControllerSource source)
     : settings_(std::move(settings)), device_(device), listener_(std::move(listener)),
       bluetooth_(Launch([this, source = std::move(source)] {
-          return RunControllerInput(stop_.get_token(), device_, settings_.mode, link_, source);
+          return RunControllerInput(stop_.get_token(), device_, kMode, link_, source);
       }))
 {
     try

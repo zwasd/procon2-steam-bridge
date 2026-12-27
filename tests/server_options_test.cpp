@@ -4,6 +4,7 @@
 #include "switch2/sessions/session_settings.h"
 
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -21,10 +22,8 @@ TEST(ServerOptionsTest, UsesSafeDefaults)
 
     ASSERT_TRUE(options.has_value());
     EXPECT_EQ(options->session.port, sessions::kDefaultPort);
-    EXPECT_EQ(options->session.mode, sessions::InputMode::Rebuilt);
-    EXPECT_FALSE(options->session.bluetooth);
+    EXPECT_TRUE(std::holds_alternative<sessions::NoInput>(options->session.input));
     EXPECT_FALSE(options->session.attach);
-    EXPECT_FALSE(options->session.demo);
     EXPECT_FALSE(options->sound);
     EXPECT_FALSE(options->help);
 }
@@ -34,6 +33,15 @@ TEST(ServerOptionsTest, ReadsSound)
     const auto options = ParseOptions(Arguments{"--bluetooth", "--sound"});
     ASSERT_TRUE(options.has_value());
     EXPECT_TRUE(options->sound);
+    EXPECT_EQ(options->session.ControllerMode(), sessions::InputMode::Rebuilt);
+}
+
+TEST(ServerOptionsTest, ReadsDemo)
+{
+    const auto options = ParseOptions(Arguments{"--demo"});
+    ASSERT_TRUE(options.has_value());
+    EXPECT_TRUE(std::holds_alternative<sessions::DemoInput>(options->session.input));
+    EXPECT_FALSE(options->session.ControllerMode().has_value());
 }
 
 TEST(ServerOptionsTest, ReadsEveryOption)
@@ -43,12 +51,11 @@ TEST(ServerOptionsTest, ReadsEveryOption)
 
     ASSERT_TRUE(options.has_value());
     EXPECT_EQ(options->session.port, 4000);
-    EXPECT_TRUE(options->session.bluetooth); // Naming a controller asks for one.
     ASSERT_TRUE(options->device.has_value());
     EXPECT_EQ(options->device->address, 0x01020304055AULL);
     EXPECT_FALSE(options->device->lastByteOnly);
     EXPECT_TRUE(options->session.attach);
-    EXPECT_EQ(options->session.mode, sessions::InputMode::Native);
+    EXPECT_EQ(options->session.ControllerMode(), sessions::InputMode::Native);
 }
 
 class InvalidServerOptionsTest : public testing::TestWithParam<Arguments>

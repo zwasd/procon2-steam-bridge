@@ -88,12 +88,11 @@ std::expected<void, std::string> Run(const Options& options)
     link->volume = VolumeFor(options);
     std::expected<void, std::string> bluetoothResult; // Read only after the thread has ended.
     std::jthread bluetoothThread;
-    if (options.session.bluetooth)
+    if (const auto mode = options.session.ControllerMode(); mode)
     {
-        bluetoothThread = std::jthread([&options, &bluetoothResult, link] {
-            bluetoothResult =
-                sessions::RunControllerInput(StopSource().get_token(), options.device,
-                                             options.session.mode, link, sessions::OwnScan());
+        bluetoothThread = std::jthread([&options, &bluetoothResult, link, mode = *mode] {
+            bluetoothResult = sessions::RunControllerInput(StopSource().get_token(), options.device,
+                                                           mode, link, sessions::OwnScan());
             // Without a controller there is nothing to serve, so do not carry on.
             StopSource().request_stop();
         });

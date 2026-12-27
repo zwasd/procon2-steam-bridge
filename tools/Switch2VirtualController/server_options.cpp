@@ -4,6 +4,7 @@
 
 #include "switch2/common/selection.h"
 #include "switch2/sessions/controller_link.h"
+#include "switch2/sessions/session_settings.h"
 
 #include <charconv>
 #include <cstddef>
@@ -15,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace switch2::cli
 {
@@ -33,23 +35,38 @@ std::optional<std::uint16_t> ParsePort(std::string_view text)
     return port;
 }
 
-std::expected<Options, std::string> CheckCombination(const Options& options)
+// The options that together choose the input.
+struct InputOptions
 {
-    if (options.session.demo && options.session.bluetooth)
+    bool demo{};
+    bool bluetooth{};
+    bool native{};
+};
+
+std::expected<sessions::InputSource, std::string> ChooseInput(const InputOptions& input, bool sound)
+{
+    if (input.demo && input.bluetooth)
     {
         return std::unexpected("--demo cannot be combined with --bluetooth or --device");
     }
-    if (options.session.mode == sessions::InputMode::Native && !options.session.bluetooth)
+    if (input.native && !input.bluetooth)
     {
         return std::unexpected("--native-input needs --bluetooth or --device");
     }
-    if (options.sound &&
-        (!options.session.bluetooth || options.session.mode == sessions::InputMode::Native))
+    if (sound && (!input.bluetooth || input.native))
     {
         return std::unexpected(
             "--sound needs --bluetooth or --device, and does not work with --native-input");
     }
-    return options;
+    if (input.demo)
+    {
+        return DemoState;
+    }
+    if (input.bluetooth)
+    {
+        return input.native ? sessions::InputMode::Native : sessions::InputMode::Rebuilt;
+    }
+    return sessions::NoInput{};
 }
 
 } // namespace
@@ -57,16 +74,17 @@ std::expected<Options, std::string> CheckCombination(const Options& options)
 std::expected<Options, std::string> ParseOptions(std::span<const std::string_view> arguments)
 {
     Options options;
+    InputOptions input;
     for (std::size_t i = 0; i < arguments.size(); ++i)
     {
         const std::string_view name = arguments[i];
         if (name == "--demo")
         {
-            options.session.demo = DemoState;
+            input.demo = true;
         }
         else if (name == "--bluetooth")
         {
-            options.session.bluetooth = true;
+            input.bluetooth = true;
         }
         else if (name == "--attach")
         {
@@ -78,7 +96,7 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
         }
         else if (name == "--native-input")
         {
-            options.session.mode = sessions::InputMode::Native;
+            input.native = true;
         }
         else if (name == "--device" && i + 1 < arguments.size())
         {
@@ -89,7 +107,7 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
                     "--device needs the full address, which Switch2Tray shows under Settings");
             }
             options.device = *device;
-            options.session.bluetooth = true;
+            input.bluetooth = true;
         }
         else if (name == "--help" || name == "-h" || name == "help")
         {
@@ -109,7 +127,10 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             return std::unexpected("unknown or incomplete option '" + std::string(name) + "'");
         }
     }
-    return CheckCombination(options);
+    return ChooseInput(input, options.sound).transform([&options](auto source) {
+        options.session.input = std::move(source);
+        return options;
+    });
 }
 
 } // namespace switch2::cli

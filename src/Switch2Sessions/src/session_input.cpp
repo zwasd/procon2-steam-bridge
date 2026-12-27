@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <utility>
+#include <variant>
 
 namespace switch2::sessions
 {
@@ -13,11 +14,12 @@ namespace switch2::sessions
 bool IsControllerConnected(const SessionSettings& settings, const ControllerLink& link,
                            std::chrono::steady_clock::time_point now)
 {
-    if (!settings.bluetooth)
+    const auto mode = settings.ControllerMode();
+    if (!mode)
     {
         return true;
     }
-    if (settings.mode == InputMode::Rebuilt)
+    if (*mode == InputMode::Rebuilt)
     {
         return link.input.Get(now).has_value();
     }
@@ -29,16 +31,17 @@ bool PrepareReport(emulation::VirtualController& controller, const SessionSettin
                    ControllerLink& link, std::chrono::steady_clock::time_point start,
                    std::chrono::steady_clock::time_point now)
 {
-    if (settings.demo)
+    if (const auto* const demo = std::get_if<DemoInput>(&settings.input))
     {
-        controller.SetState(settings.demo(now - start));
+        controller.SetState((*demo)(now - start));
         return true;
     }
-    if (!settings.bluetooth)
+    const auto mode = settings.ControllerMode();
+    if (!mode)
     {
         return true;
     }
-    if (settings.mode == InputMode::Rebuilt)
+    if (*mode == InputMode::Rebuilt)
     {
         if (const auto state = link.input.Get(now); state)
         {

@@ -60,7 +60,7 @@ struct Session
 TEST(SessionInputTest, DemoGetsTheTimeSinceTheHostConnected)
 {
     Session session;
-    const SessionSettings demo{.demo = [](std::chrono::steady_clock::duration elapsed) {
+    const SessionSettings demo{.input = [](std::chrono::steady_clock::duration elapsed) {
         core::ControllerState state;
         state.input.buttons =
             elapsed == 300ms ? static_cast<std::uint32_t>(protocol::Button::B) : 0U;
@@ -73,7 +73,7 @@ TEST(SessionInputTest, DemoGetsTheTimeSinceTheHostConnected)
 TEST(SessionInputTest, RebuiltInputReleasesButtonsWhenTheControllerGoesQuiet)
 {
     Session session;
-    const SessionSettings settings{.bluetooth = true};
+    const SessionSettings settings{.input = InputMode::Rebuilt};
     core::ControllerState state;
     state.input.buttons = static_cast<std::uint32_t>(protocol::Button::B);
     session.link.input.Update(state, kStart);
@@ -85,7 +85,7 @@ TEST(SessionInputTest, RebuiltInputReleasesButtonsWhenTheControllerGoesQuiet)
 TEST(SessionInputTest, NativeInputWaitsBetweenReportsAndRestsAfterSilence)
 {
     Session session;
-    const SessionSettings settings{.bluetooth = true, .mode = InputMode::Native};
+    const SessionSettings settings{.input = InputMode::Native};
     session.link.reports.Push(
         {.kind = InputReportKind::ProController, .body = std::vector(63, std::byte{0x5A})}, kStart);
 
@@ -97,7 +97,7 @@ TEST(SessionInputTest, NativeInputWaitsBetweenReportsAndRestsAfterSilence)
 TEST(SessionInputTest, ControllerIsConnectedOnlyWhileItSendsInput)
 {
     ControllerLink link;
-    const SessionSettings rebuilt{.bluetooth = true};
+    const SessionSettings rebuilt{.input = InputMode::Rebuilt};
     EXPECT_FALSE(IsControllerConnected(rebuilt, link, kStart));
     link.input.Update({}, kStart);
     EXPECT_TRUE(IsControllerConnected(rebuilt, link, kStart));
@@ -109,7 +109,7 @@ TEST(SessionInputTest, ControllerIsConnectedOnlyWhileItSendsInput)
 TEST(SessionInputTest, NativeControllerIsConnectedOnlyOnceItsDataIsRead)
 {
     ControllerLink link;
-    const SessionSettings native{.bluetooth = true, .mode = InputMode::Native};
+    const SessionSettings native{.input = InputMode::Native};
     link.reports.Push({.kind = InputReportKind::ProController, .body = {}}, kStart);
     EXPECT_FALSE(IsControllerConnected(native, link, kStart));
     link.data = std::make_shared<const protocol::ControllerData>();
