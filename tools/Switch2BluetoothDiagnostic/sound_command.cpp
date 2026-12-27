@@ -6,7 +6,9 @@
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/common/console.h"
+#include "switch2/common/errors.h"
 #include "switch2/common/fine_timer.h"
+#include "switch2/protocol/format_bytes.h"
 #include "switch2/protocol/headset_audio.h"
 #include "switch2/protocol/input_report.h"
 
@@ -59,14 +61,15 @@ Result Play(ControllerConnection& connection, std::span<const protocol::HeadsetP
         {
             break;
         }
-        next = start + 5ms;
+        next = start + protocol::kHeadsetSecondHalfDelay;
         if (!send(second))
         {
             break;
         }
-        next = start + 20ms;
+        next = start + protocol::kHeadsetPacketTime;
         // After a long delay, carry on from now instead of sending a burst.
-        if (const auto now = std::chrono::steady_clock::now(); now > next + 20ms)
+        if (const auto now = std::chrono::steady_clock::now();
+            now > next + protocol::kHeadsetPacketTime)
         {
             next = now;
             ++restarts;
@@ -82,14 +85,14 @@ Result Play(ControllerConnection& connection, std::span<const protocol::HeadsetP
 void PrintSoundCommands()
 {
     const auto print = [](std::string_view what, std::span<const std::byte> command) {
-        std::println("  {:<22}{}", what, FormatBytes(command));
+        std::println("  {:<22}{}", what, protocol::FormatBytes(command));
     };
     std::println("Commands, in this order:");
     print("headphone output on", protocol::MakeSetHeadsetOutput(true));
     print("stable mode", protocol::MakeSetStableHeadsetMode());
     print("48 kHz, 2, 240 bytes", protocol::MakeSetHeadsetFormat());
-    std::println("  then the sound, in two parts of {} bytes every 20 ms",
-                 protocol::kHeadsetWriteSize);
+    std::println("  then the sound, in two parts of {} bytes every {}", protocol::kHeadsetWriteSize,
+                 protocol::kHeadsetPacketTime);
     print("headphone output off", protocol::MakeSetHeadsetOutput(false));
 }
 
@@ -140,14 +143,12 @@ Result Sound(const Options& options)
         return std::unexpected(sound.error());
     }
     PrintSoundCommands();
-    // Published: the controller needs some silence first, and holds up to 155 ms of sound.
-    constexpr std::size_t kSilentPackets = 8;
-    constexpr std::size_t kLastPackets = 15;
-    std::vector packets(kSilentPackets, protocol::MakeSilentHeadsetPacket());
+    std::vector packets(protocol::kFirstSilentHeadsetPackets, protocol::MakeSilentHeadsetPacket());
     packets.insert(packets.end(), sound->begin(), sound->end());
-    packets.insert(packets.end(), kLastPackets, protocol::MakeSilentHeadsetPacket());
-    std::println("Sound: {} packets, {:.1f} s.", packets.size(),
-                 static_cast<double>(packets.size()) * 0.02);
+    packets.insert(packets.end(), protocol::kLastSilentHeadsetPackets,
+                   protocol::MakeSilentHeadsetPacket());
+    const std::chrono::duration<double> length = packets.size() * protocol::kHeadsetPacketTime;
+    std::println("Sound: {} packets, {:.1f} s.", packets.size(), length.count());
     if (!options.sendSound)
     {
         std::println("Nothing was sent. Add --send to connect and play it.");

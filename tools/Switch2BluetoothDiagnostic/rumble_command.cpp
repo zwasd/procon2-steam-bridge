@@ -5,6 +5,7 @@
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/types.h"
 #include "switch2/common/console.h"
+#include "switch2/common/errors.h"
 #include "switch2/core/latest_rumble.h"
 #include "switch2/protocol/rumble.h"
 

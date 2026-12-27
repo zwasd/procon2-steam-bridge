@@ -27,32 +27,91 @@ bluetooth::DiscoveredController MakeController(std::uint64_t address)
     return controller;
 }
 
+// Whether this becomes true, now or once another thread has done its part.
+template <typename Condition> bool Eventually(const Condition& condition)
+{
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+    while (!condition())
+    {
+        if (std::chrono::steady_clock::now() > end)
+        {
+            return false;
+        }
+        std::this_thread::yield();
+    }
+    return true;
+}
+
+bool EventuallyNeedsScan(const WantedControllers& wanted)
+{
+    return Eventually([&] { return wanted.NeedsScan(kStart); });
+}
+
+bool EventuallyReported(WantedControllers& wanted, std::uint64_t address)
+{
+    return Eventually([&] { return wanted.Report(MakeController(address)); });
+}
+
+// Waits for its controller on a thread of its own. Stops waiting when destroyed.
+class Session
+{
+  public:
+    Session(WantedControllers& wanted, std::uint64_t address)
+        : thread_([this, &wanted, address](const std::stop_token& stopToken) {
+              found_ = wanted.WaitFor(address, stopToken);
+          })
+    {
+    }
+
+    // Call these only once.
+    [[nodiscard]] std::optional<bluetooth::DiscoveredController> Found()
+    {
+        thread_.join();
+        return found_;
+    }
+    [[nodiscard]] std::optional<bluetooth::DiscoveredController> Stop()
+    {
+        thread_.request_stop();
+        return Found();
+    }
+
+  private:
+    std::optional<bluetooth::DiscoveredController> found_;
+    std::jthread thread_; // Last, so that it ends before what it uses.
+};
+
 TEST(WantedControllersTest, GivesEachSessionOnlyItsOwnController)
 {
     WantedControllers wanted;
+    wanted.SetWatched(false);
     EXPECT_FALSE(wanted.Report(MakeController(0x10))); // Nobody waits yet.
-    EXPECT_FALSE(wanted.Find(0x10).has_value());
-    EXPECT_FALSE(wanted.Find(0x20).has_value());
+    Session other(wanted, 0x20);
+    ASSERT_TRUE(EventuallyNeedsScan(wanted));
     EXPECT_FALSE(wanted.Report(MakeController(0x30)));
 
-    EXPECT_TRUE(wanted.Report(MakeController(0x10)));
-    ASSERT_TRUE(wanted.Find(0x10).has_value());
-    EXPECT_EQ(wanted.Find(0x10)->address, 0x10U);
-    EXPECT_FALSE(wanted.Find(0x20).has_value());
+    Session session(wanted, 0x10);
+    ASSERT_TRUE(EventuallyReported(wanted, 0x10));
+    const auto found = session.Found();
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(found->address, 0x10U);
+    EXPECT_FALSE(other.Stop().has_value());
 }
 
 TEST(WantedControllersTest, PausesTheScanWhileOneConnects)
 {
     WantedControllers wanted;
-    EXPECT_FALSE(wanted.Find(0x10).has_value());
+    Session session(wanted, 0x10);
     EXPECT_TRUE(wanted.NeedsScan(kStart));
-    EXPECT_TRUE(wanted.Report(MakeController(0x10)));
+    ASSERT_TRUE(EventuallyReported(wanted, 0x10));
     EXPECT_FALSE(wanted.NeedsScan(kStart));
     EXPECT_FALSE(wanted.Report(MakeController(0x10))); // Only once for each attempt.
+    EXPECT_TRUE(session.Found().has_value());
 
     wanted.Release(0x10);
     EXPECT_TRUE(wanted.NeedsScan(kStart));
-    EXPECT_FALSE(wanted.Find(0x10).has_value()); // The next attempt needs a new sighting.
+    wanted.SetWatched(false);
+    const Session next(wanted, 0x10);
+    EXPECT_TRUE(EventuallyNeedsScan(wanted)); // The next attempt needs a new sighting.
 }
 
 TEST(WantedControllersTest, SearchesInTheBackgroundOnlyWhenAsked)
@@ -65,9 +124,10 @@ TEST(WantedControllersTest, SearchesInTheBackgroundOnlyWhenAsked)
     wanted.ToggleSearch(kStart);
     EXPECT_FALSE(wanted.NeedsScan(kStart));
 
-    EXPECT_FALSE(wanted.Find(0x10).has_value()); // A session waits for it.
-    EXPECT_TRUE(wanted.NeedsScan(kStart));
-    wanted.Release(0x10);
+    {
+        const Session session(wanted, 0x10);
+        EXPECT_TRUE(EventuallyNeedsScan(wanted));
+    }
     EXPECT_FALSE(wanted.NeedsScan(kStart));
     wanted.SetWatched(true);
     EXPECT_EQ(wanted.Search(kStart), SearchState::Automatic);
@@ -94,9 +154,10 @@ TEST(WantedControllersTest, StopsSearchingOnceAControllerIsConnected)
     EXPECT_FALSE(wanted.NeedsScan(kStart));
 
     // Another one was picked, or lost its connection.
-    EXPECT_FALSE(wanted.Find(0x20).has_value());
-    EXPECT_TRUE(wanted.NeedsScan(kStart));
-    wanted.Release(0x20);
+    {
+        const Session session(wanted, 0x20);
+        EXPECT_TRUE(EventuallyNeedsScan(wanted));
+    }
     EXPECT_FALSE(wanted.NeedsScan(kStart));
 
     wanted.Release(0x10);
@@ -114,10 +175,11 @@ TEST(WantedControllersTest, StopsTheAutomaticSearch)
 
     // A session that waits still needs the scan, but not once it connects or ends.
     wanted.ToggleSearch(kStart);
-    EXPECT_FALSE(wanted.Find(0x10).has_value());
-    EXPECT_TRUE(wanted.NeedsScan(kStart));
+    Session session(wanted, 0x10);
+    EXPECT_TRUE(EventuallyNeedsScan(wanted));
     EXPECT_TRUE(wanted.Report(MakeController(0x10)));
     EXPECT_EQ(wanted.Search(kStart), SearchState::Off);
+    EXPECT_TRUE(session.Found().has_value());
     wanted.Release(0x10);
     EXPECT_FALSE(wanted.NeedsScan(kStart));
 
@@ -146,7 +208,9 @@ TEST(WantedControllersTest, WaitsUntilTheControllerIsReady)
 {
     WantedControllers wanted;
     wanted.SetOwnAddress(0x111111111111);
-    EXPECT_FALSE(wanted.Find(0x10).has_value());
+    wanted.SetWatched(false);
+    const Session session(wanted, 0x10);
+    ASSERT_TRUE(EventuallyNeedsScan(wanted));
 
     auto controller = MakeController(0x10);
     controller.advertisement.kind = protocol::AdvertisementKind::Reconnection;
@@ -159,14 +223,9 @@ TEST(WantedControllersTest, WaitsUntilTheControllerIsReady)
 TEST(WantedControllersTest, WakesASessionOnceItsControllerIsReady)
 {
     WantedControllers wanted;
-    std::optional<bluetooth::DiscoveredController> found;
-    {
-        const std::jthread session([&] { found = wanted.WaitFor(0x10, {}); });
-        while (!wanted.Report(MakeController(0x10))) // The session may not wait yet.
-        {
-            std::this_thread::yield();
-        }
-    }
+    Session session(wanted, 0x10);
+    ASSERT_TRUE(EventuallyReported(wanted, 0x10));
+    const auto found = session.Found();
     ASSERT_TRUE(found.has_value());
     EXPECT_EQ(found->address, 0x10U);
     EXPECT_FALSE(wanted.NeedsScan(kStart)); // It connects now.
@@ -176,16 +235,9 @@ TEST(WantedControllersTest, AStopEndsTheWaiting)
 {
     WantedControllers wanted;
     wanted.SetWatched(false);
-    std::optional<bluetooth::DiscoveredController> found = MakeController(0x10);
-    {
-        std::jthread session(
-            [&](const std::stop_token& stopToken) { found = wanted.WaitFor(0x10, stopToken); });
-        while (!wanted.NeedsScan(kStart)) // Until the session waits.
-        {
-            std::this_thread::yield();
-        }
-    } // Asks it to stop.
-    EXPECT_FALSE(found.has_value());
+    Session session(wanted, 0x10);
+    ASSERT_TRUE(EventuallyNeedsScan(wanted));
+    EXPECT_FALSE(session.Stop().has_value());
     EXPECT_FALSE(wanted.NeedsScan(kStart));
 }
 

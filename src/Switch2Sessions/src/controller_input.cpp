@@ -6,8 +6,9 @@
 #include "switch2/bluetooth/controller_commands.h"
 #include "switch2/bluetooth/scanner.h"
 #include "switch2/bluetooth/types.h"
-#include "switch2/common/console.h"
+#include "switch2/common/errors.h"
 #include "switch2/common/selection.h"
+#include "switch2/common/stoppable_wait.h"
 #include "switch2/core/latest_rumble.h"
 #include "switch2/core/motion_tracker.h"
 #include "switch2/emulation/stick_scaling.h"
@@ -26,7 +27,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <exception>
 #include <expected>
 #include <format>
 #include <memory>
@@ -151,7 +151,6 @@ class ControllerInput
     [[nodiscard]] std::unique_ptr<SoundPlayer> StartPlayer(ControllerConnection& connection) const;
     void EndSound(ControllerConnection& connection, std::unique_ptr<SoundPlayer>& player) const;
     [[nodiscard]] bool UpdatePower(ControllerConnection& connection) const;
-    void WaitBeforeRetry() const;
 
     std::stop_token stopToken_;
     std::optional<common::DeviceSelector> device_;
@@ -210,7 +209,7 @@ std::expected<void, BluetoothError> ControllerInput::StartRebuilt(
                     state->rightStick =
                         emulation::ScaleStick(state->rightStick, calibration->right);
                 }
-                link->status.CountReport(state->batteryMillivolts, report.receivedAt);
+                link->status.CountReport(report.receivedAt);
                 tracker->Add(state->motion);
                 state->motion.rotation = tracker->State().rotation;
                 link->input.Update({.input = *state, .motion = tracker->State()},
@@ -400,15 +399,6 @@ std::expected<void, std::string> ControllerInput::Use(
     return followed.transform_error([](const BluetoothError& error) { return Describe(error); });
 }
 
-void ControllerInput::WaitBeforeRetry() const
-{
-    const auto end = std::chrono::steady_clock::now() + kRetryDelay;
-    while (!stopToken_.stop_requested() && std::chrono::steady_clock::now() < end)
-    {
-        std::this_thread::sleep_for(50ms);
-    }
-}
-
 void ControllerInput::Run()
 {
     bool prompt = true;
@@ -444,7 +434,7 @@ void ControllerInput::Run()
         {
             link_->status.Report(result.error());
             prompt = true;
-            WaitBeforeRetry();
+            common::WaitFor(kRetryDelay, stopToken_);
         }
     }
 }
@@ -467,13 +457,9 @@ std::expected<void, std::string> RunControllerInput(
         winrt::init_apartment();
         ControllerInput(stopToken, device, mode, link, std::move(source)).Run();
     }
-    catch (const winrt::hresult_error& error)
+    catch (...)
     {
-        result = std::unexpected("Bluetooth stopped: " + winrt::to_string(error.message()));
-    }
-    catch (const std::exception& error)
-    {
-        result = std::unexpected(std::string("Bluetooth stopped: ") + error.what());
+        result = std::unexpected("Bluetooth stopped: " + common::DescribeCurrentException());
     }
     link->input.Clear();
     link->reports.Clear();

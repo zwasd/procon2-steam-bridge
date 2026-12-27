@@ -1,5 +1,6 @@
 #include "controller_session.h"
 
+#include "switch2/common/errors.h"
 #include "switch2/common/selection.h"
 #include "switch2/sessions/controller_input.h"
 #include "switch2/sessions/network.h"
@@ -8,7 +9,6 @@
 #include "switch2/sessions/session_status.h"
 
 #include <cstdint>
-#include <exception>
 #include <expected>
 #include <memory>
 #include <string>
@@ -46,9 +46,9 @@ template <typename Work> std::jthread ControllerSession::Launch(Work work)
                 link_->status.Report(result.error());
             }
         }
-        catch (const std::exception& error)
+        catch (...)
         {
-            link_->status.Report(error.what());
+            link_->status.Report(common::DescribeCurrentException());
         }
         stop_.request_stop();
         --running_;
@@ -60,10 +60,19 @@ ControllerSession::ControllerSession(SessionSettings settings, common::DeviceSel
     : settings_(std::move(settings)), device_(device), listener_(std::move(listener)),
       bluetooth_(Launch([this, source = std::move(source)] {
           return RunControllerInput(stop_.get_token(), device_, settings_.mode, link_, source);
-      })),
-      server_(
-          Launch([this] { return ServeClients(listener_, settings_, *link_, stop_.get_token()); }))
+      }))
 {
+    try
+    {
+        server_ = Launch(
+            [this] { return ServeClients(listener_, settings_, *link_, stop_.get_token()); });
+    }
+    catch (...)
+    {
+        // The destructor will not run, so without this the first thread would never end.
+        Stop();
+        throw;
+    }
 }
 
 ControllerSession::~ControllerSession()

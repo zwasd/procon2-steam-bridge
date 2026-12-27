@@ -7,6 +7,7 @@
 #include "switch2/emulation/pro_input_report.h"
 #include "switch2/protocol/command.h"
 #include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/format_bytes.h"
 #include "switch2/protocol/input_report.h"
 #include "switch2/protocol/memory_map.h"
 #include "switch2/protocol/rumble.h"
@@ -16,7 +17,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -38,18 +38,14 @@ constexpr unsigned Key(unsigned requestType, unsigned request)
     return (requestType << 8U) | request;
 }
 
-std::string FormatBytes(std::span<const std::byte> bytes)
+std::string FormatStart(std::span<const std::byte> bytes)
 {
-    std::string text;
-    for (const std::byte value : bytes.first(std::min(bytes.size(), kMaximumPrintedBytes)))
+    if (bytes.size() <= kMaximumPrintedBytes)
     {
-        std::format_to(std::back_inserter(text), " {:02x}", std::to_integer<unsigned>(value));
+        return protocol::FormatBytes(bytes);
     }
-    if (bytes.size() > kMaximumPrintedBytes)
-    {
-        std::format_to(std::back_inserter(text), " ... ({} bytes)", bytes.size());
-    }
-    return text;
+    return std::format("{} ... ({} bytes)",
+                       protocol::FormatBytes(bytes.first(kMaximumPrintedBytes)), bytes.size());
 }
 
 } // namespace
@@ -182,7 +178,7 @@ void VirtualController::HandleRumble(std::span<const std::byte> report)
     bool& seen = rumble ? rumbleSeen_ : unknownRumbleSeen_;
     if (!std::exchange(seen, true))
     {
-        Report((rumble ? "first rumble:" : "unknown rumble, not passed on:") + FormatBytes(report));
+        Report((rumble ? "first rumble:" : "unknown rumble, not passed on:") + FormatStart(report));
     }
     if (rumble)
     {
@@ -204,7 +200,7 @@ void VirtualController::HandleCommand(std::span<const std::byte> command)
     Report((recognised ? "command:"
             : reply    ? "unrecognised command, only acknowledged:"
                        : "unrecognised command, not answered:") +
-           FormatBytes(command));
+           FormatStart(command));
     if (!reply)
     {
         return;

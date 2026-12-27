@@ -1,5 +1,7 @@
 # Everything that can be tested without a window.
 add_library(Switch2TraySupport STATIC
+    controller_text.cpp
+    controller_text.h
     panel_layout.cpp
     panel_layout.h
     startup.cpp

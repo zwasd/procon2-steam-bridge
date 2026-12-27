@@ -99,17 +99,6 @@ SearchState WantedControllers::SearchLocked(Clock::time_point now) const
     return searchEnd_ && now < *searchEnd_ ? SearchState::Requested : SearchState::Off;
 }
 
-std::optional<bluetooth::DiscoveredController> WantedControllers::Find(std::uint64_t address)
-{
-    const std::scoped_lock lock(mutex_);
-    const auto [entry, isNew] = wanted_.try_emplace(address);
-    if (isNew)
-    {
-        changed_.notify_all();
-    }
-    return entry->second;
-}
-
 std::optional<bluetooth::DiscoveredController> WantedControllers::WaitFor(
     std::uint64_t address, const std::stop_token& stopToken)
 {

@@ -1,8 +1,8 @@
 #include "panel_layout.h"
 
+#include "controller_text.h"
 #include "tray_menu.h"
 
-#include "switch2/bluetooth/types.h"
 #include "switch2/sessions/battery_warning.h"
 #include "switch2/sessions/controller_list.h"
 #include "switch2/sessions/controller_manager.h"
@@ -81,11 +81,6 @@ class Builder
     PanelContent content_{.height = kGap};
 };
 
-TrayCommand CommandFor(TrayAction action, const sessions::ControllerView& controller)
-{
-    return {.action = action, .number = controller.number, .address = controller.address};
-}
-
 TrayColour ColourOf(const sessions::ControllerView& controller)
 {
     if (HasLowBattery(controller))
@@ -99,12 +94,6 @@ TrayColour ColourOf(const sessions::ControllerView& controller)
     return controller.session ? TrayColour::Amber : TrayColour::Grey;
 }
 
-bool IsWaiting(const sessions::ControllerView& controller)
-{
-    return controller.session && !controller.session->stopping &&
-           controller.session->state == sessions::SessionState::Waiting;
-}
-
 // One short line.
 std::string Summarise(const sessions::ControllerView& controller)
 {
@@ -116,11 +105,6 @@ std::string Summarise(const sessions::ControllerView& controller)
     std::string text(DescribeState(controller));
     text.front() = static_cast<char>(text.front() - 'a' + 'A'); // They are all in English.
     return text;
-}
-
-std::string AddressTextOf(const sessions::ControllerView& controller)
-{
-    return bluetooth::FormatAddress(controller.address, bluetooth::AddressDisplay::Full);
 }
 
 // Tells controllers without a name apart.
@@ -419,7 +403,7 @@ PanelContent LayOutController(const sessions::ControllerView& controller, unsign
     AddProblem(builder, controller);
     builder.AddLine();
     builder.Add({.part = PanelPart::Switch,
-                 .text = "Play this PC's sound in its headphones",
+                 .text = std::string(kSoundLabel),
                  .command = CommandFor(TrayAction::ToggleSound, controller),
                  .on = WantsSound(controller)},
                 kControlHeight);
@@ -442,7 +426,7 @@ PanelContent LayOutController(const sessions::ControllerView& controller, unsign
     if (controller.session && !controller.session->stopping)
     {
         builder.Add({.part = PanelPart::Button,
-                     .text = IsWaiting(controller) ? "Stop waiting" : "Disconnect",
+                     .text = std::string(StopLabel(controller)),
                      .command = CommandFor(TrayAction::Toggle, controller)},
                     kControlHeight, kRight - kButtonWidth);
     }

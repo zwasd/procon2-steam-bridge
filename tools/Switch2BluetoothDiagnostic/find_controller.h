@@ -7,10 +7,8 @@
 #include "switch2/bluetooth/types.h"
 
 #include <chrono>
-#include <cstddef>
 #include <expected>
 #include <ratio>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -21,7 +19,6 @@ namespace switch2::diagnostic
 using Result = std::expected<void, std::string>;
 using Milliseconds = std::chrono::duration<double, std::milli>;
 
-[[nodiscard]] std::string FormatBytes(std::span<const std::byte> bytes);
 [[nodiscard]] bluetooth::AddressDisplay AddressDisplayFor(const Options& options);
 
 // Scans and prints what it finds.

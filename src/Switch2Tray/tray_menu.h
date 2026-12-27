@@ -1,12 +1,10 @@
 #pragma once
 
-#include "switch2/sessions/controller_list.h"
 #include "switch2/sessions/controller_manager.h"
 
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace switch2::tray
@@ -50,13 +48,6 @@ struct TrayItem
     bool checked{};
     std::vector<TrayItem> submenu;
 };
-
-// In use, and not about to be disconnected.
-[[nodiscard]] bool IsConnected(const sessions::ControllerView& controller);
-// Whether to play sound in its headphones, now or once it connects.
-[[nodiscard]] bool WantsSound(const sessions::ControllerView& controller);
-[[nodiscard]] bool HasLowBattery(const sessions::ControllerView& controller);
-[[nodiscard]] std::string_view DescribeState(const sessions::ControllerView& controller);
 
 [[nodiscard]] std::vector<TrayItem> MakeTrayMenu(
     const sessions::ControllerManager::Overview& overview, bool startsWithWindows);

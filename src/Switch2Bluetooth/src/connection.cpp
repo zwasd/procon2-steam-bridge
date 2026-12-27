@@ -355,7 +355,9 @@ std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl
         powerCharacteristic = *found;
     }
     const auto first = std::make_shared<FirstReport>();
-    const auto token = powerCharacteristic.ValueChanged(
+    // Also stops listening if Windows throws an error below.
+    auto handler = powerCharacteristic.ValueChanged(
+        winrt::auto_revoke,
         [first](const auto& /*sender*/, const gatt::GattValueChangedEventArgs& arguments) {
             const auto buffer = arguments.CharacteristicValue();
             const auto bytes = ToBytes(buffer);
@@ -371,7 +373,7 @@ std::expected<std::vector<std::byte>, BluetoothError> ControllerConnection::Impl
     // It may only start once its rate is set, as the console does.
     const bool arrived =
         started && (first->Wait() || (RequestReportRate(powerCharacteristic) && first->Wait()));
-    powerCharacteristic.ValueChanged(token);
+    handler.revoke();
     const auto stopped =
         AwaitGatt(powerCharacteristic.WriteClientCharacteristicConfigurationDescriptorAsync(
                       gatt::GattClientCharacteristicConfigurationDescriptorValue::None),

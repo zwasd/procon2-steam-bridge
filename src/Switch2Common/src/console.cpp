@@ -1,15 +1,12 @@
 #include "switch2/common/console.h"
 
-#include "switch2/bluetooth/types.h"
-
 #include <windows.h>
 
 #include <cstdio>
 #include <exception>
-#include <format>
 #include <print>
 #include <span>
-#include <string>
+#include <stop_token>
 #include <string_view>
 #include <vector>
 
@@ -46,11 +43,6 @@ void HandleCtrlC()
     {
         std::println(stderr, "Warning: Ctrl+C will not stop cleanly.");
     }
-}
-
-std::string Describe(const bluetooth::BluetoothError& error)
-{
-    return std::format("{}: {}", bluetooth::ToString(error.code), error.detail);
 }
 
 int RunMain(std::span<char* const> programArguments,
