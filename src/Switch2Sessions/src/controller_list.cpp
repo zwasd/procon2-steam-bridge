@@ -39,17 +39,12 @@ ControllerList::ControllerList(std::span<const SavedController> saved)
 {
     for (const auto& [number, address, sound, volume, name] : saved)
     {
-        if (auto* const entry = Find(number); entry != nullptr)
+        if (number >= 1 && number <= entries_.size())
         {
-            *entry = Entry{
+            entries_.at(number - 1) = Entry{
                 .address = address, .saved = true, .sound = sound, .volume = volume, .name = name};
         }
     }
-}
-
-std::optional<ControllerList::Entry>* ControllerList::Find(unsigned number)
-{
-    return number >= 1 && number <= entries_.size() ? &entries_.at(number - 1) : nullptr;
 }
 
 void ControllerList::Add(const DiscoveredController& controller, Clock::time_point now)
@@ -78,81 +73,58 @@ void ControllerList::Add(const DiscoveredController& controller, Clock::time_poi
 
 std::optional<std::uint64_t> ControllerList::AddressOf(unsigned number) const
 {
-    if (number < 1 || number > entries_.size())
-    {
-        return std::nullopt;
-    }
-    return entries_.at(number - 1).transform([](const Entry& entry) { return entry.address; });
+    const auto* const entry = Find(number);
+    return entry != nullptr ? std::optional(entry->address) : std::nullopt;
 }
 
 void ControllerList::SetSession(unsigned number, std::optional<SessionView> session)
 {
     auto* const entry = Find(number);
-    if (entry == nullptr || !*entry)
+    if (entry == nullptr)
     {
         return;
     }
-    (*entry)->session = std::move(session);
-    if ((*entry)->deleted && !(*entry)->session)
+    entry->session = std::move(session);
+    if (entry->deleted && !entry->session)
     {
-        entry->reset();
+        Remove(number);
     }
 }
 
 bool ControllerList::Save(unsigned number)
 {
     auto* const entry = Find(number);
-    if (entry == nullptr || !*entry || (*entry)->deleted)
-    {
-        return false;
-    }
-    return !std::exchange((*entry)->saved, true);
+    return entry != nullptr && !entry->deleted && !std::exchange(entry->saved, true);
 }
 
 bool ControllerList::SetSound(unsigned number, bool sound)
 {
     auto* const entry = Find(number);
-    if (entry == nullptr || !*entry)
-    {
-        return false;
-    }
-    return std::exchange((*entry)->sound, sound) != sound && (*entry)->saved;
+    return entry != nullptr && std::exchange(entry->sound, sound) != sound && entry->saved;
 }
 
 bool ControllerList::WantsSound(unsigned number) const
 {
-    if (number < 1 || number > entries_.size())
-    {
-        return false;
-    }
-    const auto& entry = entries_.at(number - 1);
-    return entry && entry->sound;
+    const auto* const entry = Find(number);
+    return entry != nullptr && entry->sound;
 }
 
 bool ControllerList::SetVolume(unsigned number, unsigned volume)
 {
     auto* const entry = Find(number);
-    if (entry == nullptr || !*entry)
-    {
-        return false;
-    }
-    return std::exchange((*entry)->volume, volume) != volume && (*entry)->saved;
+    return entry != nullptr && std::exchange(entry->volume, volume) != volume && entry->saved;
 }
 
 unsigned ControllerList::VolumeOf(unsigned number) const
 {
-    if (number < 1 || number > entries_.size())
-    {
-        return firstVolume_;
-    }
-    const auto& entry = entries_.at(number - 1);
-    return entry ? entry->volume.value_or(firstVolume_) : firstVolume_;
+    const auto* const entry = Find(number);
+    return entry != nullptr ? entry->volume.value_or(firstVolume_) : firstVolume_;
 }
 
 RenameResult ControllerList::SetName(unsigned number, std::string_view name)
 {
     auto* const entry = Find(number);
-    if (entry == nullptr || !*entry)
+    if (entry == nullptr)
     {
         return RenameResult::Unchanged;
     }
@@ -162,26 +134,22 @@ RenameResult ControllerList::SetName(unsigned number, std::string_view name)
         clean.clear();
     }
     const auto isTaken = [&](const std::optional<Entry>& other) {
-        return other && &other != entry && !other->deleted && IsSameName(other->name, clean);
+        return other && &*other != entry && !other->deleted && IsSameName(other->name, clean);
     };
     if (!clean.empty() &&
         (IsDefaultNameOfAnother(clean, number) || std::ranges::any_of(entries_, isTaken)))
     {
         return RenameResult::Taken;
     }
-    const bool changed = clean != (*entry)->name;
-    (*entry)->name = std::move(clean);
-    return changed && (*entry)->saved ? RenameResult::Changed : RenameResult::Unchanged;
+    const bool changed = clean != entry->name;
+    entry->name = std::move(clean);
+    return changed && entry->saved ? RenameResult::Changed : RenameResult::Unchanged;
 }
 
 std::string ControllerList::NameOf(unsigned number) const
 {
-    if (number < 1 || number > entries_.size())
-    {
-        return MakeDisplayName(number, {});
-    }
-    const auto& entry = entries_.at(number - 1);
-    return MakeDisplayName(number, entry ? entry->name : std::string());
+    const auto* const entry = Find(number);
+    return MakeDisplayName(number, entry != nullptr ? entry->name : std::string());
 }
 
 void ControllerList::SetFirstVolume(unsigned volume)
@@ -192,15 +160,15 @@ void ControllerList::SetFirstVolume(unsigned volume)
 bool ControllerList::Delete(unsigned number)
 {
     auto* const entry = Find(number);
-    if (entry == nullptr || !*entry)
+    if (entry == nullptr)
     {
         return false;
     }
-    const bool wasSaved = std::exchange((*entry)->saved, false);
-    (*entry)->deleted = true;
-    if (!(*entry)->session)
+    const bool wasSaved = std::exchange(entry->saved, false);
+    entry->deleted = true;
+    if (!entry->session)
     {
-        entry->reset();
+        Remove(number);
     }
     return wasSaved;
 }

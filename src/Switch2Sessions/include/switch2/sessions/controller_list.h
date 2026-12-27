@@ -104,7 +104,18 @@ class ControllerList
     };
     [[nodiscard]] static Presence PresenceOf(const Entry& entry, std::uint64_t ownAddress,
                                              Clock::time_point now);
-    [[nodiscard]] std::optional<Entry>* Find(unsigned number);
+    // Null if no controller has this number.
+    [[nodiscard]] auto* Find(this auto& self, unsigned number)
+    {
+        const bool isValid = number >= 1 && number <= self.entries_.size();
+        auto* const entry = isValid ? &self.entries_.at(number - 1) : nullptr;
+        return entry != nullptr && *entry ? &**entry : nullptr;
+    }
+    // Makes its number free.
+    void Remove(unsigned number)
+    {
+        entries_.at(number - 1).reset();
+    }
 
     unsigned firstVolume_{};
     std::array<std::optional<Entry>, kMaximumControllers> entries_;
