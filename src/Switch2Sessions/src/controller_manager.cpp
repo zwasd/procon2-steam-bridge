@@ -155,7 +155,7 @@ ControllerSource SharedScan(const std::shared_ptr<Shared>& shared, std::uint64_t
 struct ControllerManager::Impl
 {
     Impl(Notify notifyUser, std::expected<std::vector<SavedController>, std::string> saved)
-        : notify(std::move(notifyUser)), message(saved.error_or("")),
+        : notify(std::move(notifyUser)), message(saved.error_or("")), canStore(saved.has_value()),
           shared(std::make_shared<Shared>(saved.value_or(std::vector<SavedController>{})))
     {
     }
@@ -170,6 +170,7 @@ struct ControllerManager::Impl
     Winsock winsock;
     Notify notify;
     std::string message;
+    bool canStore; // False if the saved list could not be read, so that it is not replaced.
     std::array<BatteryWarning, kMaximumControllers> batteryWarnings;
     std::shared_ptr<Shared> shared;
     std::jthread scanner;
@@ -335,6 +336,12 @@ void ControllerManager::Delete(unsigned number)
 
 void ControllerManager::Impl::Store()
 {
+    if (!canStore)
+    {
+        message = "The list was not saved, because the old one could not be read. Restart this "
+                  "program.";
+        return;
+    }
     const auto saved = [this] {
         const std::scoped_lock lock(shared->mutex);
         return shared->list.Saved();
