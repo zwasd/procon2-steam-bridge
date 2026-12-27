@@ -19,7 +19,8 @@ Also not tested: long sessions, and sleep of the PC or the controller.
 
 ## May come later
 
-- Signed programs and installer.
+- An installer with an uninstaller. A first version is written but not tested, so releases are zip files for now.
+- Signed programs.
 - Other controllers, such as Joy-Con 2 and the GameCube one. We have none to test with.
 - Our own driver instead of `usbip-win2`. [STEAM_TEST_PLAN.md](STEAM_TEST_PLAN.md) says what it would take. It needs a
   working prototype and a signature from Microsoft first.

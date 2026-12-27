@@ -27,19 +27,16 @@ file's hash and a command that installs only the parts you need.
 
 ### 2. ProCon2 Steam Bridge
 
-Choose one from the [releases](../../releases):
-
-- **`-setup.exe`** installs it for all users, with a Start menu entry. It needs administrator rights once.
-- **`-portable.zip`** needs no installation. Unpack it anywhere and start `ProCon2SteamBridge.exe`.
+Download the zip file from the [releases](../../releases), unpack it anywhere and start `ProCon2SteamBridge.exe`. It needs
+no installation and no administrator rights.
 
 To check a download, compare `Get-FileHash <file>` in PowerShell with `SHA256SUMS.txt`.
 
 ### Remove
 
-- Installed: Windows Settings, Apps, Installed apps. It asks whether to delete your saved controllers as well.
-- Zip file: turn off Start with Windows, quit the program and delete its folder. Saved controllers are in
-  `%LOCALAPPDATA%\ProCon2SteamBridge`.
-- `usbip-win2` has its own entry under Installed apps. Restart Windows afterwards.
+- Turn off Start with Windows, quit the program and delete its folder. Your saved controllers are in
+  `%LOCALAPPDATA%\ProCon2SteamBridge`, which you can delete as well.
+- `usbip-win2` has its own entry in Windows Settings, under Installed apps. Restart Windows afterwards.
 
 ## Use
 
@@ -86,7 +83,6 @@ means.
   use `usbip-win2`. Our sound packets and attach command are adapted from its code.
 - [switch2-pico](https://github.com/joshbirnholz/switch2-pico): headphone sound over Bluetooth.
 - [Opus](https://opus-codec.org/) (BSD licence): compresses the sound.
-- [Inno Setup](https://jrsoftware.org/) builds the installer.
 
 ## Licence
 

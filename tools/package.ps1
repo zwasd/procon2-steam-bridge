@@ -1,7 +1,6 @@
 <#
 .SYNOPSIS
-Builds and tests the release, then writes the installer, the zip file, the SBOM and their
-checksums to build\packages. It publishes nothing.
+Builds and tests the release, then writes the zip file, the SBOM and their checksums to build\packages. It publishes nothing.
 
 .EXAMPLE
 .\tools\package.ps1
@@ -18,20 +17,6 @@ $name = "ProCon2SteamBridge-$version"
 
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1 -Step release
 if ($LASTEXITCODE -ne 0) { throw 'The release build or its tests failed.' }
-
-# The compiler for the installer. This only unpacks it; nothing is installed.
-$innoVersion = '7.1.1'
-$innoHash = '116cc1548c861f2f9bb9aef9b3017ed834e49804b6435853a8b6ba2e8f76ba67'
-$archive = Join-Path $root "build\downloads\innosetup-$innoVersion.zip"
-$inno = Join-Path $root "build\innosetup-$innoVersion"
-New-Item -ItemType Directory -Force (Split-Path $archive) | Out-Null
-if (-not (Test-Path $archive)) {
-    $ProgressPreference = 'SilentlyContinue' # The progress bar makes downloads very slow.
-    Invoke-WebRequest -UseBasicParsing -OutFile $archive `
-        "https://api.nuget.org/v3-flatcontainer/tools.innosetup/$innoVersion/tools.innosetup.$innoVersion.nupkg"
-}
-if ((Get-FileHash $archive).Hash -ne $innoHash) { throw "$archive has the wrong hash." }
-Expand-Archive $archive $inno -Force
 
 # Everything below is made again each time.
 $output = Join-Path $root 'build\packages'
@@ -51,8 +36,6 @@ foreach ($private in $root, $env:USERPROFILE) {
 }
 
 Compress-Archive $files "$output\$name-portable.zip"
-& "$inno\tools\ISCC.exe" /Qp "/DVersion=$version" "/DSource=$files" "/DOutput=$output" packaging\installer.iss
-if ($LASTEXITCODE -ne 0) { throw 'Building the installer failed.' }
 
 # The parts of the program that are not ours. Keep it in step with THIRD_PARTY_NOTICES.txt.
 $opus = Get-Content cmake\Opus.cmake -Raw

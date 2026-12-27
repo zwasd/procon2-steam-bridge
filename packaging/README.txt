@@ -28,8 +28,7 @@ Leave Secure Boot and Memory Integrity on. Neither program needs them off.
 Start
 -----
 
-1. Start ProCon2SteamBridge.exe, or use the Start menu if you installed it.
-   A panel opens next to the clock.
+1. Start ProCon2SteamBridge.exe. A panel opens next to the clock.
 2. Hold the controller's sync button until the lights sweep.
 3. Click your controller in the panel. It then appears in Steam.
 
@@ -40,14 +39,11 @@ small arrow. Right-click the icon to quit.
 Remove
 ------
 
-Installed: use Windows Settings, Apps, Installed apps. It asks whether to
-delete your saved controllers too.
-
-From the zip file: turn off Start with Windows in the panel's Settings, quit the
+Turn off Start with Windows in the panel's Settings, quit the
 program and delete its folder. Your saved controllers are in
 %LOCALAPPDATA%\ProCon2SteamBridge, which you can delete as well.
 
-usbip-win2 has its own entry under Installed apps. Restart Windows afterwards.
+usbip-win2 has its own entry in Windows Settings, under Installed apps. Restart Windows afterwards.
 
 
 Licences: LICENSE.txt and THIRD_PARTY_NOTICES.txt

@@ -43,8 +43,8 @@ address of each, its headphone sound and volume, and its name if the user chose 
 names, because Windows shows them in menus and notifications. It holds no keys. Being on the list gives a controller no
 extra access, because the user still picks it each time. `volume.txt` next to it holds the volume that earlier versions
 used for all controllers. If it is damaged, the quiet default is used. If `controllers.txt` cannot be read, it is
-not replaced. The uninstaller asks before it deletes them, and removes the value `ProCon2SteamBridge` in
-`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, which exists while Start with Windows is on.
+not replaced. The value `ProCon2SteamBridge` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` exists
+while Start with Windows is on. Deleting the program removes neither.
 
 ### The local USB/IP port
 
@@ -63,15 +63,13 @@ with AddressSanitizer leave this out, because its DLL is not in System32.
 ## Rules
 
 Programs:
-- No administrator rights. Only the installer asks for them, to write to Program Files.
+- No administrator rights.
 - Bounds-check all data from Bluetooth, USB, files and other programs, and fuzz every parser of it.
 - Never log keys. Do not log Bluetooth addresses in full unless the user asks.
 
-Installer:
-- It installs only our program. It says if `usbip-win2` is missing, but never installs it.
-- It changes no Windows security settings.
-- The uninstaller removes the program and its `Run` value. It deletes saved controllers only if the user agrees.
-  Both apply to the account that approves the removal; other accounts keep theirs.
+An installer, if there is one:
+- It installs only our program, and changes no Windows security settings.
+- Its uninstaller removes the program and its `Run` value, and asks before it deletes saved controllers.
 
 Dependencies:
 - Pin the version and hash of each one, and list it in [DEPENDENCIES.md](DEPENDENCIES.md). Remove unused ones.

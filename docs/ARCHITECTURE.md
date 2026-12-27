@@ -30,7 +30,7 @@ Windows USB, then Steam
 - `src/Audio`: records the PC's sound and compresses it for the headphone jack.
 - `src/Common`: what the programs and `Sessions` share.
 - `tools`: two command line programs for testing, and the scripts `check.ps1` and `package.ps1`.
-- `packaging`: the installer, and the README that comes with the program.
+- `packaging`: the README that comes with the program.
 - `tests` and `fuzz`: unit tests, and tests with random input.
 
 Libraries keep the prefix `Switch2` in CMake, such as `Switch2Sessions` for `src/Sessions`.

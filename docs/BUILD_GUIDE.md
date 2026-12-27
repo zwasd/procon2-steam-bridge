@@ -31,8 +31,7 @@ debug build writes, so run it again after adding files.
 
 1. Change the version in `CMakeLists.txt`. Update the README and the roadmap.
 2. Run `.\tools\check.ps1`, and commit.
-3. Run `.\tools\package.ps1`. It writes the installer, the zip file, the SBOM and `SHA256SUMS.txt` to `build\packages`.
-   It downloads the Inno Setup compiler, verifies its hash and only unpacks it.
-4. Install, start, and remove the installed version. Start the one from the zip file. Try both with a real controller.
+3. Run `.\tools\package.ps1`. It writes the zip file, the SBOM and `SHA256SUMS.txt` to `build\packages`.
+4. Start the program from the zip file, and try it with a real controller.
 5. Tag the commit `v` and the version, push it, and create a release on GitHub with all files in `build\packages`
    except the folder. State the known limits, and that the files are not signed.

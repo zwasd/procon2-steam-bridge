@@ -139,18 +139,17 @@ impact, evidence and status. Say what is unknown.
   that it runs, so the icon and its tooltip show when a controller is connected and when sound is on.
 - Status: see the roadmap.
 
-## Decision M: An installer and a zip file
+## Decision M: A zip file without an installer
 
 - Date: 2026-12-27
 - Problem: people had to build the program themselves.
-- Selected: an installer made with Inno Setup, and a zip file with the same program. Both contain only the tray tool,
-  not the command line programs for testing.
-- The installer writes to Program Files, so that other programs cannot replace ours without administrator rights. The
-  zip file has no such protection.
-- The Visual C++ runtime is built into the programs. Otherwise the zip file would need another installation first. The
-  price is a new release whenever that runtime gets a security fix.
+- Selected: a zip file with only the tray tool, not the command line programs for testing.
+- The Visual C++ runtime is built into the programs, so that nothing else is needed for it. The price is a new release
+  whenever that runtime gets a security fix.
 - `usbip-win2` is not included. It is a kernel driver that can crash Windows, so people should choose it knowingly.
 - The build removes source folders from the programs, because they showed the user name of whoever built them.
   `package.ps1` checks this.
+- Security impact: a program outside Program Files can be replaced by any other program of the same user, which matters
+  most with Start with Windows on. An installer would prevent that. One made with Inno Setup is written, but was
+  postponed before it was tested.
 - Not signed: we have no certificate yet.
-- Alternatives: MSIX needs a certificate. WiX does the same as Inno Setup with more to write.
