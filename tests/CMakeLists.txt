@@ -9,6 +9,7 @@ add_executable(Switch2Tests
     controller_data_test.cpp
     controller_list_test.cpp
     demo_input_test.cpp
+    errors_test.cpp
     fuzz_corpus_test.cpp
     headset_audio_test.cpp
     input_report_test.cpp
@@ -33,6 +34,7 @@ add_executable(Switch2Tests
     sound_test.cpp
     startup_test.cpp
     stick_calibration_test.cpp
+    stoppable_wait_test.cpp
     tray_menu_test.cpp
     usbip_client_test.cpp
     usbip_session_test.cpp

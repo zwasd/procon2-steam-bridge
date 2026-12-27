@@ -1,5 +1,6 @@
 #include "controller_session.h"
 
+#include "switch2/common/errors.h"
 #include "switch2/common/selection.h"
 #include "switch2/sessions/controller_input.h"
 #include "switch2/sessions/network.h"
@@ -8,7 +9,6 @@
 #include "switch2/sessions/session_status.h"
 
 #include <cstdint>
-#include <exception>
 #include <expected>
 #include <memory>
 #include <string>
@@ -46,9 +46,9 @@ template <typename Work> std::jthread ControllerSession::Launch(Work work)
                 link_->status.Report(result.error());
             }
         }
-        catch (const std::exception& error)
+        catch (...)
         {
-            link_->status.Report(error.what());
+            link_->status.Report(common::DescribeCurrentException());
         }
         stop_.request_stop();
         --running_;

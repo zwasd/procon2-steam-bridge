@@ -4,7 +4,7 @@
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/bluetooth/gatt_info.h"
-#include "switch2/common/console.h"
+#include "switch2/common/errors.h"
 
 #include <expected>
 #include <print>

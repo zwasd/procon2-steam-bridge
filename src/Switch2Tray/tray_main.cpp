@@ -2,13 +2,14 @@
 #include "startup.h"
 #include "tray.h"
 
+#include "switch2/common/errors.h"
+
 #include <windows.h>
 
 #include <sal.h>
 
 #include <winrt/base.h>
 
-#include <exception>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -57,13 +58,9 @@ int WINAPI wWinMain(_In_ HINSTANCE program, _In_opt_ HINSTANCE /*unused*/, _In_ 
     {
         result = Run(program, std::wstring_view(arguments).contains(switch2::tray::kSignInOption));
     }
-    catch (const winrt::hresult_error& error) // Not of type std::exception.
+    catch (...)
     {
-        result = std::unexpected(winrt::to_string(error.message()));
-    }
-    catch (const std::exception& error)
-    {
-        result = std::unexpected(std::string(error.what()));
+        result = std::unexpected(switch2::common::DescribeCurrentException());
     }
     if (!result)
     {

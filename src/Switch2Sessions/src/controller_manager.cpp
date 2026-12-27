@@ -5,7 +5,8 @@
 #include "switch2/audio/volume.h"
 #include "switch2/bluetooth/scanner.h"
 #include "switch2/bluetooth/types.h"
-#include "switch2/common/console.h"
+#include "switch2/common/errors.h"
+#include "switch2/common/stoppable_wait.h"
 #include "switch2/sessions/battery_warning.h"
 #include "switch2/sessions/controller_input.h"
 #include "switch2/sessions/controller_list.h"
@@ -21,9 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <condition_variable>
 #include <cstdint>
-#include <exception>
 #include <expected>
 #include <format>
 #include <memory>
@@ -75,15 +74,6 @@ void UpdateOwnAddress(Shared& shared)
     shared.ownAddress = address;
 }
 
-// Returns early if a stop is requested.
-void WaitFor(std::chrono::milliseconds time, const std::stop_token& stopToken)
-{
-    std::mutex mutex;
-    std::condition_variable_any never;
-    std::unique_lock lock(mutex);
-    never.wait_for(lock, stopToken, time, [] { return false; });
-}
-
 // Repeats short scans while one is needed, so that turning Bluetooth on or changing the adapter is
 // noticed.
 void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shared>& shared)
@@ -116,7 +106,7 @@ void ScanRepeatedly(const std::stop_token& stopToken, const std::shared_ptr<Shar
             const bool isOff = found.error().code == bluetooth::BluetoothErrorCode::TurnedOff;
             SetProblem(*shared, isOff ? "Bluetooth is turned off" : common::Describe(found.error()),
                        isOff);
-            WaitFor(2s, stopToken); // Before the next attempt.
+            common::WaitFor(2s, stopToken); // Before the next attempt.
         }
     }
 }
@@ -128,15 +118,10 @@ void Scan(const std::stop_token& stopToken, const std::shared_ptr<Shared>& share
     {
         ScanRepeatedly(stopToken, shared);
     }
-    catch (const winrt::hresult_error& error)
+    catch (...)
     {
         SetProblem(*shared, "Bluetooth stopped, so restart this program: " +
-                                winrt::to_string(error.message()));
-    }
-    catch (const std::exception& error)
-    {
-        SetProblem(*shared,
-                   std::string("Bluetooth stopped, so restart this program: ") + error.what());
+                                common::DescribeCurrentException());
     }
 }
 

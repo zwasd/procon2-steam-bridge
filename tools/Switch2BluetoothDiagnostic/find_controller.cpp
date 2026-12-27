@@ -6,6 +6,7 @@
 #include "switch2/bluetooth/scanner.h"
 #include "switch2/bluetooth/types.h"
 #include "switch2/common/console.h"
+#include "switch2/common/errors.h"
 #include "switch2/common/selection.h"
 #include "switch2/protocol/advertisement.h"
 

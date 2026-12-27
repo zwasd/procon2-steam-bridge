@@ -6,6 +6,7 @@
 
 #include "switch2/bluetooth/connection.h"
 #include "switch2/common/console.h"
+#include "switch2/common/errors.h"
 #include "switch2/protocol/input_report.h"
 
 #include <windows.h>

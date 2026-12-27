@@ -5,7 +5,7 @@
 #include "switch2/audio/sound_buffer.h"
 #include "switch2/audio/volume.h"
 #include "switch2/bluetooth/connection.h"
-#include "switch2/common/console.h"
+#include "switch2/common/errors.h"
 #include "switch2/common/fine_timer.h"
 #include "switch2/protocol/headset_audio.h"
 #include "switch2/sessions/controller_link.h"
@@ -16,7 +16,6 @@
 
 #include <chrono>
 #include <cstddef>
-#include <exception>
 #include <expected>
 #include <memory>
 #include <optional>
@@ -165,14 +164,9 @@ void SoundPlayer::Capture(const std::stop_token& stopToken)
         audio::CapturePcSound(stopToken, buffer_,
                               [this](const std::string& problem) { link_->status.Warn(problem); });
     }
-    catch (const winrt::hresult_error& error)
+    catch (...)
     {
-        link_->status.Warn("the PC's sound is unavailable: " + winrt::to_string(error.message()));
-        failed_ = true;
-    }
-    catch (const std::exception& error)
-    {
-        link_->status.Warn(std::string("the PC's sound is unavailable: ") + error.what());
+        link_->status.Warn("the PC's sound is unavailable: " + common::DescribeCurrentException());
         failed_ = true;
     }
 }
@@ -188,13 +182,9 @@ void SoundPlayer::Send(const std::stop_token& stopToken)
         winrt::init_apartment();
         result = SendPcSound(stopToken, *connection_, buffer_, *link_);
     }
-    catch (const winrt::hresult_error& error)
+    catch (...)
     {
-        result = std::unexpected(winrt::to_string(error.message()));
-    }
-    catch (const std::exception& error)
-    {
-        result = std::unexpected(std::string(error.what()));
+        result = std::unexpected(common::DescribeCurrentException());
     }
     if (!result && !connection_->WasDisconnected())
     {
