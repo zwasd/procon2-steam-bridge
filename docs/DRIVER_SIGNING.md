@@ -1,5 +1,5 @@
 
-# Switch2Windows — Driver Signing and Distribution
+# ProCon2 Steam Bridge — Driver Signing and Distribution
 
 ## 1. Objective
 

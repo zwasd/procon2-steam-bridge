@@ -1,4 +1,4 @@
-Switch2Windows: third-party software
+ProCon2 Steam Bridge: third-party software
 
 The programs contain the library and the adapted code below. Their licences are
 separate from ours. Every release must include this file and LICENSE.

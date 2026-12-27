@@ -1,4 +1,4 @@
-# Switch2Windows — Coding Standards
+# ProCon2 Steam Bridge — Coding Standards
 
 ## Language
 

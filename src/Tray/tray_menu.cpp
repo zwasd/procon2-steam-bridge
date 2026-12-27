@@ -168,7 +168,7 @@ TrayColour ChooseTrayColour(const Overview& overview)
 
 std::string MakeTooltip(const Overview& overview)
 {
-    std::string text = "Switch2Windows";
+    std::string text = "ProCon2 Steam Bridge";
     if (!overview.problem.empty())
     {
         return text + (overview.bluetoothOff ? "\n" : "\nProblem: ") + overview.problem;

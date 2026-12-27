@@ -1,5 +1,5 @@
 
-# Switch2Windows — Steam Compatibility Specification
+# ProCon2 Steam Bridge — Steam Compatibility Specification
 
 ## 1. Objective
 

@@ -15,7 +15,7 @@ namespace switch2::cli
 inline constexpr std::string_view kUsage =
     R"(Switch2VirtualController: a virtual Switch 2 Pro Controller for USB/IP clients
 
-For testing. To play, start Switch2Tray instead: it finds your controllers and
+For testing. To play, start ProCon2SteamBridge instead: it finds your controllers and
 remembers them. Close it first, or give this program another port.
 
 Accepts connections from this PC only. It installs nothing. A separate USB/IP
@@ -30,7 +30,7 @@ Options:
              The host sees a made-up serial number and calibration.
              Steam may turn these into mouse clicks and key presses.
   --device 01:02:03:04:05:06
-             The same, but only for the controller with this address. Switch2Tray
+             The same, but only for the controller with this address. ProCon2SteamBridge
              shows it under Settings.
   --attach   Attach the controller with usbip-win2, which must already be installed.
              With --bluetooth, this waits until the controller is connected. If the
@@ -40,7 +40,7 @@ Options:
              calibration. For testing only: Steam cannot read most of the motion data,
              which the controller sends in another form over Bluetooth.
   --sound    With --bluetooth, also play this PC's sound through the headphone jack
-             of the controller. With --device, at the volume set in Switch2Tray.
+             of the controller. With --device, at the volume set in ProCon2SteamBridge.
   --demo     Press each button in turn and move the sticks. Steam may turn these
              into mouse clicks and key presses, so close other programs first.
 

@@ -13,7 +13,7 @@ namespace switch2::tray
 std::optional<SingleInstance> SingleInstance::Acquire()
 {
     // "Local" means this sign-in session, so another user can run their own copy.
-    winrt::handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\Switch2Windows"));
+    winrt::handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\ProCon2SteamBridge"));
     const DWORD error = GetLastError();
     if (!mutex)
     {

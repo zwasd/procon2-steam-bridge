@@ -10,8 +10,8 @@ namespace
 // The tests never change what Windows really starts.
 TEST(StartupTest, PutsTheProgramInQuotes)
 {
-    EXPECT_EQ(MakeStartupCommand(L"C:\\Program Files\\Switch2Tray.exe"),
-              L"\"C:\\Program Files\\Switch2Tray.exe\" --at-sign-in");
+    EXPECT_EQ(MakeStartupCommand(L"C:\\Program Files\\ProCon2SteamBridge.exe"),
+              L"\"C:\\Program Files\\ProCon2SteamBridge.exe\" --at-sign-in");
 }
 
 } // namespace

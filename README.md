@@ -1,15 +1,18 @@
 
-# Switch2Windows
+# ProCon2 Steam Bridge
 
-An open-source Windows 11 project for wireless Nintendo Switch 2 Pro Controller support and Steam integration.
+An open-source Windows 11 tray tool that connects a Nintendo Switch 2 Pro Controller over Bluetooth and shows it to
+Steam as a wired one.
+
+Not affiliated with Nintendo or Valve.
 
 ## Project status
 
 Not ready for use. What exists today are three programs:
 
 - `Switch2BluetoothDiagnostic` finds, inspects, records and pairs a controller.
-- `Switch2Tray` presents wireless controllers as wired ones through USB/IP, from an icon next to the clock. Buttons,
-  sticks, motion and rumble from a real controller work in Steam. This needs `usbip-win2`, a third-party driver.
+- `ProCon2SteamBridge` presents wireless controllers as wired ones through USB/IP, from an icon next to the clock.
+  Buttons, sticks, motion and rumble from a real controller work in Steam. This needs `usbip-win2`, a third-party driver.
 - `Switch2VirtualController` does the same for one controller from the command line, for testing.
 
 Not tried yet: pairing, automatic reconnection and long sessions. There is no installer or driver of our own.
@@ -19,7 +22,7 @@ See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
 
 Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md). Then:
 
-1. Build the project and start `build\release\bin\Switch2Tray.exe`. A small panel opens next to
+1. Build the project and start `build\release\bin\ProCon2SteamBridge.exe`. A small panel opens next to
    the clock, with your controllers and below them new ones that it finds.
 2. Hold the controller's sync button until the lights sweep.
 3. Click your controller. A new one shows its Bluetooth address. Once it is connected, it appears in Steam.

@@ -68,7 +68,7 @@ void AppendHandshakeHeader(Bytes& output, std::uint32_t code, std::uint32_t stat
 
 void AppendDeviceRecord(Bytes& output)
 {
-    AppendPadded(output, "/switch2windows/virtual/1-1", 256);
+    AppendPadded(output, "/procon2-steam-bridge/virtual/1-1", 256);
     AppendPadded(output, kBusId, kBusIdSize);
     AppendBig32(output, 1); // Bus number.
     AppendBig32(output, 1); // Device number.

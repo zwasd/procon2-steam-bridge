@@ -1,5 +1,5 @@
 
-# Switch2Windows — Build and Development Guide
+# ProCon2 Steam Bridge — Build and Development Guide
 
 ## 1. Required software
 

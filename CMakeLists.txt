@@ -1,6 +1,6 @@
 # 4.5 is the oldest version checked to use /std:c++23 rather than /std:c++latest.
 cmake_minimum_required(VERSION 4.5)
-project(Switch2Windows VERSION 0.1.0 LANGUAGES CXX)
+project(ProCon2SteamBridge VERSION 0.1.0 LANGUAGES CXX)
 
 option(SWITCH2_BUILD_TESTS "Build the unit tests" ON)
 option(SWITCH2_ENABLE_ASAN "Build with AddressSanitizer" OFF)
@@ -9,10 +9,10 @@ option(SWITCH2_BUILD_FUZZERS "Build the fuzzers instead of the tools and tests" 
 set(SWITCH2_CLANG_TIDY "" CACHE FILEPATH "Path to clang-tidy; empty disables it")
 
 if(NOT MSVC OR MSVC_VERSION LESS 1952)
-    message(FATAL_ERROR "Switch2Windows needs MSVC 14.52 or later (Visual Studio 2026).")
+    message(FATAL_ERROR "ProCon2 Steam Bridge needs MSVC 14.52 or later (Visual Studio 2026).")
 endif()
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "Switch2Windows supports only x64. Use an x64 build environment.")
+    message(FATAL_ERROR "ProCon2 Steam Bridge supports only x64. Use an x64 build environment.")
 endif()
 
 set(CMAKE_CXX_STANDARD 23)

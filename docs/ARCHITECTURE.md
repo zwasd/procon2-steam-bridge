@@ -1,5 +1,5 @@
 
-# Switch2Windows — System Architecture
+# ProCon2 Steam Bridge — System Architecture
 
 ## 1. Architectural goals
 

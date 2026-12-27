@@ -8,7 +8,7 @@
 namespace switch2::tray
 {
 
-inline constexpr const wchar_t* kTrayWindowClass = L"Switch2WindowsTray";
+inline constexpr const wchar_t* kTrayWindowClass = L"ProCon2SteamBridgeTray";
 // Send this to the window above to open the panel.
 inline constexpr UINT kOpenPanelMessage = WM_APP + 2;
 

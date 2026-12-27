@@ -10,7 +10,7 @@ namespace switch2::tray
 {
 
 inline constexpr std::string_view kAlreadyRunning =
-    "Switch2Windows is already running; look for its icon next to the clock";
+    "ProCon2 Steam Bridge is already running; look for its icon next to the clock";
 
 // Held by the tray icon, because two would compete for the same controllers, ports and files.
 class SingleInstance

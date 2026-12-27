@@ -1,9 +1,9 @@
 
-# Switch2Windows — Project Specification
+# ProCon2 Steam Bridge — Project Specification
 
 ## 1. Overview
 
-Switch2Windows is an independent, open-source Windows 11 application and virtual device driver project.
+ProCon2 Steam Bridge is an independent, open-source Windows 11 application and virtual device driver project.
 
 Its purpose is to connect a Nintendo Switch 2 Pro Controller over Bluetooth and expose a compatible controller device to Windows and Steam.
 

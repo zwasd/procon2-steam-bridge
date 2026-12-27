@@ -64,7 +64,7 @@ int WINAPI wWinMain(_In_ HINSTANCE program, _In_opt_ HINSTANCE /*unused*/, _In_ 
     }
     if (!result)
     {
-        MessageBoxW(nullptr, winrt::to_hstring(result.error()).c_str(), L"Switch2Windows",
+        MessageBoxW(nullptr, winrt::to_hstring(result.error()).c_str(), L"ProCon2 Steam Bridge",
                     MB_OK | MB_ICONWARNING);
         return 1;
     }

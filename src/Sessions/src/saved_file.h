@@ -8,8 +8,8 @@
 namespace switch2::sessions
 {
 
-// Small text files in the Switch2Windows folder of the user's local application data. The errors
-// say what went wrong, for the caller to put in a message.
+// Small text files in the ProCon2SteamBridge folder of the user's local application data. The
+// errors say what went wrong, for the caller to put in a message.
 
 // Nothing if there is no such file yet. Reads no more than 4096 bytes.
 [[nodiscard]] std::expected<std::optional<std::string>, std::string> ReadSavedFile(

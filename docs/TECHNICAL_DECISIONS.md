@@ -1,5 +1,5 @@
 
-# Switch2Windows — Technical Decisions
+# ProCon2 Steam Bridge — Technical Decisions
 
 ## 1. Project status
 
@@ -12,7 +12,7 @@ All unverified assumptions must be investigated.
 
 | Decision | Selection |
 |---|---|
-| Project name | Switch2Windows |
+| Project name | ProCon2 Steam Bridge; Switch2Windows until 2026-12-27 |
 | Distribution | Public |
 | Source policy | Open source |
 | OS | Windows 11 x64 |
@@ -191,7 +191,7 @@ Status: Requires confirmation against the final driver package and current Micro
 
 - Date: 2026-12-26
 - Problem: the text menu needs a console window that stays open during play.
-- Selected: a second program, `Switch2Tray`. It first shared its code with the text menu, which is now removed because
+- Selected: a second program, `ProCon2SteamBridge`. It first shared its code with the text menu, now removed because
   the tray does the same. `Switch2VirtualController` keeps its options for testing, and prints the report rate, the
   longest gap and the delay every 10 s.
 - Not used: hiding the console window, because a program cannot do that reliably in Windows Terminal.

@@ -1,5 +1,5 @@
 
-# Switch2Windows — Security Policy
+# ProCon2 Steam Bridge — Security Policy
 
 ## 1. Security objectives
 
@@ -96,12 +96,12 @@ Rules:
 
 ### Saved controllers
 
-`%LOCALAPPDATA%\Switch2Windows\controllers.txt` lists the controllers used before: a number and the full Bluetooth
+`%LOCALAPPDATA%\ProCon2SteamBridge\controllers.txt` lists the controllers used before: a number and the full Bluetooth
 address of each, its headphone sound and volume, and its name if the user chose one. Control characters are removed from
 names, because Windows shows them in menus and notifications. It holds no keys. Being on the list gives a controller no
 extra access, because the user still picks it each time. `volume.txt` next to it holds the volume that earlier versions
 used for all controllers. If it is damaged, the quiet default is used. If `controllers.txt` cannot be read, it is
-not replaced. An uninstaller must remove this folder, and the value `Switch2Windows` in
+not replaced. An uninstaller must remove this folder, and the value `ProCon2SteamBridge` in
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, which exists while Start with Windows is on.
 
 ### The local USB/IP port

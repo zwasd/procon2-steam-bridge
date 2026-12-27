@@ -1,9 +1,9 @@
 
-# Switch2Windows — Claude Code Instructions
+# ProCon2 Steam Bridge — Claude Code Instructions
 
 ## Project identity
 
-- Project: Switch2Windows
+- Project: ProCon2 Steam Bridge
 - Distribution: Public
 - Source: Open source
 - Target: Windows 11 x64

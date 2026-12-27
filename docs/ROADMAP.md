@@ -1,5 +1,5 @@
 
-# Switch2Windows — Development Roadmap
+# ProCon2 Steam Bridge — Development Roadmap
 
 ## Current milestone: a simple program for Steam
 
@@ -13,7 +13,7 @@ it to Steam through `usbip-win2`.
 - Done, tried with one real controller: the battery level next to each controller, and the PC's sound through the
   headphone jack as an option, without pairing. Long sessions with sound are not tried.
 - Written but not tried with a real low battery: a warning on the page and a Windows notification at about 11%.
-- Done, tried with one real controller: `Switch2Tray`, an icon next to the clock. It replaced the text menu, which
+- Done, tried with one real controller: `ProCon2SteamBridge`, an icon next to the clock. It replaced the text menu, which
   is removed.
 - Done, tried with one real controller: headphone sound comes back on for a controller that had it on.
 - Done, tried with one real controller: a live panel for the tray icon, and an option to start with Windows.
@@ -201,7 +201,7 @@ Requirements:
 - Public vulnerability reporting.
 - Reproducible build instructions.
 
-Deliverable: Switch2Windows 1.0.
+Deliverable: ProCon2 Steam Bridge 1.0.
 
 ## Release policy
 

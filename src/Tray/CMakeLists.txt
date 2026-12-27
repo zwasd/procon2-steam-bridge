@@ -15,7 +15,7 @@ target_link_libraries(Switch2TraySupport PUBLIC Switch2SessionSupport PRIVATE ad
 switch2_configure_target(Switch2TraySupport)
 
 # Without a console window.
-add_executable(Switch2Tray WIN32
+add_executable(ProCon2SteamBridge WIN32
     notification.cpp
     notification.h
     panel_theme.cpp
@@ -30,6 +30,6 @@ add_executable(Switch2Tray WIN32
     tray_panel_drawing.cpp
     tray_panel_impl.h
     tray_panel_input.cpp)
-target_link_libraries(Switch2Tray PRIVATE
+target_link_libraries(ProCon2SteamBridge PRIVATE
     Switch2Sessions Switch2TraySupport comctl32 d2d1 dwmapi dwrite gdi32 shell32 user32)
-switch2_configure_target(Switch2Tray)
+switch2_configure_target(ProCon2SteamBridge)
