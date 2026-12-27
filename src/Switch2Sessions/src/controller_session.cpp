@@ -31,7 +31,7 @@ std::expected<std::unique_ptr<ControllerSession>, std::string> ControllerSession
         .port = port, .number = number, .attach = true, .quiet = true, .input = kMode};
     // The constructor is private, which std::make_unique cannot use.
     return std::unique_ptr<ControllerSession>(
-        new ControllerSession(std::move(settings), {.address = address, .lastByteOnly = false},
+        new ControllerSession(settings, {.address = address, .lastByteOnly = false},
                               std::move(*listener), std::move(source)));
 }
 
@@ -57,7 +57,7 @@ template <typename Work> std::jthread ControllerSession::Launch(Work work)
 
 ControllerSession::ControllerSession(SessionSettings settings, common::DeviceSelector device,
                                      Socket listener, ControllerSource source)
-    : settings_(std::move(settings)), device_(device), listener_(std::move(listener)),
+    : settings_(settings), device_(device), listener_(std::move(listener)),
       bluetooth_(Launch([this, source = std::move(source)] {
           return RunControllerInput(stop_.get_token(), device_, kMode, link_, source);
       }))
