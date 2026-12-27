@@ -1,4 +1,3 @@
-
 # ProCon2 Steam Bridge
 
 An open-source Windows 11 tray tool that connects a Nintendo Switch 2 Pro Controller over Bluetooth and shows it to
@@ -6,91 +5,77 @@ Steam as a wired one.
 
 Not affiliated with Nintendo or Valve.
 
-## Project status
+**An early version.** Buttons, sticks, motion, rumble, battery level and headphone sound work with one real controller.
+Not tried yet: several controllers at once, long sessions and pairing. The files are not signed, so Windows will
+probably warn you when you start them.
 
-Not ready for use. What exists today are three programs:
+## Install
 
-- `Switch2BluetoothDiagnostic` finds, inspects, records and pairs a controller.
-- `ProCon2SteamBridge` presents wireless controllers as wired ones through USB/IP, from an icon next to the clock.
-  Buttons, sticks, motion and rumble from a real controller work in Steam. This needs `usbip-win2`, a third-party driver.
-- `Switch2VirtualController` does the same for one controller from the command line, for testing.
+You need Windows 11 (x64), Bluetooth, and `usbip-win2`.
 
-Not tried yet: pairing, automatic reconnection and long sessions. There is no installer or driver of our own.
-See [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md).
+### 1. usbip-win2
 
-## Using it
+This separate driver adds the virtual USB controller. It is not included, because you should decide about it yourself:
 
-Install `usbip-win2` first; its risks and the steps are in [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md). Then:
+- It can crash Windows. Save your work first, and create a restore point.
+- PCs that start Windows from a USB disk may no longer start.
+- Any program on the PC can use it to add USB devices.
 
-1. Build the project and start `build\release\bin\ProCon2SteamBridge.exe`. A small panel opens next to
-   the clock, with your controllers and below them new ones that it finds.
+Install version [0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1), the one we tested, and restart
+Windows. Leave Secure Boot and Memory Integrity on. [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md) has our review of it, the
+file's hash and a command that installs only the parts you need.
+
+### 2. ProCon2 Steam Bridge
+
+Choose one from the [releases](../../releases):
+
+- **`-setup.exe`** installs it for all users, with a Start menu entry. It needs administrator rights once.
+- **`-portable.zip`** needs no installation. Unpack it anywhere and start `ProCon2SteamBridge.exe`.
+
+To check a download, compare `Get-FileHash <file>` in PowerShell with `SHA256SUMS.txt`.
+
+### Remove
+
+- Installed: Windows Settings, Apps, Installed apps. It asks whether to delete your saved controllers as well.
+- Zip file: turn off Start with Windows, quit the program and delete its folder. Saved controllers are in
+  `%LOCALAPPDATA%\ProCon2SteamBridge`.
+- `usbip-win2` has its own entry under Installed apps. Restart Windows afterwards.
+
+## Use
+
+1. Start the program. A small panel opens next to the clock, with your controllers and below them new ones that it finds.
 2. Hold the controller's sync button until the lights sweep.
 3. Click your controller. A new one shows its Bluetooth address. Once it is connected, it appears in Steam.
-4. To add another controller, repeat steps 2 and 3. Several at once are not tested yet.
-5. To stop playing, click the controller and disconnect it, or right-click the icon and quit.
+4. To stop playing, click the controller and disconnect it, or right-click the icon and quit.
 
-The program remembers controllers that were connected. Next time, click one and then hold its sync button.
+The program remembers controllers. Next time, click one and then hold its sync button.
 
-Click a connected controller for its information, sound and volume, or to disconnect it. To name or delete your
-controllers, use the buttons next to them under Settings, which also shows every address and has Start with Windows. No
-two controllers can have the same name.
+**The icon** is grey when nothing is connected, amber while waiting, green when connected, and red for a low battery or a
+problem. Point at it for details. Windows may hide it behind the small arrow next to the clock; drag it out to keep
+it in view. Click it for the panel, or right-click it for a menu with the same choices, except for names.
 
-The panel searches when it opens, and a line moves at the top while it does. The button at the top right stops the
-search, which also stops waiting for a controller, or starts it again. The panel closes when you click somewhere else,
-and opens again when you click the icon. Right-click the icon for the same as a menu, except for names. The panel also
-works with the arrow keys, Enter and Esc.
+**The panel** searches when it opens, and a line moves at the top while it does. The button at the top right stops or
+starts the search; stopping also ends the wait for a controller. The arrow keys, Enter and Esc work too. Settings has
+names, deleting, every address, and Start with Windows, which is off at first.
 
-New icons may be behind the small arrow next to the clock; drag it out to keep it in view. The icon is grey when nothing
-is connected, amber while waiting, green when connected, and red for a low battery or a problem. Point at it for details.
+**The battery level** is next to each connected controller, in steps of about 11%. At 11% or less Windows shows a
+notification, though it may hide that during full-screen games.
 
-The battery level is next to each connected controller, in steps of about 11%. At 11% or less Windows shows a
-notification, the only one there is. Windows may hide notifications during full-screen games.
+**Sound:** to hear this PC's sound through wired headphones in the controller, click the controller and turn its sound
+on. It arrives about 0.2 s late. The PC keeps playing it too, but you can mute the PC.
 
-To hear this PC's sound through wired headphones in the controller, turn its sound on. This is off at first, and quiet.
-The program remembers sound and volume for each controller. The sound arrives about 0.2 s late. The PC keeps playing it
-too, but you can mute the PC.
-
-To start the program whenever you sign in, turn on Start with Windows under Settings; it is off at first. It then waits
-quietly, and searches for controllers only while the panel is open or you are connecting one. Turn it off again before
-you move or delete the program.
-
-It needs no administrator rights, and only one copy runs at a time. For the report rate and the delay, close it and use
-`Switch2VirtualController` with `--device` and the controller's address.
-
-## Goals
-
-
-- Wireless Bluetooth connectivity.
-- Button and analog stick support.
-- Motion sensors.
-- HD Rumble.
-- Battery reporting.
-- Virtual USB device support.
-- Steam Switch 2 controller recognition.
-- Native Windows GUI.
-- Secure installation and updates.
-
-## Technology
-
-- C++23
-- WinUI 3
-- Windows Bluetooth APIs
-- KMDF
-- UdeCx feasibility investigation
-- Windows SDK
-- Windows Driver Kit
+**Close it when you are not playing.** The Bluetooth link is not encrypted; [SECURITY.md](docs/SECURITY.md) says what that
+means.
 
 ## Documentation
 
-See the `docs/` directory.
-
-## Security
-
-See [SECURITY.md](docs/SECURITY.md).
-
-## Development
-
-See [BUILD_GUIDE.md](docs/BUILD_GUIDE.md).
+- [BUILD_GUIDE.md](docs/BUILD_GUIDE.md): building, checking and releasing.
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts fit together.
+- [ROADMAP.md](docs/ROADMAP.md): what works, what is not tried, and what may come.
+- [SECURITY.md](docs/SECURITY.md): known risks and our rules.
+- [CODING_STANDARDS.md](docs/CODING_STANDARDS.md) and [DEPENDENCIES.md](docs/DEPENDENCIES.md).
+- [BLUETOOTH_PROTOCOL.md](docs/BLUETOOTH_PROTOCOL.md), [STEAM_TEST_PLAN.md](docs/STEAM_TEST_PLAN.md) and
+  [TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md): what we found out, tested and decided.
 
 ## Credits
 
@@ -100,15 +85,10 @@ See [BUILD_GUIDE.md](docs/BUILD_GUIDE.md).
 - [Pad2Link](https://github.com/Akkeoss/Pad2Link) (MIT licence): pairing, report rate, headphone sound, and how to
   use `usbip-win2`. Our sound packets and attach command are adapted from its code.
 - [switch2-pico](https://github.com/joshbirnholz/switch2-pico): headphone sound over Bluetooth.
-- [Opus](https://opus-codec.org/) (BSD licence): compresses the sound. See [DEPENDENCIES.md](docs/DEPENDENCIES.md).
+- [Opus](https://opus-codec.org/) (BSD licence): compresses the sound.
+- [Inno Setup](https://jrsoftware.org/) builds the installer.
 
-## Disclaimer
-
-This is an independent community project. It is not affiliated with or endorsed by Nintendo or Valve.
-
-All compatibility claims are subject to hardware testing.
-
-## License
+## Licence
 
 [MIT](LICENSE). The programs also contain Opus and code adapted from SDL and Pad2Link, which have their
 own licences: see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

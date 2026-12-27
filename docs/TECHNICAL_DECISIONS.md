@@ -1,88 +1,15 @@
-
 # ProCon2 Steam Bridge — Technical Decisions
 
-## 1. Project status
+Why things are the way they are. For what works today, see [ROADMAP.md](ROADMAP.md).
 
-Status: Bluetooth input and rumble work. The virtual controller works with our test client, but has not been
-tried with Steam. There is no driver of our own.
+The basics: open source, Windows 11 x64, C++23 with MSVC and CMake, GoogleTest, and the Bluetooth LE and GATT APIs of
+Windows. The project was called Switch2Windows until 2026-12-27.
 
-All unverified assumptions must be investigated.
+Decisions A to E were early plans for a driver of our own, a service and a WinUI app. All three are postponed; see the
+roadmap. Record new decisions like the ones below: date, problem, alternatives, what was selected and why, security
+impact, evidence and status. Say what is unknown.
 
-## 2. Confirmed project decisions
-
-| Decision | Selection |
-|---|---|
-| Project name | ProCon2 Steam Bridge; Switch2Windows until 2026-12-27 |
-| Distribution | Public |
-| Source policy | Open source |
-| OS | Windows 11 x64 |
-| Main language | C++23 |
-| Driver language | C |
-| GUI | C++ / WinUI 3 |
-| IDE | Visual Studio |
-| AI assistant | Claude Code |
-| Source hosting | GitHub |
-| Build | CMake + MSBuild |
-| Unit tests | GoogleTest |
-| Bluetooth | Windows BLE / GATT APIs |
-| Driver framework | KMDF |
-| Virtual USB investigation | UDE / UdeCx |
-| Release signing | Microsoft-supported signing |
-
-## 3. Decisions requiring investigation
-
-### Decision A: Virtual USB framework
-
-Preferred investigation: Microsoft UDE / UdeCx.
-
-Questions:
-- Can UDE expose the required virtual USB device?
-- Can it support the required interface arrangement?
-- Can it implement required control transfers?
-- Can it support required endpoint types?
-- Can it provide the behavior expected by Steam?
-- What additional kernel components are necessary?
-
-Status: Unverified.
-
-### Decision B: Steam identification
-
-Questions:
-- What USB descriptors are required?
-- What device initialization behavior is required?
-- What vendor-specific requests are expected?
-- Which input and output reports are necessary?
-- What is the difference between basic recognition and full functionality?
-
-Status: Unverified.
-
-### Decision C: Bluetooth protocol
-
-Questions:
-- Which GATT services are exposed?
-- Which characteristics are used?
-- How is input reporting initialized?
-- How is rumble transmitted?
-- How are motion and battery reports represented?
-- What happens during sleep and reconnection?
-
-Status: Mostly answered. See `BLUETOOTH_PROTOCOL.md`.
-
-### Decision D: GUI communication
-
-Preferred approach: Restricted local IPC between the GUI and controller service.
-
-Evaluate named pipes or another suitable Windows IPC mechanism.
-
-Status: Proposed.
-
-### Decision E: Production signing
-
-Preferred approach: Microsoft Hardware Developer Program and applicable production dashboard signing, with HLK testing where required.
-
-Status: Requires confirmation against the final driver package and current Microsoft requirements.
-
-### Decision F: Virtual USB for the Steam test
+## Decision F: Virtual USB for the Steam test
 
 - Date: 2026-12-26
 - Problem: Steam needs a USB device, and we have no driver.
@@ -94,7 +21,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Evidence: the review in `STEAM_TEST_PLAN.md`.
 - Status: installed on 2026-12-26; the Steam test passed the same day.
 
-### Decision G: What the virtual controller sends
+## Decision G: What the virtual controller sends
 
 - Date: 2026-12-26
 - Selected: build report 0x09 from the controller's report 0x05. Answer the host's commands ourselves and pass
@@ -104,9 +31,9 @@ Status: Requires confirmation against the final driver package and current Micro
 - Alternatives: forwarding report 0x09 unchanged, still available as `--native-input` for testing.
   Pad2Link passes commands on and blocks the known dangerous ones. We allow only known
   safe ones, because an unknown command can crash the controller.
-- Status: both ways tried with the real controller, neither with Steam.
+- Status: the default way works with the real controller in Steam. `--native-input` was tried without Steam only.
 
-### Decision H: A text menu before the GUI
+## Decision H: A text menu before the GUI
 
 - Date: 2026-12-26
 - Problem: the goal, a wireless controller in Steam, works, but only through command line options.
@@ -117,7 +44,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Security impact: a full address prevents mix-ups, but addresses can be faked and the link is not encrypted.
 - Status: worked with a real controller in Steam on 2026-12-26. Replaced by Decision L, and removed the same day.
 
-### Decision I: Several controllers from one page
+## Decision I: Several controllers from one page
 
 - Date: 2026-12-26
 - Problem: the menu disappeared after a choice, forgot controllers, and allowed only one.
@@ -137,7 +64,7 @@ Status: Requires confirmation against the final driver package and current Micro
   on, input averaged about 246 reports per second (182 to 345), no lower than before.
   Disconnecting by number worked later that day. Not tried: two controllers at once.
 
-### Decision J: Pass on input at once, and search only when needed
+## Decision J: Pass on input at once, and search only when needed
 
 - Date: 2026-12-26
 - Problem: a new report waited up to 4 ms for the next regular one to the host, and the scan went on during play.
@@ -167,7 +94,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Status: passes the automated checks. The user confirmed buttons, sticks and rumble in Steam before the change of
   2026-12-27. Motion and rumble were not reported on since.
 
-### Decision K: Play the PC's sound through the headphone jack
+## Decision K: Play the PC's sound through the headphone jack
 
 - Date: 2026-12-26
 - Problem: over Bluetooth, Windows does not offer the controller's headphone jack as a sound device.
@@ -187,7 +114,7 @@ Status: Requires confirmation against the final driver package and current Micro
 - Unknown: how it sounds for longer or with a weak signal, how large the delay really is, and what it does to the
   battery.
 
-### Decision L: An icon next to the clock
+## Decision L: An icon next to the clock
 
 - Date: 2026-12-26
 - Problem: the text menu needs a console window that stays open during play.
@@ -212,51 +139,18 @@ Status: Requires confirmation against the final driver package and current Micro
   that it runs, so the icon and its tooltip show when a controller is connected and when sound is on.
 - Status: see the roadmap.
 
-## 4. Architecture alternatives
+## Decision M: An installer and a zip file
 
-If UDE cannot satisfy compatibility requirements, investigate:
-
-1. Another Microsoft-supported virtual device architecture.
-2. An appropriate existing Windows virtual USB framework after security review.
-3. A documented alternative Steam-compatible device presentation.
-
-Do not implement a custom USB host controller without a feasibility and security assessment.
-
-## 5. Constraints
-
-- No disabling Secure Boot.
-- No disabling Memory Integrity.
-- No production test-signing mode.
-- No unreviewed kernel drivers.
-- No hardcoded unverified protocol assumptions.
-- No unnecessary third-party dependencies.
-- No unsupported claims about Steam compatibility.
-
-## 6. Decision record format
-
-Every major decision should document:
-
-- Decision ID
-- Date
-- Problem
-- Alternatives
-- Selected approach
-- Reasoning
-- Security impact
-- Compatibility impact
-- Evidence
-- Status
-
-## 7. Current status summary
-
-| Area | Status |
-|---|---|
-| Overall architecture | Proposed |
-| Development environment | User mode verified; WDK incomplete |
-| Bluetooth protocol | Mostly confirmed on hardware |
-| Protocol implementation | Input, motion, rumble; pairing not tried |
-| UDE feasibility | Investigation required |
-| Steam compatibility | Works through `usbip-win2`; long sessions not tested |
-| GUI | Tray icon; WinUI app postponed |
-| Driver signing | Planning |
-| Security review | User-mode code read on 2026-12-27; no independent review |
+- Date: 2026-12-27
+- Problem: people had to build the program themselves.
+- Selected: an installer made with Inno Setup, and a zip file with the same program. Both contain only the tray tool,
+  not the command line programs for testing.
+- The installer writes to Program Files, so that other programs cannot replace ours without administrator rights. The
+  zip file has no such protection.
+- The Visual C++ runtime is built into the programs. Otherwise the zip file would need another installation first. The
+  price is a new release whenever that runtime gets a security fix.
+- `usbip-win2` is not included. It is a kernel driver that can crash Windows, so people should choose it knowingly.
+- The build removes source folders from the programs, because they showed the user name of whoever built them.
+  `package.ps1` checks this.
+- Not signed: we have no certificate yet.
+- Alternatives: MSIX needs a certificate. WiX does the same as Inno Setup with more to write.

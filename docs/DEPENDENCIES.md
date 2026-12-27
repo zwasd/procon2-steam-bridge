@@ -1,6 +1,6 @@
 # ProCon2 Steam Bridge — Dependencies
 
-CMake downloads these at the first build and verifies their SHA-256 hashes. See section 8 of
+CMake downloads these at the first build and verifies their SHA-256 hashes. See
 [SECURITY.md](SECURITY.md) for the rules.
 
 | | Opus | GoogleTest |
@@ -22,3 +22,7 @@ A few small parts of our code are adapted from SDL and Pad2Link. `THIRD_PARTY_NO
 marks each one. Add any new ones there too.
 
 `usbip-win2` is not part of the build. The user installs it separately; see [SECURITY.md](SECURITY.md).
+
+`tools\package.ps1` downloads the Inno Setup 7.1.1 compiler from the NuGet package `Tools.InnoSetup`, and verifies its
+SHA-256 hash. The package is unofficial, but its compiler has a valid signature from Pyrsys B.V. (checked on 2026-12-27).
+It allows free use, also commercially. Its setup and uninstall program becomes part of our installer, not of our program.
