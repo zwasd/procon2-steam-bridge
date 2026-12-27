@@ -92,9 +92,11 @@ See [BUILD_GUIDE.md](docs/BUILD_GUIDE.md).
 ## Credits
 
 - [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research): the protocol.
-- [SDL](https://github.com/libsdl-org/SDL): how a host uses the controller.
+- [SDL](https://github.com/libsdl-org/SDL) (zlib licence): how a host uses the controller. Our vibration and motion
+  packets are adapted from its code.
 - [Pad2Link](https://github.com/Akkeoss/Pad2Link) (MIT licence): pairing, report rate, headphone sound, and how to
-  use `usbip-win2`. We used its findings, not its code.
+  use `usbip-win2`. Our sound packets and attach command are adapted from its code.
+- [switch2-pico](https://github.com/joshbirnholz/switch2-pico): headphone sound over Bluetooth.
 - [Opus](https://opus-codec.org/) (BSD licence): compresses the sound. See [DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ## Disclaimer
@@ -105,5 +107,5 @@ All compatibility claims are subject to hardware testing.
 
 ## License
 
-[MIT](LICENSE). The programs also contain Opus, which has its own licence: see
-[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+[MIT](LICENSE). The programs also contain Opus and code adapted from SDL and Pad2Link, which have their
+own licences: see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

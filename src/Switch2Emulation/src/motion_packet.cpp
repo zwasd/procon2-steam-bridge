@@ -53,6 +53,8 @@ PackedOrientation Pack(const core::Orientation& orientation)
 
 } // namespace
 
+// Adapted from SDL's Switch 2 driver: the reverse of how it reads these packets. See
+// THIRD_PARTY_NOTICES.txt.
 std::vector<std::byte> MakeMotionPacket(const core::MotionState& motion, std::uint32_t elapsedTicks)
 {
     const std::uint32_t elapsed = std::clamp(elapsedTicks, 1U, 0xFFFU);

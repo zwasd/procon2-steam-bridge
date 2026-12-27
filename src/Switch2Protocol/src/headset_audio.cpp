@@ -47,6 +47,7 @@ HeadsetFormatCommand MakeSetHeadsetFormat()
             kZero,        kZero,           std::byte{2}, std::byte{0xF0}, kZero};
 }
 
+// This and the next two functions are adapted from Pad2Link. See THIRD_PARTY_NOTICES.txt.
 HeadsetPacket MakeSilentHeadsetPacket()
 {
     return {kPacketStart, std::byte{0xFF}, std::byte{0xFE}};

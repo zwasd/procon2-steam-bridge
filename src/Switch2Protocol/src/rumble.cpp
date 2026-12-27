@@ -40,6 +40,7 @@ struct Tones
     Tone low;
 };
 
+// Adapted from EncodeHDRumble in SDL's Switch 2 driver. See THIRD_PARTY_NOTICES.txt.
 Entry Pack(const Tones& tones)
 {
     const auto& [high, low] = tones;

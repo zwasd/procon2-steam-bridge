@@ -35,7 +35,7 @@ unsigned At(std::span<const std::byte> bytes, std::size_t offset)
 }
 
 // Reads packets the way SDL's Switch 2 driver does, including its rounding. Turning speeds are
-// converted back to the controller's own axes.
+// converted back to the controller's own axes. Adapted from SDL; see THIRD_PARTY_NOTICES.txt.
 class SdlReader
 {
   public:

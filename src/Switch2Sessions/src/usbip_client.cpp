@@ -35,6 +35,7 @@ std::expected<std::filesystem::path, std::string> FindUsbipClient()
     return client;
 }
 
+// Adapted from Pad2Link. See THIRD_PARTY_NOTICES.txt.
 std::wstring MakeAttachCommand(const std::filesystem::path& client, std::uint16_t port,
                                std::string_view busId)
 {
