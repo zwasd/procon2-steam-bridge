@@ -105,4 +105,5 @@ All compatibility claims are subject to hardware testing.
 
 ## License
 
-To be determined. Apache-2.0 is the current candidate.
+[MIT](LICENSE). The programs also contain Opus, which has its own licence: see
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
