@@ -15,6 +15,7 @@ CMake downloads these at the first build and verifies their SHA-256 hashes. See 
 Opus, checked on 2026-12-26: 1.6.1 was the newest release, and its GitHub page listed no security advisories. That is
 not an audit. We only compress our own PC's sound with it, and never decode data from outside.
 
-A release that contains Opus must include its licence text (`COPYING` in its source).
+Every release must include `LICENSE` and `THIRD_PARTY_NOTICES.txt`, which holds the licence text of Opus. When Opus is
+updated, copy the text again from `COPYING` in its source.
 
 `usbip-win2` is not part of the build. The user installs it separately; see [SECURITY.md](SECURITY.md).
