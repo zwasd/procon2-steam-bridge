@@ -94,7 +94,7 @@ Switch2ControllerManager
 
 Owns Bluetooth communication.
 
-The discovery and GATT code is a separate library, `src/Switch2Bluetooth`, which the service will host.
+The discovery and GATT code is a separate library, `src/Bluetooth`, which the service will host.
 The diagnostic tool uses the same library.
 
 Responsibilities:
@@ -171,12 +171,12 @@ Responsibilities:
 
 The service, our own driver and the WinUI application are postponed. Until then:
 
-- `src/Switch2Tray`: the icon next to the clock and its panel. Only what the user sees and clicks.
-- `src/Switch2Sessions`: finds, connects and remembers controllers, and serves each one through USB/IP. It knows nothing
+- `src/Tray`: the icon next to the clock and its panel. Only what the user sees and clicks.
+- `src/Sessions`: finds, connects and remembers controllers, and serves each one through USB/IP. It knows nothing
   about the user interface.
-- `src/Switch2Emulation`: the virtual controller as a USB host sees it.
-- `src/Switch2Audio`: the PC's sound for the headphone jack.
-- `src/Switch2Common`: what the programs and `Switch2Sessions` share.
+- `src/Emulation`: the virtual controller as a USB host sees it.
+- `src/Audio`: the PC's sound for the headphone jack.
+- `src/Common`: what the programs and `Switch2Sessions` share.
 - `tools`: command line programs for testing, and `check.ps1`.
 
 Every build puts the three programs in its `bin` folder, such as `build\release\bin`.

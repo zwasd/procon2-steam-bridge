@@ -47,7 +47,7 @@ Required features:
 ## Main components
 
 ### Switch2BluetoothService
-- Hosts the `src/Switch2Bluetooth` library
+- Hosts the `src/Bluetooth` library
 - Bluetooth discovery
 - GATT communication
 - Connection management
