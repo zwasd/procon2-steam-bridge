@@ -209,7 +209,7 @@ std::expected<void, BluetoothError> ControllerInput::StartRebuilt(
                     state->rightStick =
                         emulation::ScaleStick(state->rightStick, calibration->right);
                 }
-                link->status.CountReport(state->batteryMillivolts, report.receivedAt);
+                link->status.CountReport(report.receivedAt);
                 tracker->Add(state->motion);
                 state->motion.rotation = tracker->State().rotation;
                 link->input.Update({.input = *state, .motion = tracker->State()},

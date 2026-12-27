@@ -36,7 +36,6 @@ struct SessionView
 
     // What the controller said since it connected.
     std::string firmware; // Empty if unknown.
-    unsigned batteryMillivolts{};
     std::optional<protocol::PowerState> power;
     unsigned reportsPerSecond{};
     // Measured over the last second. Zero if unknown.
@@ -61,7 +60,7 @@ class SessionStatus
     void SetFirmware(std::string_view version);
     void SetPower(const protocol::PowerState& power);
     // Call this for every input report.
-    void CountReport(unsigned batteryMillivolts, Clock::time_point now);
+    void CountReport(Clock::time_point now);
 
     // Call this whenever new input was passed on, with how long it had waited.
     void CountDelay(Clock::duration delay);

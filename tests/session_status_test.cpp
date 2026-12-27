@@ -36,13 +36,12 @@ TEST(SessionStatusTest, MeasuresTheReportRateAndForgetsItOnReconnection)
     ASSERT_TRUE(status.View().power.has_value());
     for (int i = 0; i <= 100; ++i)
     {
-        status.CountReport(3900, SessionStatus::Clock::time_point(5s + (i * 10ms)));
+        status.CountReport(SessionStatus::Clock::time_point(5s + (i * 10ms)));
         status.CountDelay(i % 2 == 0 ? 1ms : 3ms);
     }
     EXPECT_EQ(status.View().longestGap, 10ms);
     EXPECT_EQ(status.View().averageDelay, 2ms);
     EXPECT_EQ(status.View().reportsPerSecond, 100U);
-    EXPECT_EQ(status.View().batteryMillivolts, 3900U);
     EXPECT_EQ(status.View().firmware, "2.1.4");
 
     status.SetState(SessionState::Connecting);
@@ -66,7 +65,7 @@ TEST(SessionStatusTest, PrintsMeasurementsNowAndThenButOnlyIfAsked)
         for (int i = 0; i <= 1500; ++i)
         {
             const SessionStatus::Clock::time_point now(5s + (i * 10ms));
-            status.CountReport(3900, now);
+            status.CountReport(now);
             status.InformAboutInput(now);
         }
         return testing::internal::GetCapturedStdout();

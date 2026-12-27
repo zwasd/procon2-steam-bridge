@@ -52,15 +52,13 @@ class WantedControllers
     void ToggleSearch(Clock::time_point now);
     [[nodiscard]] SearchState Search(Clock::time_point now) const;
 
-    // For a session. Starts waiting, and returns the controller once the scan has seen it ready.
-    // Only what is seen after the first call counts.
-    [[nodiscard]] std::optional<bluetooth::DiscoveredController> Find(std::uint64_t address);
-    // The same, but waits for it. Nothing if a stop is requested, which also ends the waiting.
+    // For a session. Waits until the scan has seen the controller ready. Only what is seen after
+    // the call counts. Nothing if a stop is requested, which also ends the waiting.
     [[nodiscard]] std::optional<bluetooth::DiscoveredController> WaitFor(
         std::uint64_t address, const std::stop_token& stopToken);
     // Call this once connected. Ends a requested search.
     void SetConnected(std::uint64_t address);
-    // Call this after a failure or a lost connection, or to stop waiting.
+    // Call this after a failure or a lost connection.
     void Release(std::uint64_t address);
 
   private:

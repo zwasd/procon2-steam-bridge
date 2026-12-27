@@ -39,7 +39,6 @@ void SessionStatus::SetState(SessionState state)
     {
         view_.problem.clear();
         view_.firmware.clear();
-        view_.batteryMillivolts = 0;
         view_.power.reset();
         view_.reportsPerSecond = 0;
         view_.longestGap = {};
@@ -66,11 +65,10 @@ void SessionStatus::SetPower(const protocol::PowerState& power)
     view_.power = power;
 }
 
-void SessionStatus::CountReport(unsigned batteryMillivolts, Clock::time_point now)
+void SessionStatus::CountReport(Clock::time_point now)
 {
     using namespace std::chrono_literals;
     const std::scoped_lock lock(mutex_);
-    view_.batteryMillivolts = batteryMillivolts;
     if (reports_ == 0)
     {
         StartCounting(now);
