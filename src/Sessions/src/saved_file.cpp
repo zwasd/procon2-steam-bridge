@@ -30,7 +30,7 @@ std::expected<std::filesystem::path, std::string> Folder()
     {
         return std::unexpected("the folder for it was not found");
     }
-    return *folder / L"Switch2Windows";
+    return *folder / L"ProCon2SteamBridge";
 }
 
 } // namespace

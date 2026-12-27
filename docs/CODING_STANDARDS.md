@@ -1,4 +1,4 @@
-# Switch2Windows — Coding Standards
+# ProCon2 Steam Bridge — Coding Standards
 
 ## Language
 
@@ -62,7 +62,7 @@ Logs are in `build\logs`. There is no CI for now, so run this before every merge
 - Private members: `camelCase_`
 - Constants: `kPascalCase`
 - Namespaces and file names: `lower_case`
-- Each folder has its own namespace, such as `switch2::sessions` for `src/Switch2Sessions`. A test uses the
+- Each folder has its own namespace, such as `switch2::sessions` for `src/Sessions`. A test uses the
   namespace of the code it tests.
 
 ## Turning off a check

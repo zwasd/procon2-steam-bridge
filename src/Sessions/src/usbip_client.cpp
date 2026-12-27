@@ -30,7 +30,7 @@ std::expected<std::filesystem::path, std::string> FindUsbipClient()
     std::error_code error;
     if (!std::filesystem::is_regular_file(client, error))
     {
-        return std::unexpected("usbip-win2 is not installed; see docs/STEAM_TEST_PLAN.md");
+        return std::unexpected("usbip-win2 is not installed; the README says how");
     }
     return client;
 }

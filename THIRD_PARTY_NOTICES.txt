@@ -1,4 +1,4 @@
-Switch2Windows: third-party software
+ProCon2 Steam Bridge: third-party software
 
 The programs contain the library and the adapted code below. Their licences are
 separate from ours. Every release must include this file and LICENSE.
@@ -59,8 +59,8 @@ https://github.com/libsdl-org/SDL
 Not included as a library. These parts of our code are adapted from its file
 src/joystick/hidapi/SDL_hidapi_switch2.c. They are altered versions, rewritten in
 C++, and not the original software:
-- The packing of vibration in src/Switch2Protocol/src/rumble.cpp
-- The motion packets in src/Switch2Emulation/src/motion_packet.cpp
+- The packing of vibration in src/Protocol/src/rumble.cpp
+- The motion packets in src/Emulation/src/motion_packet.cpp
 - The class SdlReader in tests/motion_test.cpp, which is not in the programs
 
 Simple DirectMedia Layer
@@ -87,8 +87,8 @@ Pad2Link
 https://github.com/Akkeoss/Pad2Link
 
 Not included as a library. These parts of our code are adapted from it:
-- The sound packets in src/Switch2Protocol/src/headset_audio.cpp
-- The attach command in src/Switch2Sessions/src/usbip_client.cpp
+- The sound packets in src/Protocol/src/headset_audio.cpp
+- The attach command in src/Sessions/src/usbip_client.cpp
 
 MIT License
 

@@ -1,4 +1,4 @@
-# Switch2Windows — Bluetooth Protocol Notes
+# ProCon2 Steam Bridge — Bluetooth Protocol Notes
 
 Each fact is marked:
 
@@ -141,7 +141,7 @@ rumble unless `rumble` is used. `capture --motion` turns on the reply channel (`
 
 The format is published. Unknown: whether the setting outlasts the connection.
 
-`Switch2Tray` and `Switch2VirtualController` send seven commands: the two above, the player lights and firmware version below,
+`ProCon2SteamBridge` and `Switch2VirtualController` send seven commands: the two above, the player lights and firmware version below,
 and three that only read the controller's memory:
 
 - `02 91 01 01 00 08 00 00 00 00 00 00 80 30 01 00`: left stick calibration
@@ -185,7 +185,7 @@ have an effect. Commands that would change memory, firmware or pairing get no an
 
 ## Headphone sound
 
-`Switch2BluetoothDiagnostic sound --send` does this, and `Switch2Tray` if the user turns it on. Observed (2026-12-26): the controller accepted the first
+`Switch2BluetoothDiagnostic sound --send` does this, and `ProCon2SteamBridge` if the user turns it on. Observed (2026-12-26): the controller accepted the first
 commands below, and bit 28 of the buttons in report 0x05 was set with headphones plugged in. A test sound of 9.5 s
 played smoothly, as heard by one person, with a 15 ms connection interval and without pairing. All 473 packets were
 sent on time, at most one half packet waited, and report 0x05 kept arriving at 254 per second (275 before). Published by

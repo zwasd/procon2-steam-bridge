@@ -34,7 +34,7 @@ namespace switch2::tray
 namespace
 {
 
-constexpr const wchar_t* kTrayProperty = L"Switch2WindowsTray"; // The window's Tray object.
+constexpr const wchar_t* kTrayProperty = L"ProCon2SteamBridgeTray"; // The window's Tray object.
 constexpr UINT kIconMessage = WM_APP + 1;
 constexpr UINT kIconId = 1;
 constexpr UINT_PTR kTimerId = 1;
@@ -503,8 +503,8 @@ class HiddenWindow
         information.hInstance = program;
         information.lpszClassName = kTrayWindowClass;
         RegisterClassW(&information);
-        return CreateWindowExW(WS_EX_TOOLWINDOW, kTrayWindowClass, L"Switch2Windows", WS_POPUP, 0,
-                               0, 0, 0, nullptr, nullptr, program, nullptr);
+        return CreateWindowExW(WS_EX_TOOLWINDOW, kTrayWindowClass, L"ProCon2 Steam Bridge",
+                               WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, program, nullptr);
     }
 
     HWND window_;

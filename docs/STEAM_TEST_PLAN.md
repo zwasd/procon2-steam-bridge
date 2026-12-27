@@ -1,4 +1,4 @@
-# Switch2Windows — Steam Test Plan
+# ProCon2 Steam Bridge — Steam Test Plan
 
 Goal: find out whether Steam accepts a virtual USB Switch 2 Pro Controller, before we write a driver.
 
@@ -33,7 +33,7 @@ Restart Windows afterwards. Then start this and pick your controller. It attache
 one has connected. If the real one is away for 30 seconds, it removes the virtual one until it is back:
 
 ```powershell
-.\build\release\bin\Switch2Tray.exe
+.\build\release\bin\ProCon2SteamBridge.exe
 ```
 
 ## What Steam needs

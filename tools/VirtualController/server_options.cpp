@@ -120,8 +120,8 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             const auto device = common::ParseDeviceSelector(arguments[++i]);
             if (!device || device->lastByteOnly)
             {
-                return std::unexpected(
-                    "--device needs the full address, which Switch2Tray shows under Settings");
+                return std::unexpected("--device needs the full address, which ProCon2SteamBridge "
+                                       "shows under Settings");
             }
             options.device = *device;
             input.bluetooth = true;

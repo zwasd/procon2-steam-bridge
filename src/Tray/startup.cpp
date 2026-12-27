@@ -14,7 +14,7 @@ namespace
 {
 
 constexpr const wchar_t* kKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr const wchar_t* kValue = L"Switch2Windows";
+constexpr const wchar_t* kValue = L"ProCon2SteamBridge";
 constexpr DWORD kLongestPath = 32768; // Of any path in Windows.
 
 // Empty if Windows does not say.

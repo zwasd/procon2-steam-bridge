@@ -1,6 +1,6 @@
-# Switch2Windows — Dependencies
+# ProCon2 Steam Bridge — Dependencies
 
-CMake downloads these at the first build and verifies their SHA-256 hashes. See section 8 of
+CMake downloads these at the first build and verifies their SHA-256 hashes. See
 [SECURITY.md](SECURITY.md) for the rules.
 
 | | Opus | GoogleTest |

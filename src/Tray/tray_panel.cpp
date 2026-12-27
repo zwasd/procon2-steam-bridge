@@ -30,8 +30,8 @@ namespace switch2::tray
 namespace
 {
 
-constexpr const wchar_t* kPanelClass = L"Switch2WindowsPanel";
-constexpr const wchar_t* kPanelProperty = L"Switch2WindowsPanel"; // The window's Impl object.
+constexpr const wchar_t* kPanelClass = L"ProCon2SteamBridgePanel";
+constexpr const wchar_t* kPanelProperty = L"ProCon2SteamBridgePanel"; // The window's Impl object.
 constexpr UINT kMoveMilliseconds = 15;
 constexpr ULONGLONG kReopenMilliseconds = 300;
 
@@ -43,7 +43,7 @@ HWND CreatePanelWindow(HINSTANCE program, WNDPROC procedure)
     information.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     information.lpszClassName = kPanelClass;
     RegisterClassW(&information);
-    return CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kPanelClass, L"Switch2Windows",
+    return CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kPanelClass, L"ProCon2 Steam Bridge",
                            WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1, 1, nullptr, nullptr, program,
                            nullptr);
 }

@@ -1,76 +1,18 @@
+# ProCon2 Steam Bridge — Security
 
-# Switch2Windows — Security Policy
+To report a problem, use "Report a vulnerability" under Security on GitHub if it is offered. Otherwise open an issue
+that asks for a private contact, without details.
 
-## 1. Security objectives
+## Known risks
 
-Security is a primary product requirement.
+### The programs are not signed
 
-The project must:
-- Protect Windows kernel integrity.
-- Minimize privileged code.
-- Avoid unnecessary third-party drivers.
-- Validate external input.
-- Protect signing credentials.
-- Provide trustworthy installation and updates.
-- Support responsible vulnerability disclosure.
+Windows cannot say who made them, and will probably warn. `SHA256SUMS.txt` shows whether a download is damaged, but not
+who made it, because anyone who could replace the files could replace that one too.
 
-## 2. Privilege separation
+### usbip-win2
 
-### Standard user mode
-
-These components should run without administrator privileges where possible:
-
-- Bluetooth service
-- Protocol engine
-- Controller core
-- GUI
-- Diagnostics
-- Logging
-
-### Elevated operations
-
-Administrator privileges may be required for:
-- Driver installation
-- Driver removal
-- Driver package registration
-- Certain device configuration operations
-
-Do not run the complete GUI permanently as administrator.
-
-## 3. Kernel driver requirements
-
-The driver must:
-- Use documented WDK APIs.
-- Minimize attack surface.
-- Validate every IOCTL.
-- Validate buffer sizes.
-- Validate request types.
-- Validate device state.
-- Handle cancellation correctly.
-- Handle concurrent requests safely.
-- Handle device removal safely.
-- Handle power transitions.
-- Avoid unsafe pointer operations.
-- Avoid arbitrary memory access.
-- Avoid unnecessary kernel dependencies.
-
-Never trust Bluetooth data without validation.
-
-## 4. Bluetooth and protocol security
-
-Treat received Bluetooth data as untrusted.
-
-Requirements:
-- Bounds-check every report.
-- Validate report lengths.
-- Reject malformed packets.
-- Handle unexpected report identifiers.
-- Avoid integer overflow.
-- Avoid out-of-bounds access.
-- Handle disconnects during processing.
-- Test malformed and truncated reports.
-- Fuzz every parser of untrusted data.
-- Use safe memory ownership.
+It can crash Windows, and any program on the PC can use it. See the review in [STEAM_TEST_PLAN.md](STEAM_TEST_PLAN.md).
 
 ### Bluetooth pairing risks
 
@@ -96,13 +38,13 @@ Rules:
 
 ### Saved controllers
 
-`%LOCALAPPDATA%\Switch2Windows\controllers.txt` lists the controllers used before: a number and the full Bluetooth
+`%LOCALAPPDATA%\ProCon2SteamBridge\controllers.txt` lists the controllers used before: a number and the full Bluetooth
 address of each, its headphone sound and volume, and its name if the user chose one. Control characters are removed from
 names, because Windows shows them in menus and notifications. It holds no keys. Being on the list gives a controller no
 extra access, because the user still picks it each time. `volume.txt` next to it holds the volume that earlier versions
 used for all controllers. If it is damaged, the quiet default is used. If `controllers.txt` cannot be read, it is
-not replaced. An uninstaller must remove this folder, and the value `Switch2Windows` in
-`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, which exists while Start with Windows is on.
+not replaced. The value `ProCon2SteamBridge` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` exists
+while Start with Windows is on. Deleting the program removes neither.
 
 ### The local USB/IP port
 
@@ -115,133 +57,37 @@ We do not check who connects. Not yet known: whether Windows names a reliable ow
 ### Where DLLs come from
 
 The programs load the DLLs they are linked to only from System32 (`/DEPENDENTLOADFLAG:0x800`), not from their own folder,
-where someone could have placed a harmful one. So a release needs the Visual C++ runtime installed; a copy next to the
-program is ignored. Builds with AddressSanitizer leave this out, because its DLL is not in System32.
+where someone could have placed a harmful one. The Visual C++ runtime is built in, so no other DLLs are needed. Builds
+with AddressSanitizer leave this out, because its DLL is not in System32.
 
-## 5. IPC and IOCTL security
+## Rules
 
-- Restrict device access.
-- Validate message lengths.
-- Validate message versions.
-- Validate message types.
-- Reject unknown operations.
-- Prevent arbitrary device configuration.
-- Avoid unnecessary functionality.
-- Document every IOCTL.
+Programs:
+- No administrator rights.
+- Bounds-check all data from Bluetooth, USB, files and other programs, and fuzz every parser of it.
+- Never log keys. Do not log Bluetooth addresses in full unless the user asks.
 
-Never create an unrestricted privileged command interface.
+An installer, if there is one:
+- It installs only our program, and changes no Windows security settings.
+- Its uninstaller removes the program and its `Run` value, and asks before it deletes saved controllers.
 
-## 6. Driver signing
+Dependencies:
+- Pin the version and hash of each one, and list it in [DEPENDENCIES.md](DEPENDENCIES.md). Remove unused ones.
+- Check for security problems before each release. Because the Visual C++ runtime is built in, its fixes also need
+  a new release.
 
-Production drivers must use Microsoft's supported signing process.
+Releases have a version, the commit, checksums, an SBOM, the licences, known limits, and steps to install and remove.
 
-Requirements:
-- No test-signed production releases.
-- No unsigned public drivers.
-- No disabling signature enforcement.
-- No disabling Secure Boot.
-- Microsoft dashboard signing.
-- Prefer HLK-tested production signing.
-- Protect private signing keys.
-- Timestamp release signatures.
+Signing:
+- Never commit private keys, or show them to Claude Code or in build logs. Prefer keys kept in hardware.
+- Add a timestamp to signatures.
 
-Development signing must be isolated from production.
+A driver of our own, if there ever is one:
+- Only released with Microsoft's production signature, after HLK tests where they apply. An EV certificate alone may not
+  be enough; check the current requirements first. Test signing stays on test machines.
+- Follow the documented WDK rules. Check every request: type, size, buffers and device state.
+- Handle cancelling, removal and power changes, and run Driver Verifier.
+- Only our own program may use it, and it does not interpret controller data in the kernel.
 
-## 7. Certificate security
-
-Never:
-- Commit signing certificates with private keys.
-- Include private keys in GitHub repositories.
-- Distribute development signing credentials.
-- Automatically trust unexplained certificates.
-- Modify trusted certificate stores without documented justification.
-
-Use hardware-backed key protection where practical.
-
-## 8. Dependencies
-
-Every dependency must have:
-- Name
-- Version
-- License
-- Source repository
-- Security status
-- Purpose
-- Maintainer information
-
-Requirements:
-- Pin versions.
-- Review updates.
-- Remove unused dependencies.
-- Audit third-party code.
-- Generate an SBOM.
-- Track known vulnerabilities.
-
-## 9. Application security
-
-- Avoid unnecessary administrator privileges.
-- Validate configuration files.
-- Protect update mechanisms.
-- Verify signed updates.
-- Avoid executing downloaded scripts automatically.
-- Avoid storing sensitive information.
-- Keep logs free of credentials.
-- Restrict local IPC.
-- Handle unexpected termination safely.
-
-## 10. Installation security
-
-The installer must:
-- Explain privileged operations.
-- Verify driver package integrity.
-- Install only required components.
-- Preserve Windows security settings.
-- Provide clear errors.
-- Support clean removal.
-- Avoid silently installing unrelated software.
-
-## 11. Release security
-
-Every public release should include:
-- Version number.
-- Source revision.
-- Build instructions.
-- Signed binaries where applicable.
-- SHA-256 checksums.
-- SBOM.
-- License information.
-- Security notes.
-- Known limitations.
-- Installation instructions.
-- Uninstallation instructions.
-
-## 12. Vulnerability reporting
-
-Create a private GitHub vulnerability reporting process.
-
-Maintain:
-- Security contact.
-- Vulnerability acknowledgement process.
-- Remediation process.
-- Coordinated disclosure policy.
-- Security advisory history.
-
-## 13. Security acceptance criteria
-
-Before release:
-- Review kernel code.
-- Review IOCTL access control.
-- Run static analysis.
-- Run Driver Verifier in a controlled environment.
-- Test malformed input.
-- Test device removal.
-- Test disconnect recovery.
-- Audit dependencies.
-- Verify signing.
-- Verify uninstallation.
-
-## 14. Security philosophy
-
-Never weaken Windows security to achieve controller compatibility.
-
-If a required feature cannot be implemented securely, document the limitation and investigate a safer alternative.
+Never ask users to turn off Secure Boot, Memory Integrity, driver signature enforcement or their antivirus, or to install
+certificates. If a feature needs that, leave it out and say so.
