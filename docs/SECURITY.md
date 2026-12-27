@@ -100,8 +100,23 @@ Rules:
 address of each, its headphone sound and volume, and its name if the user chose one. Control characters are removed from
 names, because Windows shows them in menus and notifications. It holds no keys. Being on the list gives a controller no
 extra access, because the user still picks it each time. `volume.txt` next to it holds the volume that earlier versions
-used for all controllers. If it is damaged, the quiet default is used. An uninstaller must remove this folder, and the value `Switch2Windows` in
+used for all controllers. If it is damaged, the quiet default is used. If `controllers.txt` cannot be read, it is
+not replaced. An uninstaller must remove this folder, and the value `Switch2Windows` in
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, which exists while Start with Windows is on.
+
+### The local USB/IP port
+
+Each virtual controller listens on `127.0.0.1` only, so other computers cannot reach it. But any program on this PC,
+also from another Windows account, can connect before `usbip-win2` does. It could then read the controller's input, make
+it vibrate, or keep it out of Steam. It cannot run code, reach files, or change the controller's memory or pairing.
+We do not check who connects. Not yet known: whether Windows names a reliable owner for the connection that
+`usbip-win2` makes. That needs a test while it is attached.
+
+### Where DLLs come from
+
+The programs load the DLLs they are linked to only from System32 (`/DEPENDENTLOADFLAG:0x800`), not from their own folder,
+where someone could have placed a harmful one. So a release needs the Visual C++ runtime installed; a copy next to the
+program is ignored. Builds with AddressSanitizer leave this out, because its DLL is not in System32.
 
 ## 5. IPC and IOCTL security
 

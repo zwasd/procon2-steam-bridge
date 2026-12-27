@@ -259,4 +259,4 @@ Every major decision should document:
 | Steam compatibility | Works through `usbip-win2`; long sessions not tested |
 | GUI | Tray icon; WinUI app postponed |
 | Driver signing | Planning |
-| Security review | Not started |
+| Security review | User-mode code read on 2026-12-27; no independent review |
