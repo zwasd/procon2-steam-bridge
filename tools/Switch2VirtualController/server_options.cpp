@@ -16,7 +16,6 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <utility>
 
 namespace switch2::cli
 {
@@ -69,6 +68,40 @@ std::expected<sessions::InputSource, std::string> ChooseInput(const InputOptions
     return sessions::NoInput{};
 }
 
+// False if it is not one of the options without a value.
+bool ReadFlag(std::string_view name, Options& options, InputOptions& input)
+{
+    if (name == "--demo")
+    {
+        input.demo = true;
+    }
+    else if (name == "--bluetooth")
+    {
+        input.bluetooth = true;
+    }
+    else if (name == "--native-input")
+    {
+        input.native = true;
+    }
+    else if (name == "--attach")
+    {
+        options.session.attach = true;
+    }
+    else if (name == "--sound")
+    {
+        options.sound = true;
+    }
+    else if (name == "--help" || name == "-h" || name == "help")
+    {
+        options.help = true;
+    }
+    else
+    {
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 std::expected<Options, std::string> ParseOptions(std::span<const std::string_view> arguments)
@@ -78,27 +111,11 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
     for (std::size_t i = 0; i < arguments.size(); ++i)
     {
         const std::string_view name = arguments[i];
-        if (name == "--demo")
+        if (ReadFlag(name, options, input))
         {
-            input.demo = true;
+            continue;
         }
-        else if (name == "--bluetooth")
-        {
-            input.bluetooth = true;
-        }
-        else if (name == "--attach")
-        {
-            options.session.attach = true;
-        }
-        else if (name == "--sound")
-        {
-            options.sound = true;
-        }
-        else if (name == "--native-input")
-        {
-            input.native = true;
-        }
-        else if (name == "--device" && i + 1 < arguments.size())
+        if (name == "--device" && i + 1 < arguments.size())
         {
             const auto device = common::ParseDeviceSelector(arguments[++i]);
             if (!device || device->lastByteOnly)
@@ -108,10 +125,6 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             }
             options.device = *device;
             input.bluetooth = true;
-        }
-        else if (name == "--help" || name == "-h" || name == "help")
-        {
-            options.help = true;
         }
         else if (name == "--port" && i + 1 < arguments.size())
         {
@@ -127,10 +140,13 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             return std::unexpected("unknown or incomplete option '" + std::string(name) + "'");
         }
     }
-    return ChooseInput(input, options.sound).transform([&options](auto source) {
-        options.session.input = std::move(source);
-        return options;
-    });
+    const auto source = ChooseInput(input, options.sound);
+    if (!source)
+    {
+        return std::unexpected(source.error());
+    }
+    options.session.input = *source;
+    return options;
 }
 
 } // namespace switch2::cli

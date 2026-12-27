@@ -5,7 +5,6 @@
 
 #include <chrono>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <variant>
 
@@ -19,7 +18,7 @@ struct NoInput // The virtual controller only rests.
 {
 };
 // Made-up input for the time since the host connected.
-using DemoInput = std::function<core::ControllerState(std::chrono::steady_clock::duration elapsed)>;
+using DemoInput = core::ControllerState (*)(std::chrono::steady_clock::duration elapsed);
 // Where the input comes from. An InputMode stands for a real controller.
 using InputSource = std::variant<NoInput, DemoInput, InputMode>;
 
