@@ -1,6 +1,7 @@
 #include "tray_menu.h"
 
-#include "switch2/bluetooth/types.h"
+#include "controller_text.h"
+
 #include "switch2/sessions/battery_warning.h"
 #include "switch2/sessions/controller_list.h"
 #include "switch2/sessions/controller_manager.h"
@@ -10,7 +11,6 @@
 #include <algorithm>
 #include <format>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -50,11 +50,10 @@ TrayItem MakeVolumeItem(const sessions::ControllerView& controller, unsigned max
 {
     TrayItem item{.text = "Headphone volume"};
     const auto add = [&](std::string text, unsigned from, unsigned to, unsigned volume) {
+        auto command = CommandFor(TrayAction::SetVolume, controller);
+        command.volume = volume;
         item.submenu.push_back({.text = std::move(text),
-                                .command = TrayCommand{.action = TrayAction::SetVolume,
-                                                       .number = controller.number,
-                                                       .address = controller.address,
-                                                       .volume = volume},
+                                .command = command,
                                 .checked = controller.volume >= from && controller.volume <= to});
     };
     const unsigned low = maximum / 3;
@@ -70,13 +69,10 @@ TrayItem MakeControllerItem(const sessions::ControllerView& controller, unsigned
                             bool bluetoothOff)
 {
     const auto command = [&controller](TrayAction action) {
-        return TrayCommand{
-            .action = action, .number = controller.number, .address = controller.address};
+        return CommandFor(action, controller);
     };
-    TrayItem item{.text = std::format(
-                      "{}   {}   {}", sessions::DisplayName(controller),
-                      bluetooth::FormatAddress(controller.address, bluetooth::AddressDisplay::Full),
-                      DescribeController(controller)),
+    TrayItem item{.text = std::format("{}   {}   {}", sessions::DisplayName(controller),
+                                      AddressTextOf(controller), DescribeController(controller)),
                   .checked = IsConnected(controller)};
     if (controller.session && !controller.session->problem.empty())
     {
@@ -91,11 +87,10 @@ TrayItem MakeControllerItem(const sessions::ControllerView& controller, unsigned
     }
     else if (!controller.session->stopping)
     {
-        const bool isWaiting = controller.session->state == sessions::SessionState::Waiting;
-        item.submenu.push_back({.text = isWaiting ? "Stop waiting" : "Disconnect",
-                                .command = command(TrayAction::Toggle)});
+        item.submenu.push_back(
+            {.text = std::string(StopLabel(controller)), .command = command(TrayAction::Toggle)});
     }
-    item.submenu.push_back({.text = "Play this PC's sound in its headphones",
+    item.submenu.push_back({.text = std::string(kSoundLabel),
                             .command = command(TrayAction::ToggleSound),
                             .checked = WantsSound(controller)});
     item.submenu.push_back(MakeVolumeItem(controller, maximumVolume));
@@ -106,58 +101,6 @@ TrayItem MakeControllerItem(const sessions::ControllerView& controller, unsigned
 }
 
 } // namespace
-
-bool IsConnected(const sessions::ControllerView& controller)
-{
-    return controller.session && controller.session->state == sessions::SessionState::Connected &&
-           !controller.session->stopping;
-}
-
-bool WantsSound(const sessions::ControllerView& controller)
-{
-    // While connected it goes off by itself if it fails.
-    return controller.session && IsConnected(controller)
-               ? controller.session->sound != sessions::SoundState::Off
-               : controller.sound;
-}
-
-bool HasLowBattery(const sessions::ControllerView& controller)
-{
-    const auto& session = controller.session;
-    return session && IsConnected(controller) && session->power &&
-           sessions::IsBatteryLow(*session->power);
-}
-
-std::string_view DescribeState(const sessions::ControllerView& controller)
-{
-    if (!controller.session)
-    {
-        switch (controller.presence)
-        {
-        case sessions::Presence::Ready:
-            return "ready";
-        case sessions::Presence::LooksForAnother:
-            return "looking for another console or PC";
-        case sessions::Presence::Away:
-            break;
-        }
-        return "not connected";
-    }
-    if (controller.session->stopping)
-    {
-        return "disconnecting";
-    }
-    switch (controller.session->state)
-    {
-    case sessions::SessionState::Connected:
-        return controller.session->attached ? "connected" : "connected, but not in Steam yet";
-    case sessions::SessionState::Connecting:
-        return "connecting";
-    case sessions::SessionState::Waiting:
-        break;
-    }
-    return "waiting: hold its sync button";
-}
 
 std::vector<TrayItem> MakeTrayMenu(const Overview& overview, bool startsWithWindows)
 {
