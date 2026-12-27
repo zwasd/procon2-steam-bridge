@@ -11,15 +11,12 @@
 #include "switch2/protocol/advertisement.h"
 
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <format>
 #include <map>
 #include <memory>
 #include <print>
 #include <ratio>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -71,16 +68,6 @@ void PrintController(const DiscoveredController& controller, const Options& opti
 }
 
 } // namespace
-
-std::string FormatBytes(std::span<const std::byte> bytes)
-{
-    std::string text;
-    for (const std::byte value : bytes)
-    {
-        text += std::format(" {:02x}", std::to_integer<unsigned>(value));
-    }
-    return text;
-}
 
 bluetooth::AddressDisplay AddressDisplayFor(const Options& options)
 {

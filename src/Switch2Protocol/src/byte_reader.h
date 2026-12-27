@@ -22,4 +22,15 @@ inline std::uint32_t ReadUint32LittleEndian(std::span<const std::byte> data, std
     return low | (high << 16U);
 }
 
+// A Bluetooth address whose highest byte comes first.
+inline std::uint64_t ReadAddress(std::span<const std::byte> bytes)
+{
+    std::uint64_t address = 0;
+    for (const std::byte value : bytes)
+    {
+        address = (address << 8U) | std::to_integer<std::uint64_t>(value);
+    }
+    return address;
+}
+
 } // namespace switch2::protocol

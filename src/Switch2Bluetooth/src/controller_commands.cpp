@@ -1,11 +1,10 @@
 #include "switch2/bluetooth/controller_commands.h"
 
-#include "command_channel.h"
-
 #include "switch2/bluetooth/pairing_crypto.h"
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/command.h"
 #include "switch2/protocol/controller_data.h"
+#include "switch2/protocol/format_bytes.h"
 #include "switch2/protocol/headset_audio.h"
 #include "switch2/protocol/memory_map.h"
 #include "switch2/protocol/motion_calibration.h"
@@ -50,7 +49,7 @@ std::expected<protocol::StickCalibration, BluetoothError> ReadStick(const Comman
     {
         return std::unexpected(
             BluetoothError{.code = BluetoothErrorCode::ProtocolError,
-                           .detail = "unusable stick calibration" + FormatBytes(*reply)});
+                           .detail = "unusable stick calibration" + protocol::FormatBytes(*reply)});
     }
     return *calibration;
 }
@@ -83,9 +82,9 @@ std::expected<protocol::RotationOffset, BluetoothError> ControllerCommands::Read
     const auto offset = protocol::ParseRotationOffsetReply(*reply);
     if (!offset)
     {
-        return std::unexpected(
-            BluetoothError{.code = BluetoothErrorCode::ProtocolError,
-                           .detail = "unusable motion calibration" + FormatBytes(*reply)});
+        return std::unexpected(BluetoothError{.code = BluetoothErrorCode::ProtocolError,
+                                              .detail = "unusable motion calibration" +
+                                                        protocol::FormatBytes(*reply)});
     }
     return *offset;
 }

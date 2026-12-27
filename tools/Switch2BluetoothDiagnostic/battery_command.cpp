@@ -6,6 +6,7 @@
 #include "switch2/bluetooth/connection.h"
 #include "switch2/common/console.h"
 #include "switch2/common/errors.h"
+#include "switch2/protocol/format_bytes.h"
 #include "switch2/protocol/input_report.h"
 
 #include <algorithm>
@@ -47,7 +48,7 @@ Result Battery(const Options& options)
         }
         const auto shown = std::span(*report).first(std::min<std::size_t>(report->size(), 12));
         std::println("Received {} bytes in {:.0f} ms:{}", report->size(), elapsed.count(),
-                     FormatBytes(shown));
+                     protocol::FormatBytes(shown));
         if (const auto power = protocol::ParsePowerState(*report); power)
         {
             std::println("  Level {} of {}, charging: {}, external power: {}, {} mV", power->level,

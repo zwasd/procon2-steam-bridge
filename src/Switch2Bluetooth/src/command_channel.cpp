@@ -5,13 +5,12 @@
 
 #include "switch2/bluetooth/types.h"
 #include "switch2/protocol/command.h"
+#include "switch2/protocol/format_bytes.h"
 
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <expected>
-#include <format>
-#include <iterator>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -102,9 +101,9 @@ std::expected<std::vector<std::byte>, BluetoothError> CommandChannel::WaitForRep
             }
             if (accepted.error() == protocol::ReplyError::Rejected)
             {
-                return std::unexpected(
-                    BluetoothError{.code = BluetoothErrorCode::CommandRejected,
-                                   .detail = "the controller replied" + FormatBytes(reply)});
+                return std::unexpected(BluetoothError{.code = BluetoothErrorCode::CommandRejected,
+                                                      .detail = "the controller replied" +
+                                                                protocol::FormatBytes(reply)});
             }
         }
         if (limits.stopToken.stop_requested())
@@ -120,16 +119,6 @@ std::expected<std::vector<std::byte>, BluetoothError> CommandChannel::WaitForRep
         // Wakes regularly to notice a stop request.
         received_->arrived.wait_for(lock, 50ms);
     }
-}
-
-std::string FormatBytes(std::span<const std::byte> bytes)
-{
-    std::string text;
-    for (const std::byte value : bytes)
-    {
-        std::format_to(std::back_inserter(text), " {:02x}", std::to_integer<unsigned>(value));
-    }
-    return text;
 }
 
 } // namespace switch2::bluetooth

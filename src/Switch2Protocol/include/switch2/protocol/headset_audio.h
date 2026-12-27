@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <span>
 
@@ -24,12 +25,19 @@ inline constexpr std::size_t kHeadsetWriteSize = 3 + (kHeadsetPacketSize / 2);
 using HeadsetPacket = std::array<std::byte, kHeadsetPacketSize>;
 using HeadsetWrite = std::array<std::byte, kHeadsetWriteSize>;
 
-// Eight of these go before any sound.
+inline constexpr std::chrono::milliseconds kHeadsetPacketTime{20};
+// Between the two halves of a packet.
+inline constexpr std::chrono::milliseconds kHeadsetSecondHalfDelay{5};
+// Published: the controller needs some silence before any sound.
+inline constexpr std::size_t kFirstSilentHeadsetPackets = 8;
+// Published: it holds up to 155 ms of sound, which must end before its output is turned off.
+inline constexpr std::size_t kLastSilentHeadsetPackets = 15;
+
 [[nodiscard]] HeadsetPacket MakeSilentHeadsetPacket();
 // Whether it starts as the only kind of packet that the controller is known to play.
 [[nodiscard]] bool IsHeadsetPacket(std::span<const std::byte> packet);
 
-// A packet is written in two halves, the second one 5 ms after the first.
+// A packet is written in two halves, the second one after kHeadsetSecondHalfDelay.
 struct HeadsetWrites
 {
     HeadsetWrite first{};

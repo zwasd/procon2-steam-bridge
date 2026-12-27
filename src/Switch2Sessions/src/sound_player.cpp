@@ -29,16 +29,8 @@ namespace switch2::sessions
 namespace
 {
 
-using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Result = std::expected<void, std::string>;
-
-constexpr auto kPacketTime = 20ms;
-constexpr auto kSecondHalfDelay = 5ms;
-// Published: the controller needs some silence first.
-constexpr int kFirstPackets = 8;
-// Published: it holds up to 155 ms of sound, which must end before its output is turned off.
-constexpr int kLastPackets = 15;
 
 // Sends packets at the right moments.
 class PacketSender
@@ -57,7 +49,7 @@ class PacketSender
         constexpr std::size_t kMaximumWaiting = 8; // 80 ms.
         constexpr int kMaximumSkipped = 100;       // 2 s.
         const auto start = next_;
-        next_ = start + kPacketTime;
+        next_ = start + protocol::kHeadsetPacketTime;
         const auto waiting = connection_->WaitingSounds();
         if (!waiting)
         {
@@ -74,22 +66,22 @@ class PacketSender
         {
             return std::unexpected(common::Describe(sent.error()));
         }
-        std::this_thread::sleep_until(start + kSecondHalfDelay);
+        std::this_thread::sleep_until(start + protocol::kHeadsetSecondHalfDelay);
         if (const auto sent = connection_->SendSound(second); !sent)
         {
             return std::unexpected(common::Describe(sent.error()));
         }
         // After a long delay, carry on from now instead of sending a burst.
-        if (const auto now = Clock::now(); now > next_ + kPacketTime)
+        if (const auto now = Clock::now(); now > next_ + protocol::kHeadsetPacketTime)
         {
             next_ = now;
         }
         return {};
     }
 
-    [[nodiscard]] Result SendSilence(int packets)
+    [[nodiscard]] Result SendSilence(std::size_t packets)
     {
-        for (int i = 0; i < packets; ++i)
+        for (std::size_t i = 0; i < packets; ++i)
         {
             WaitForNext();
             if (const auto sent = Send(protocol::MakeSilentHeadsetPacket()); !sent)
@@ -115,7 +107,7 @@ Result SendPcSound(const std::stop_token& stopToken, bluetooth::ControllerConnec
         return std::unexpected("the encoder could not start");
     }
     PacketSender sender(connection);
-    if (const auto sent = sender.SendSilence(kFirstPackets); !sent)
+    if (const auto sent = sender.SendSilence(protocol::kFirstSilentHeadsetPackets); !sent)
     {
         return sent;
     }
@@ -138,7 +130,7 @@ Result SendPcSound(const std::stop_token& stopToken, bluetooth::ControllerConnec
             return sent;
         }
     }
-    return sender.SendSilence(kLastPackets);
+    return sender.SendSilence(protocol::kLastSilentHeadsetPackets);
 }
 
 } // namespace

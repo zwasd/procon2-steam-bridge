@@ -1,5 +1,6 @@
 #include "switch2/protocol/pairing.h"
 
+#include "byte_reader.h"
 #include "memory_read.h"
 
 #include "switch2/protocol/command.h"
@@ -32,16 +33,6 @@ constexpr std::size_t kFirstHostOffset = 0x08;
 constexpr std::uint8_t kFirstReadSize = kFirstHostOffset + kAddressSize;
 constexpr std::uint32_t kSecondHostAddress = kPairedHostsAddress + 0x30;
 constexpr std::size_t kMaximumHosts = 2; // The controller never stores more.
-
-std::uint64_t ReadAddress(std::span<const std::byte> bytes)
-{
-    std::uint64_t address = 0;
-    for (const std::byte value : bytes)
-    {
-        address = (address << 8U) | std::to_integer<std::uint64_t>(value);
-    }
-    return address;
-}
 
 template <std::size_t Size> std::array<std::byte, Size> MakePairingCommand(std::uint8_t subcommand)
 {

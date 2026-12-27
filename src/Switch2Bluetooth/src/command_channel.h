@@ -8,7 +8,6 @@
 #include <memory>
 #include <span>
 #include <stop_token>
-#include <string>
 #include <vector>
 
 namespace switch2::bluetooth
@@ -45,8 +44,5 @@ class CommandChannel
     std::shared_ptr<Replies> received_; // Shared with the Windows callback.
     gatt::GattCharacteristic::ValueChanged_revoker handler_;
 };
-
-// Bytes in hexadecimal, each after a space.
-[[nodiscard]] std::string FormatBytes(std::span<const std::byte> bytes);
 
 } // namespace switch2::bluetooth
