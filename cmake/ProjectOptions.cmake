@@ -3,9 +3,9 @@
 function(switch2_configure_target target)
     target_compile_definitions(${target} PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_compile_options(${target} PRIVATE
-        /W4 /WX /permissive- /sdl /utf-8 /EHsc
-        /Zc:__cplusplus /Zc:preprocessor
-        /external:anglebrackets /external:W0)
+        "$<$<COMPILE_LANGUAGE:CXX>:/W4;/WX;/permissive-;/sdl;/utf-8;/EHsc>"
+        "$<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus;/Zc:preprocessor>"
+        "$<$<COMPILE_LANGUAGE:CXX>:/external:anglebrackets;/external:W0>")
 
     # Windows normally looks for DLLs in the program's own folder first. Someone could put a harmful
     # one there, for example in Downloads, so take them only from System32. The sanitizer's own DLL
@@ -16,7 +16,8 @@ function(switch2_configure_target target)
     endif()
 
     if(SWITCH2_ENABLE_ANALYZE)
-        target_compile_options(${target} PRIVATE /analyze /analyze:external-)
+        target_compile_options(${target} PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:/analyze;/analyze:external->")
     endif()
 
     if(SWITCH2_CLANG_TIDY)

@@ -15,7 +15,9 @@ target_link_libraries(Switch2TraySupport PUBLIC Switch2SessionSupport PRIVATE ad
 switch2_configure_target(Switch2TraySupport)
 
 # Without a console window.
+configure_file(program.rc.in program.rc @ONLY)
 add_executable(ProCon2SteamBridge WIN32
+    "${CMAKE_CURRENT_BINARY_DIR}/program.rc"
     notification.cpp
     notification.h
     panel_theme.cpp
