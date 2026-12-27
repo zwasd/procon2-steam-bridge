@@ -16,7 +16,11 @@ add_library(Switch2Bluetooth STATIC
     src/gatt_support.h
     src/link_monitor.cpp
     src/pairing_crypto.cpp
+    src/pro_report.cpp
+    src/pro_report.h
     src/scanner.cpp
+    src/sound_output.cpp
+    src/sound_output.h
     src/types.cpp
     src/winrt_support.h)
 target_include_directories(Switch2Bluetooth PUBLIC include)
