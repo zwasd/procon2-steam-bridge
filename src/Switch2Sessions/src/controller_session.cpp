@@ -60,10 +60,19 @@ ControllerSession::ControllerSession(SessionSettings settings, common::DeviceSel
     : settings_(std::move(settings)), device_(device), listener_(std::move(listener)),
       bluetooth_(Launch([this, source = std::move(source)] {
           return RunControllerInput(stop_.get_token(), device_, settings_.mode, link_, source);
-      })),
-      server_(
-          Launch([this] { return ServeClients(listener_, settings_, *link_, stop_.get_token()); }))
+      }))
 {
+    try
+    {
+        server_ = Launch(
+            [this] { return ServeClients(listener_, settings_, *link_, stop_.get_token()); });
+    }
+    catch (...)
+    {
+        // The destructor will not run, so without this the first thread would never end.
+        Stop();
+        throw;
+    }
 }
 
 ControllerSession::~ControllerSession()
