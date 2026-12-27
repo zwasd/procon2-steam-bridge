@@ -48,9 +48,7 @@ bool AnswerClient(const Socket& client, emulation::UsbipSession& session)
 std::optional<Clock::time_point> NewestInput(const SessionSettings& settings,
                                              const ControllerLink& link)
 {
-    const bool rebuilds =
-        settings.bluetooth && settings.mode == InputMode::Rebuilt && !settings.demo;
-    return rebuilds ? link.input.ReceivedAt() : std::nullopt;
+    return settings.ControllerMode() == InputMode::Rebuilt ? link.input.ReceivedAt() : std::nullopt;
 }
 
 // Sends an input report if one is due. False once the client has left.
@@ -156,8 +154,7 @@ std::expected<void, std::string> ServeClients(const Socket& listener,
         const auto now = Clock::now();
         schedule.Update(IsControllerConnected(settings, link, now), now);
         // The host reads the controller's data as soon as it attaches, so have it ready.
-        const bool lacksData =
-            settings.bluetooth && settings.mode == InputMode::Native && !link.data.load();
+        const bool lacksData = settings.ControllerMode() == InputMode::Native && !link.data.load();
         if (lacksData || (settings.attach && schedule.IsGone()))
         {
             std::this_thread::sleep_for(100ms);

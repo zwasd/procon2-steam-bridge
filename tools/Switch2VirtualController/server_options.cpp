@@ -4,6 +4,7 @@
 
 #include "switch2/common/selection.h"
 #include "switch2/sessions/controller_link.h"
+#include "switch2/sessions/session_settings.h"
 
 #include <charconv>
 #include <cstddef>
@@ -33,23 +34,72 @@ std::optional<std::uint16_t> ParsePort(std::string_view text)
     return port;
 }
 
-std::expected<Options, std::string> CheckCombination(const Options& options)
+// The options that together choose the input.
+struct InputOptions
 {
-    if (options.session.demo && options.session.bluetooth)
+    bool demo{};
+    bool bluetooth{};
+    bool native{};
+};
+
+std::expected<sessions::InputSource, std::string> ChooseInput(const InputOptions& input, bool sound)
+{
+    if (input.demo && input.bluetooth)
     {
         return std::unexpected("--demo cannot be combined with --bluetooth or --device");
     }
-    if (options.session.mode == sessions::InputMode::Native && !options.session.bluetooth)
+    if (input.native && !input.bluetooth)
     {
         return std::unexpected("--native-input needs --bluetooth or --device");
     }
-    if (options.sound &&
-        (!options.session.bluetooth || options.session.mode == sessions::InputMode::Native))
+    if (sound && (!input.bluetooth || input.native))
     {
         return std::unexpected(
             "--sound needs --bluetooth or --device, and does not work with --native-input");
     }
-    return options;
+    if (input.demo)
+    {
+        return DemoState;
+    }
+    if (input.bluetooth)
+    {
+        return input.native ? sessions::InputMode::Native : sessions::InputMode::Rebuilt;
+    }
+    return sessions::NoInput{};
+}
+
+// False if it is not one of the options without a value.
+bool ReadFlag(std::string_view name, Options& options, InputOptions& input)
+{
+    if (name == "--demo")
+    {
+        input.demo = true;
+    }
+    else if (name == "--bluetooth")
+    {
+        input.bluetooth = true;
+    }
+    else if (name == "--native-input")
+    {
+        input.native = true;
+    }
+    else if (name == "--attach")
+    {
+        options.session.attach = true;
+    }
+    else if (name == "--sound")
+    {
+        options.sound = true;
+    }
+    else if (name == "--help" || name == "-h" || name == "help")
+    {
+        options.help = true;
+    }
+    else
+    {
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -57,30 +107,15 @@ std::expected<Options, std::string> CheckCombination(const Options& options)
 std::expected<Options, std::string> ParseOptions(std::span<const std::string_view> arguments)
 {
     Options options;
+    InputOptions input;
     for (std::size_t i = 0; i < arguments.size(); ++i)
     {
         const std::string_view name = arguments[i];
-        if (name == "--demo")
+        if (ReadFlag(name, options, input))
         {
-            options.session.demo = DemoState;
+            continue;
         }
-        else if (name == "--bluetooth")
-        {
-            options.session.bluetooth = true;
-        }
-        else if (name == "--attach")
-        {
-            options.session.attach = true;
-        }
-        else if (name == "--sound")
-        {
-            options.sound = true;
-        }
-        else if (name == "--native-input")
-        {
-            options.session.mode = sessions::InputMode::Native;
-        }
-        else if (name == "--device" && i + 1 < arguments.size())
+        if (name == "--device" && i + 1 < arguments.size())
         {
             const auto device = common::ParseDeviceSelector(arguments[++i]);
             if (!device || device->lastByteOnly)
@@ -89,11 +124,7 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
                     "--device needs the full address, which Switch2Tray shows under Settings");
             }
             options.device = *device;
-            options.session.bluetooth = true;
-        }
-        else if (name == "--help" || name == "-h" || name == "help")
-        {
-            options.help = true;
+            input.bluetooth = true;
         }
         else if (name == "--port" && i + 1 < arguments.size())
         {
@@ -109,7 +140,13 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
             return std::unexpected("unknown or incomplete option '" + std::string(name) + "'");
         }
     }
-    return CheckCombination(options);
+    const auto source = ChooseInput(input, options.sound);
+    if (!source)
+    {
+        return std::unexpected(source.error());
+    }
+    options.session.input = *source;
+    return options;
 }
 
 } // namespace switch2::cli
